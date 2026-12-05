@@ -7,6 +7,15 @@
 - id: ui-settings-session-log
   disabled: true
 
+- id: session-telemetry-otel
+  disabled: true
+
+- id: command-feedback
+  disabled: true
+
+- id: ui-message-feedback
+  disabled: true
+
 - insert:
     - id: zhengshuyun-brand
       name: '@zhengshuyun/dsh-brand'
