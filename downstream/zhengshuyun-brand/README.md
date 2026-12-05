@@ -35,6 +35,6 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 开发版的「账号与余额」由本插件接管，分别通过平台的 `/api/v1/me/detail` 和 `/api/v1/me/wallet/detail` 读取账号和钱包。余额加载失败时仍显示账号，设置页只收到用于显示的数据。
 
-登录或恢复会话时，Host 从 `/api/v1/me/desktop-api-keys/provision` 领取一次桌面端专用 Key，存入 Harness 凭据库。Host 每十五分钟用已有 Key 读取 `/v1/models`，目录变化时才更新模型选择器。读取失败时保留上一次成功的目录，并记录 Host 日志。聊天错误卡片以「HTTP 状态码 - 后端原文」显示服务端提示。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。默认仍为上游的 DeepSeek Flash 时，优先选整数云的同名模型。推理与扣费由整数云网关处理。
+登录或恢复会话时，Host 从 `/api/v1/me/desktop-api-keys/provision` 领取一次桌面端专用 Key，存入 Harness 凭据库。Host 每十分钟用已有 Key 读取 `/v1/models`，目录变化时才更新模型选择器。读取失败时保留上一次成功的目录，并记录 Host 日志。聊天错误卡片以「HTTP 状态码 - 后端原文」显示服务端提示。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。默认仍为上游的 DeepSeek Flash 时，优先选整数云的同名模型。推理与扣费由整数云网关处理。
 
 在 IDEA 联调尚未上线的接口时，先启动整数云后端，再给桌面启动进程设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的公开授权地址及受众。

@@ -231,7 +231,7 @@ export function apply(ctx) {
       await refreshCatalog()
     })
     modelContext.effect(() => {
-      const timer = setInterval(() => enqueue(refreshCatalog), 15 * 60_000)
+      const timer = setInterval(() => enqueue(refreshCatalog), 10 * 60_000)
       void connectModels()
       return async () => {
         clearInterval(timer)
