@@ -1,0 +1,225 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { finished } from 'node:stream/promises'
+
+const issuer = 'https://auth.zhengshuyun.com/oidc'
+const resource = 'https://zhengshuyun.com'
+
+export const logtoClientId = 'y8b7z3myb7a445xek86i8'
+
+function tokenGrant(grant, previousRefreshToken) {
+  const token = grant?.access_token
+  if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]+$/u.test(token)) throw new Error('Logto returned an invalid access token')
+  if (!Number.isFinite(grant.expires_in) || grant.expires_in <= 0) throw new Error('Logto returned an invalid access token lifetime')
+  const refreshToken = grant.refresh_token ?? previousRefreshToken
+  if (typeof refreshToken !== 'string' || !/^[A-Za-z0-9._~-]+$/u.test(refreshToken)) {
+    throw new Error('Logto did not issue a usable refresh token')
+  }
+  return { expiresAt: Date.now() + grant.expires_in * 1000, token, refreshToken }
+}
+
+/** 使用已有授权更新访问令牌，Logto 拒绝该授权时返回 undefined。 */
+export async function refreshLogtoSession(clientId, refreshToken) {
+  const response = await fetch(`${issuer}/token`, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken, resource }),
+  })
+  if (response.status === 400 && (await response.json())?.error === 'invalid_grant') return undefined
+  if (!response.ok) throw new Error(`Logto refresh request failed (${response.status})`)
+  return tokenGrant(await response.json(), refreshToken)
+}
+
+// 标题和说明只接收固定文案，回调参数不会写入页面。
+function reply(response, status, title, detail) {
+  const success = status === 200
+  response.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Connection': 'close',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    'Referrer-Policy': 'no-referrer',
+  }).end(`<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · 整数云</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 24px;
+    background: light-dark(#f5f6f8, #16171a);
+    color: light-dark(#0f1115, #f9fafb);
+    font: 15px/1.55 system-ui, sans-serif;
+    text-align: center;
+  }
+  main {
+    box-sizing: border-box;
+    width: min(100%, 400px);
+    padding: 40px 24px;
+    background: light-dark(#fff, #222428);
+    border: 1px solid light-dark(#e2e5e9, #373a40);
+    border-radius: 20px;
+  }
+  .brand, .detail { color: light-dark(#61666b, #cfd3d6); }
+  .brand { margin: 0 0 24px; font-weight: 500; }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: light-dark(#faeee1, #413227);
+    color: light-dark(#8c4f19, #f2bf8d);
+    font-size: 22px;
+  }
+  .success {
+    background: light-dark(#e6f4ee, #20392f);
+    color: light-dark(#176a48, #9ae3c2);
+  }
+  h1 { margin: 16px 0 6px; font-size: 24px; font-weight: 500; }
+  .detail { margin: 0; }
+</style>
+<main>
+  <p class="brand">整数云</p>
+  <div class="icon${success ? ' success' : ''}" aria-hidden="true">${success ? '✓' : '!'}</div>
+  <h1>${title}</h1>
+  <p class="detail">${detail}</p>
+</main>
+</html>`)
+}
+
+async function readPlatform(path, token, signal) {
+  const response = await fetch(`${resource}${path}`, {
+    method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${token}` }, signal,
+  })
+  if (response.status === 401) return { expired: true }
+  if (!response.ok) return {}
+  const body = await response.json()
+  if (body?.code === 'UNAUTHENTICATED') return { expired: true }
+  return body?.code === 'SUCCESS' ? { data: body.data } : {}
+}
+
+function accountIdentity(data) {
+  if (data?.enabled !== true || typeof data.subject !== 'string') return undefined
+  const name = [data.nickname, data.subject].find(value => typeof value === 'string' && value.trim())?.trim()
+  if (!name) return undefined
+  const phone = typeof data.phone === 'string' ? data.phone.replace(/^86(?=\d{11}$)/u, '') : ''
+  const avatar = typeof data.avatar === 'string' && data.avatar.trim() ? URL.parse(data.avatar, resource) : null
+  return {
+    name,
+    ...(phone.length >= 7 ? { contact: `${phone.slice(0, 3)}****${phone.slice(-2)}` } : {}),
+    ...(avatar?.protocol === 'https:' && !avatar.username && !avatar.password ? { avatarUrl: avatar.href } : {}),
+  }
+}
+
+/** 并行读取本人账号与钱包。余额查询失败时保留已经确认的账号。 */
+export async function readLogtoAccount(session, signal) {
+  if (Date.now() >= session.expiresAt) return { status: 'signed-out' }
+  const querySignal = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  const [profile, wallet] = await Promise.allSettled([
+    readPlatform('/api/v1/me/detail', session.token, querySignal),
+    readPlatform('/api/v1/me/wallet/detail', session.token, querySignal),
+  ])
+  signal.throwIfAborted()
+  if ((profile.status === 'fulfilled' && profile.value.expired) || (wallet.status === 'fulfilled' && wallet.value.expired)) {
+    return { status: 'signed-out' }
+  }
+  const account = (profile.status === 'fulfilled' ? accountIdentity(profile.value.data) : undefined) ?? session.account
+  if (account === undefined) throw new Error('Integer Cloud account profile is unavailable')
+  const data = wallet.status === 'fulfilled' ? wallet.value.data : undefined
+  const monetary = ['availableAmount', 'principalBalance', 'bonusBalance']
+  if (data?.currency !== 'CNY' || !monetary.every(field => typeof data[field] === 'string' && /^-?\d+(?:\.\d+)?$/u.test(data[field]))) {
+    return { status: 'signed-in', account, wallet: null }
+  }
+  const { currency, availableAmount, principalBalance, bonusBalance } = data
+  return { status: 'signed-in', account, wallet: { currency, availableAmount, principalBalance, bonusBalance } }
+}
+
+/** 完成原生应用登录，返回仅供 Host 持有的会话。 */
+export async function signInWithLogto({ clientId, signal, onBrowser, onExchange, saveGrant }) {
+  const callback = new URL('http://127.0.0.1/oauth/callback')
+  const verifier = randomBytes(32).toString('base64url')
+  const state = randomBytes(32).toString('base64url')
+  const stateBytes = Buffer.from(state)
+  const deadline = AbortSignal.timeout(180_000)
+  const lifetime = AbortSignal.any([signal, deadline])
+  const received = Promise.withResolvers()
+  let accepted
+  const server = createServer((request, response) => {
+    if (request.method !== 'GET' || request.headers.host !== callback.host) {
+      reply(response, 400, '登录请求无效', '请返回整数云桌面端重试')
+      return
+    }
+    let url
+    try { url = new URL(request.url ?? '/', callback) }
+    catch (_error) { reply(response, 400, '登录地址无效', '请返回整数云桌面端重试'); return }
+    if (url.origin !== callback.origin || url.pathname !== callback.pathname || accepted !== undefined || lifetime.aborted) {
+      reply(response, 404, '登录请求已结束', '请返回整数云桌面端重试')
+      return
+    }
+    const parameters = url.searchParams
+    const savedState = Buffer.from(parameters.get('state') ?? '')
+    if (parameters.getAll('state').length !== 1 || savedState.length !== stateBytes.length || !timingSafeEqual(savedState, stateBytes)) {
+      reply(response, 400, '登录请求不匹配', '请返回整数云桌面端重试')
+      return
+    }
+    accepted = response
+    received.resolve(parameters.getAll('code').length === 1 && !parameters.has('error') ? parameters.get('code') : null)
+  })
+  const onAbort = () => received.resolve(null)
+  lifetime.addEventListener('abort', onAbort, { once: true })
+  try {
+    lifetime.throwIfAborted()
+    server.listen(0, callback.hostname)
+    await once(server, 'listening', { signal: lifetime })
+    const address = server.address()
+    if (address === null || typeof address === 'string') throw new Error('Logto loopback port is unavailable')
+    callback.port = String(address.port)
+    const url = new URL(`${issuer}/auth`)
+    url.search = new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'openid profile offline_access', prompt: 'consent', resource,
+      redirect_uri: callback.href, state, code_challenge_method: 'S256',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'), }).toString()
+    await onBrowser(url.href)
+    const code = await received.promise
+    lifetime.throwIfAborted()
+    if (!code) throw new Error('Logto authorization did not return a code')
+    onExchange()
+    const tokenResponse = await fetch(`${issuer}/token`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]),
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId,
+        redirect_uri: callback.href, code_verifier: verifier, code, resource }),
+    })
+    if (!tokenResponse.ok) throw new Error(`Logto token request failed (${tokenResponse.status})`)
+    const grant = tokenGrant(await tokenResponse.json())
+    const { data } = await readPlatform('/api/v1/me/detail', grant.token, AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]))
+    const account = accountIdentity(data)
+    if (account === undefined) throw new Error('Integer Cloud did not confirm the account')
+    lifetime.throwIfAborted()
+    await saveGrant(grant.refreshToken, lifetime)
+    reply(accepted, 200, '登录成功', '可以关闭此页，返回整数云桌面端')
+    return { ...grant, account }
+  } catch (error) {
+    if (accepted !== undefined) reply(accepted, 400, '登录未完成', '请返回整数云桌面端重试')
+    if (deadline.aborted && !signal.aborted) throw deadline.reason
+    throw error
+  } finally {
+    lifetime.removeEventListener('abort', onAbort)
+    const closed = new Promise((resolve, reject) => {
+      server.close(error => {
+        if (error && error.code !== 'ERR_SERVER_NOT_RUNNING') reject(error)
+        else resolve()
+      })
+    })
+    // 先让正常的回调页面发完，再关掉还在等请求结束的其他连接。
+    if (accepted !== undefined) await finished(accepted, { cleanup: true }).catch(() => undefined)
+    server.closeAllConnections()
+    await closed
+  }
+}

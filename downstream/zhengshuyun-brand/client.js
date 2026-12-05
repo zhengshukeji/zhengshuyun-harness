@@ -8,15 +8,238 @@ window.__ModuleLoader__.load({
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
             .zhengshuyun-brand-mark { display: block; }
+            .zhengshuyun-account {
+              display: grid;
+              gap: 16px;
+              padding: 8px 0;
+              color: var(--dsw-alias-label-primary);
+              font-size: 13px;
+              line-height: 22px;
+            }
+            .zhengshuyun-account-card {
+              display: grid;
+              gap: 8px;
+              padding: 12px 16px;
+              border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+              border-radius: var(--dsw-radius-xl);
+              background: var(--dsw-alias-settings-card-fill);
+            }
+            .zhengshuyun-account-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 4px 16px;
+              min-width: 0;
+            }
+            .zhengshuyun-account-identity {
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              min-width: 0;
+              min-height: 44px;
+            }
+            .zhengshuyun-account-avatar {
+              display: grid;
+              place-items: center;
+              flex: none;
+              width: 32px;
+              height: 32px;
+              border-radius: 50%;
+              corner-shape: round;
+              overflow: hidden;
+              background: var(--dsw-alias-bg-skeleton);
+              color: var(--dsw-alias-label-tertiary);
+            }
+            .zhengshuyun-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+            .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+            .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
+            .zhengshuyun-account-balance { min-height: 40px; }
+            .zhengshuyun-account-available {
+              margin-inline-start: auto;
+              font-size: 18px;
+              line-height: 28px;
+              font-weight: 500;
+              font-variant-numeric: tabular-nums;
+            }
+            .zhengshuyun-account-footer {
+              display: flex;
+              justify-content: flex-end;
+              flex-wrap: wrap;
+              gap: 10px;
+              border-top: 0.5px solid var(--dsw-alias-border-l2);
+              padding-top: 12px;
+              margin-top: 4px;
+            }
+            .zhengshuyun-account-action {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              box-sizing: border-box;
+              min-height: 36px;
+              min-width: 58px;
+              padding: 0 14px;
+              border: 0.5px solid var(--dsw-alias-border-l3);
+              border-radius: var(--dsw-radius-md);
+              color: var(--dsw-alias-label-primary);
+              font-size: 14px;
+              text-decoration: none;
+              white-space: nowrap;
+            }
+            .zhengshuyun-account-action-primary {
+              border-color: transparent;
+              background: var(--dsw-alias-button-primary-fill);
+              color: var(--dsw-alias-label-primary-foreground);
+              font-weight: 500;
+            }
+            @media (hover: hover) {
+              .zhengshuyun-account-action:hover { background: var(--dsw-alias-interactive-bg-hover); }
+              .zhengshuyun-account-action-primary:hover { background: var(--dsw-alias-button-primary-hover); }
+            }
+            .zhengshuyun-account-card a:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: 2px;
+            }
           `,
         },
       },
     }
   },
   factory(require) {
-    const { createElement } = require('react')
+    const { createElement, useEffect, useRef, useState } = require('react')
+    const { Button, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = { name: '整数云' }
+    const accountLocale = 'zhengshuyunAccount'
+    const accountPath = '/api/zhengshuyun/account'
+    const accountMessages = {
+      zh: {
+        nav: '账号与余额', signIn: '登录整数云', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
+        openLogin: '在浏览器中打开登录页',
+        loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
+        available: '可用余额',
+        usage: '查询用量', topUp: '充值', retry: '重试',
+      },
+      en: {
+        nav: 'Account and balance', signIn: 'Sign in to Integer Cloud', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
+        openLogin: 'Open sign-in page in browser',
+        loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
+        available: 'Available balance',
+        usage: 'View usage', topUp: 'Top up', retry: 'Retry',
+      },
+    }
+
+    async function requestAccount(query, init) {
+      const response = await fetch(`${accountPath}${query}`, { ...init, redirect: 'error' })
+      if (!response.ok) throw new Error(`整数云账号请求失败（${response.status}）`)
+      return response.json()
+    }
+
+    function AccountSection({ t }) {
+      const [snapshot, setSnapshot] = useState()
+      const [failed, setFailed] = useState(false)
+      const [revision, setRevision] = useState(0)
+      const [login, setLogin] = useState('idle')
+      const [authorizeUrl, setAuthorizeUrl] = useState()
+      const [failedAvatar, setFailedAvatar] = useState()
+      const loginRequest = useRef()
+      const retry = () => setRevision(value => value + 1)
+
+      useEffect(() => () => { loginRequest.current?.abort() }, [])
+
+      useEffect(() => {
+        const controller = new AbortController()
+        const { signal } = controller
+        setFailed(false)
+        setSnapshot(undefined)
+        requestAccount('?wallet', { signal }).then(value => {
+          if (!signal.aborted) setSnapshot(value)
+        }).catch(() => {
+          if (!signal.aborted) setFailed(true)
+        })
+        return () => { controller.abort() }
+      }, [revision])
+
+      async function signIn() {
+        const controller = new AbortController()
+        const { signal } = controller
+        loginRequest.current = controller
+        setLogin('busy')
+        try {
+          const { attempt } = await requestAccount('', { method: 'POST', signal })
+          if (signal.aborted) return
+          if (attempt?.phase !== 'waiting-browser' && attempt?.phase !== 'exchanging') {
+            setLogin('failed')
+            return
+          }
+          if (attempt.phase === 'waiting-browser') {
+            setAuthorizeUrl(attempt.authorizeUrl)
+            window.open(attempt.authorizeUrl, '_blank', 'noopener,noreferrer')
+          }
+          const result = await requestAccount(`?wait=${encodeURIComponent(attempt.id)}`, { signal })
+          if (signal.aborted) return
+          const completed = result.attempt?.phase === 'succeeded'
+          setLogin(completed ? 'idle' : 'failed')
+          if (completed) retry()
+        } catch (_error) {
+          if (!signal.aborted) setLogin('failed')
+        } finally {
+          loginRequest.current = undefined
+          if (!signal.aborted) setAuthorizeUrl(undefined)
+        }
+      }
+
+      const card = (...children) => createElement('div', { className: 'zhengshuyun-account-card' }, ...children)
+      const section = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
+      const link = (label, href, className) => createElement('a',
+        { href, className, target: '_blank', rel: 'noopener noreferrer' }, t(label))
+      const row = (...children) => createElement('div', { className: 'zhengshuyun-account-row' }, ...children)
+      const error = (label) => row(createElement('span', { role: 'status' }, t(label)),
+        createElement(Button, { variant: 'outline', onClick: retry }, t('retry')))
+
+      if (failed) return section(card(error('accountUnavailable')))
+      if (snapshot === undefined) return section(card(createElement('span', { role: 'status' }, t('loading'))))
+      if (snapshot.status === 'signed-out') {
+        return section(card(row(
+          createElement(Button, { variant: 'primary', onClick: signIn, disabled: login === 'busy' }, t(login === 'busy' ? 'signingIn' : 'signIn')),
+          authorizeUrl && link('openLogin', authorizeUrl),
+          login === 'failed' ? createElement('span', { role: 'status' }, t('signInFailed')) : null,
+        )))
+      }
+
+      const { account, wallet } = snapshot
+      const avatar = createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true },
+        account.avatarUrl && account.avatarUrl !== failedAvatar
+          ? createElement('img', {
+            src: account.avatarUrl, alt: '', referrerPolicy: 'no-referrer',
+            onError: () => setFailedAvatar(account.avatarUrl),
+          })
+          : createElement(IconUserOutlineMedium, { size: 16 }),
+      )
+      const identity = card(createElement('div', { className: 'zhengshuyun-account-identity' }, avatar,
+        createElement('div', null,
+          createElement('div', { className: 'zhengshuyun-account-name' }, account.name),
+          account.contact ? createElement('div', { className: 'zhengshuyun-account-contact' }, account.contact) : null,
+        ),
+      ))
+      const actions = createElement('div', { className: 'zhengshuyun-account-footer' },
+        link('usage', 'https://zhengshuyun.com/console/ai', 'zhengshuyun-account-action'),
+        link('topUp', 'https://zhengshuyun.com/console/wallet', 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
+      )
+      if (wallet === null) return section(identity, card(error('walletUnavailable'), actions))
+
+      const currency = new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', { style: 'currency', currency: wallet.currency })
+      return section(
+        identity,
+        card(
+          createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
+            createElement('span', null, t('available')),
+            createElement('span', { className: 'zhengshuyun-account-available' }, currency.format(wallet.availableAmount)),
+          ),
+          actions,
+        ),
+      )
+    }
 
     function BrandText({ t }) {
       return createElement('span', { className: 'zhengshuyun-brand-text', lang: 'zh-CN' }, t('name'))
@@ -54,6 +277,24 @@ window.__ModuleLoader__.load({
           }))
         ctx.slots.inject('conversation.hero.brand.mark', () =>
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, BrandText))
+        if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
+        ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+        ctx.effect(() => {
+          const controller = new AbortController()
+          const { signal } = controller
+          void fetch(accountPath, { redirect: 'error', signal }).then(async response => {
+            await response.body?.cancel()
+            if (signal.aborted || response.status === 404) return
+            if (!response.ok) throw new Error(`整数云账号请求失败（${response.status}）`)
+            ctx.slots.inject('settings.section', () => ctx.slots.register({
+              name: 'settings.section', id: 'account', priority: -1, order: -10,
+              label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
+            }, AccountSection))
+          }).catch(error => {
+            if (!signal.aborted) console.warn('整数云账号设置加载失败', error)
+          })
+          return () => { controller.abort() }
+        })
       },
     }
   },
