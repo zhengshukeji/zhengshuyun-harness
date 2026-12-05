@@ -79,7 +79,7 @@ export const inject = [
  * the ledger, wire its store to the connection, and keep it fresh on every
  * pushed invalidation (settings, credentials, or provider topology).
  * @param ctx - client root context.
- * @param config - Host-synced credential-onboarding choice, followed live until the official-DeepSeek step mounts.
+ * @param config - Host-synced settings and credential-onboarding options.
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): void {
   const nativeShell = 'dshDesktop' in globalThis
@@ -100,7 +100,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const t = ctx.locale.bind(NS) as ModelsSectionInjected['t']
   const injected = (): ModelsSectionInjected => ({
     controller,
-    hooks: { snapshot: controller.store },
+    hooks: { snapshot: controller.store, providerCards: config.providerCards },
     operations,
     schema,
     t,

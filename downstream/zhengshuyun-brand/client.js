@@ -8,6 +8,72 @@ window.__ModuleLoader__.load({
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
             .zhengshuyun-brand-mark { display: block; }
+            .zhengshuyun-account-launcher { flex: 1; min-width: 0; }
+            .zhengshuyun-account-launcher[data-inset='true'] { margin-inline: 2px; }
+            .zhengshuyun-account-menu-anchor { width: 100%; }
+            .zhengshuyun-account-trigger {
+              user-select: none;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              box-sizing: border-box;
+              width: 100%;
+              height: 32px;
+              padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+              border: 0;
+              border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
+              border-radius: var(--dsw-radius-md);
+              background: transparent;
+              background-clip: padding-box;
+              color: var(--dsw-alias-label-primary);
+              font: inherit;
+              font-size: 14px;
+              line-height: 20px;
+              cursor: pointer;
+            }
+            .zhengshuyun-account-trigger[data-signed-in='true'] {
+              height: 44px;
+              padding: 6px;
+              border-inline: 0;
+              background-clip: border-box;
+            }
+            .zhengshuyun-account-trigger[data-collapsed='true'] {
+              justify-content: center;
+              gap: 0;
+              width: 36px;
+              height: 36px;
+              padding: 0;
+              border-inline: 0;
+              background-clip: border-box;
+            }
+            @media (hover: hover) {
+              .zhengshuyun-account-trigger:hover { background-color: var(--dsw-alias-interactive-bg-hover); }
+            }
+            .zhengshuyun-account-trigger > svg { flex: none; }
+            .zhengshuyun-account-trigger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .zhengshuyun-account-trigger-avatar {
+              display: grid;
+              place-items: center;
+              flex: none;
+              width: 24px;
+              height: 24px;
+              border-radius: 50%;
+              corner-shape: round;
+              color: var(--dsw-alias-label-tertiary);
+              background: var(--dsw-alias-bg-skeleton);
+            }
+            .zhengshuyun-account-signed-out-menu[role='menu'] {
+              min-width: min(124px, calc(100vw - 24px));
+              max-width: min(280px, calc(100vw - 24px));
+            }
+            .zhengshuyun-account-signed-out-menu [role='menuitem'] {
+              min-height: 40px;
+              gap: 8px;
+              padding: 8px 10px;
+              border-radius: var(--dsw-radius-md);
+              font-size: 14px;
+              line-height: 22px;
+            }
             .zhengshuyun-account {
               display: grid;
               gap: 16px;
@@ -107,13 +173,15 @@ window.__ModuleLoader__.load({
   },
   factory(require) {
     const { createElement, useEffect, useRef, useState } = require('react')
-    const { Button, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
+    const { Button, Menu, Tooltip, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = { name: '整数云' }
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
     const accountMessages = {
       zh: {
+        menu: '账号菜单', more: '更多', settings: '设置', signedIn: '已登录',
         nav: '账号与余额', signIn: '登录整数云', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
@@ -121,6 +189,7 @@ window.__ModuleLoader__.load({
         usage: '查询用量', topUp: '充值', retry: '重试',
       },
       en: {
+        menu: 'Account menu', more: 'More', settings: 'Settings', signedIn: 'Signed in',
         nav: 'Account and balance', signIn: 'Sign in to Integer Cloud', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
@@ -135,7 +204,41 @@ window.__ModuleLoader__.load({
       return response.json()
     }
 
-    function AccountSection({ t }) {
+    function AccountLauncher({ wide, settingsShortcut, openSettings, refreshSignedIn, useSignedIn, t }) {
+      const signedIn = useSignedIn(value => value)
+      const [open, setOpen] = useState(false)
+      const trigger = useRef(null)
+      const anchor = createElement('button', {
+        ref: trigger, type: 'button', className: 'zhengshuyun-account-trigger',
+        'data-collapsed': !wide, 'data-signed-in': signedIn,
+        'aria-label': t('menu'), 'aria-haspopup': 'menu', 'aria-expanded': open,
+        onClick: () => {
+          if (!open) void refreshSignedIn()
+          setOpen(value => !value)
+        },
+      }, signedIn
+        ? createElement('span', { className: 'zhengshuyun-account-trigger-avatar' }, createElement(IconUserOutlineRegular, { size: 14 }))
+        : createElement(IconEllipsisOutlineMedium, { size: 14 }),
+      wide && createElement('span', { className: 'zhengshuyun-account-trigger-label' }, t(signedIn ? 'signedIn' : 'more')))
+      return createElement('div', { className: 'zhengshuyun-account-launcher', 'data-inset': signedIn && wide }, createElement(Menu, {
+        open, side: 'top', portal: true, autoFocus: true, className: 'zhengshuyun-account-menu-anchor',
+        listClassName: signedIn ? undefined : 'zhengshuyun-account-signed-out-menu',
+        anchor: createElement(Tooltip, { label: t('menu'), disabled: wide || open }, anchor),
+        items: [
+          { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
+            ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+          { id: 'account', label: t(signedIn ? 'nav' : 'signIn'), icon: createElement(IconUserOutlineRegular, { size: 14 }) },
+        ],
+        onClose: () => setOpen(false),
+        onSelect: id => {
+          setOpen(false)
+          trigger.current?.focus()
+          openSettings(id === 'account' ? 'account' : undefined)
+        },
+      }))
+    }
+
+    function AccountSection({ t, setSignedIn }) {
       const [snapshot, setSnapshot] = useState()
       const [failed, setFailed] = useState(false)
       const [revision, setRevision] = useState(0)
@@ -153,12 +256,15 @@ window.__ModuleLoader__.load({
         setFailed(false)
         setSnapshot(undefined)
         requestAccount('?wallet', { signal }).then(value => {
-          if (!signal.aborted) setSnapshot(value)
+          if (!signal.aborted) {
+            setSignedIn(value.status === 'signed-in')
+            setSnapshot(value)
+          }
         }).catch(() => {
           if (!signal.aborted) setFailed(true)
         })
         return () => { controller.abort() }
-      }, [revision])
+      }, [revision, setSignedIn])
 
       async function signIn() {
         const controller = new AbortController()
@@ -180,6 +286,7 @@ window.__ModuleLoader__.load({
           if (signal.aborted) return
           const completed = result.attempt?.phase === 'succeeded'
           setLogin(completed ? 'idle' : 'failed')
+          setSignedIn(result.status === 'credential-stored')
           if (completed) retry()
         } catch (_error) {
           if (!signal.aborted) setLogin('failed')
@@ -279,22 +386,36 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, BrandText))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+        const signedIn = createSnapshotStore(false)
+        const controller = new AbortController()
+        const { signal } = controller
+        let revision = 0
+        function setSignedIn(value) {
+          revision += 1
+          signedIn.set(value)
+        }
+        async function refreshSignedIn() {
+          const current = ++revision
+          try {
+            const state = await requestAccount('', { signal })
+            if (!signal.aborted && current === revision) setSignedIn(state.status === 'credential-stored')
+          } catch (error) {
+            if (!signal.aborted) console.warn('整数云登录状态加载失败', error)
+          }
+        }
         ctx.effect(() => {
-          const controller = new AbortController()
-          const { signal } = controller
-          void fetch(accountPath, { redirect: 'error', signal }).then(async response => {
-            await response.body?.cancel()
-            if (signal.aborted || response.status === 404) return
-            if (!response.ok) throw new Error(`整数云账号请求失败（${response.status}）`)
-            ctx.slots.inject('settings.section', () => ctx.slots.register({
-              name: 'settings.section', id: 'account', priority: -1, order: -10,
-              label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
-            }, AccountSection))
-          }).catch(error => {
-            if (!signal.aborted) console.warn('整数云账号设置加载失败', error)
-          })
+          void refreshSignedIn()
           return () => { controller.abort() }
         })
+        ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+          name: 'settings.launcher', priority: -1, locale: accountLocale,
+          inject: () => ({ refreshSignedIn, hooks: { signedIn } }),
+        }, AccountLauncher))
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section', id: 'account', priority: -1, order: -10,
+          label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
+          inject: () => ({ setSignedIn }),
+        }, AccountSection))
       },
     }
   },

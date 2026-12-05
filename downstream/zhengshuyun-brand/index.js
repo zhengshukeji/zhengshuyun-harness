@@ -17,8 +17,13 @@ function grantRecord(refreshToken) {
 
 /** @param ctx - 提供桌面鉴权路由并管理登录生命周期的插件上下文。 */
 export function apply(ctx) {
-  if (process.env.DSH_DESKTOP_DEV_APP !== '1') return
-  const clientId = process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId
+  ctx.on('webserver/index-inject', table => {
+    table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
+  })
+  if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
+  const clientId = process.env.DSH_DESKTOP_DEV_APP === '1'
+    ? process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId
+    : logtoClientId
   if (!clientId) return
 
   const lifetime = new AbortController()

@@ -7,6 +7,20 @@
 - id: ui-settings-session-log
   disabled: true
 
+- id: ui-settings-account
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
+- id: ui-account-notifications
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
+- id: ui-settings-models
+  config:
+    providerCards:
+      deepseek-account: hidden
+      deepseek-official: hidden
+      zhengshuyun: managed
+      zhengshuyun-manual: pinned
+
 - id: session-telemetry-otel
   disabled: true
 
@@ -16,6 +30,11 @@
 - id: ui-message-feedback
   disabled: true
 
+- id: llm-pi-ai
+  inject: [zhengshuyunManualProvider]
+
 - insert:
+    - id: zhengshuyun-manual-provider
+      name: '@zhengshuyun/dsh-brand/manual-provider'
     - id: zhengshuyun-brand
       name: '@zhengshuyun/dsh-brand'

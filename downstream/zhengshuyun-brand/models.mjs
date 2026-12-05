@@ -4,6 +4,18 @@ import { readPlatform } from './logto.mjs'
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
 export const defaultModelId = 'deepseek-flash'
 
+const reasoningLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+
+function reasoningEfforts(advertised) {
+  if (!Array.isArray(advertised)) return undefined
+  const enabled = reasoningLevels.filter(level => advertised.includes(level))
+  if (enabled.length === 0) return undefined
+  return Object.fromEntries([
+    ...(advertised.includes('none') ? [['off', 'none']] : []),
+    ...enabled.map(level => [level, level]),
+  ])
+}
+
 function formatBackendMessage(message, httpStatus) {
   if (typeof message !== 'string' || !message.trim()) return undefined
   const detail = message.replace(/\bsk-[A-Za-z0-9_*-]+/gu, '[密钥已隐藏]')
@@ -86,10 +98,12 @@ export async function readDesktopModels(key, baseURL, signal) {
     const supportsTools = capabilities?.supportsToolCall ?? (row?.id === defaultModelId)
     if (typeof row?.id !== 'string' || row.id.trim() === '' || supportsTools !== true
       || (Array.isArray(input) && !input.includes('text'))) continue
+    const efforts = reasoningEfforts(capabilities?.reasoningEfforts)
     models.set(row.id, {
       id: row.id,
       name: typeof row.display_name === 'string' && row.display_name.trim() ? row.display_name : row.id,
       input: Array.isArray(input) && input.includes('image') ? ['text', 'image'] : ['text'],
+      ...(efforts === undefined ? {} : { reasoningEfforts: efforts }),
       ...(Number.isSafeInteger(capabilities?.contextWindow) && capabilities.contextWindow > 0
         ? { contextWindow: capabilities.contextWindow } : {}),
       ...(Number.isSafeInteger(capabilities?.maxOutputTokens) && capabilities.maxOutputTokens > 0

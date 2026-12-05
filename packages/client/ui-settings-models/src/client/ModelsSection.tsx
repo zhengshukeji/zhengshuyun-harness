@@ -28,6 +28,8 @@ import type { ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ProviderCards } from '../types.ts'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
@@ -46,6 +48,8 @@ export interface ModelsSectionInjected {
   hooks: {
     /** Page snapshot bound by the UI renderer as useSnapshot. */
     snapshot: ModelsSettingsStore['store']
+    /** Overrides for the model provider cards, independent of the live provider registry. */
+    providerCards: ObservableSnapshot<ProviderCards | undefined>
   }
   /** The Host operations the section and its cards invoke. */
   operations: ModelsOperations
@@ -244,23 +248,32 @@ export function providerCopy(template: string, target: ProviderIdentity): string
   return template.replace('{provider}', () => providerTargetLabel(target))
 }
 
+function useDefaultProviderCards<T>(select: (cards: ProviderCards | undefined) => T): T {
+  return select(undefined)
+}
+
 /**
  * Render the Models section content column.
  * @param props - slot-delivered injected dependencies.
  * @returns the section, or null while the shell has not injected yet.
  */
 export function ModelsSection(props: ModelsSectionProps): ReactNode {
-  const { controller, useSnapshot, operations, schema, t, renderSlot } = props
+  const { controller, useSnapshot, useProviderCards = useDefaultProviderCards, operations, schema, t, renderSlot } = props
   if (
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return <Loaded injected={{ controller, useSnapshot, useProviderCards, operations, schema, t }} renderSlot={renderSlot} />
 }
 
 function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
-  const { controller, operations, schema, t } = injected
+  const { controller, operations, schema, t, useProviderCards } = injected
   const snapshot = injected.useSnapshot(value => value)
+  const providerCards = useProviderCards(value => value)
+  const canEdit = (provider: string): boolean => {
+    const mode = providerCards?.[provider]
+    return mode !== 'hidden' && mode !== 'managed'
+  }
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
     ? { ...row, entry: { ...row.entry, displayName: t('deepSeekAccount') } } : row) }
   /** A new or failed surface waits for a current snapshot; background refreshes preserve its drafts. */
@@ -369,22 +382,28 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   // what the apply cannot change, so it is what the notice is keyed by; a row
   // the same apply removed keeps the captured identity, since nothing newer
   // exists to name it with.
-  const savedRow = savedTarget === undefined
+  const visibleSavedTarget = savedTarget !== undefined && canEdit(savedTarget.provider)
+    ? savedTarget : undefined
+  const savedRow = visibleSavedTarget === undefined
     ? undefined
-    : state.rows.find(row => row.entry.provider === savedTarget.provider)
+    : state.rows.find(row => row.entry.provider === visibleSavedTarget.provider)
   const savedIdentity = savedRow === undefined
-    ? savedTarget
+    ? visibleSavedTarget
     : { provider: savedRow.entry.provider, displayName: savedRow.entry.displayName }
 
   // One fact decides both first-run postures on this page and the onboarding
   // step: whether the user already has a provider to talk to.
   const anyUsable = state.rows.some(providerUsable)
-  const configured = state.rows.filter(row => row.configured)
-  const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
-  const addable: AddableRow[] = state.rows.flatMap((row) => {
+  const configured = state.rows.filter((row) => {
+    const mode = providerCards?.[row.entry.provider]
+    return mode === 'managed' ? row.entry.active : mode !== 'hidden' && row.configured
+  })
+  const configurable = state.rows.filter(row => canEdit(row.entry.provider) && state.namespaces.has(row.entry.settingsNs))
+  const pinRank = (row: ProviderRow): number => Number(providerCards?.[row.entry.provider] !== 'pinned')
+  const addable: AddableRow[] = configurable.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
     return namespace === undefined || row.configured ? [] : [{ row, namespace }]
-  })
+  }).sort((left, right) => pinRank(left.row) - pinRank(right.row))
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
   // there is nothing to declare and the mode is not offered.
@@ -413,7 +432,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const draft = ((): CatalogDraft | undefined => {
     if (!addOpen || !catalogOffered) return undefined
     const kept = editing === undefined ? undefined : state.namespaces.get(editing.settingsNs)
-    if (editing !== undefined && kept !== undefined) return { target: editing, namespace: kept }
+    if (editing !== undefined && kept !== undefined && canEdit(editing.provider)) {
+      return { target: editing, namespace: kept }
+    }
     const first = addable[0]
     return first === undefined ? undefined : { target: targetOf(first.row), namespace: first.namespace }
   })()
@@ -440,6 +461,15 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         )}
       <ul className={styles['rows']}>
         {configured.map((row) => {
+          if (providerCards?.[row.entry.provider] === 'managed') {
+            return (
+              <li key={row.entry.provider} className={styles['rowCard']}>
+                <div className={styles['rowHead']}>
+                  <span className={styles['rowName']}>{row.entry.displayName}</span>
+                </div>
+              </li>
+            )
+          }
           const target = targetOf(row)
           const namespace = state.namespaces.get(target.settingsNs)
           /* v8 ignore next -- the join marks a row configured only when its namespace resolved */
@@ -677,6 +707,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       schema={schema}
                       settingsPath={draft.target.settingsPath}
                       operations={operations}
+                      {...draft.target.declared === true ? { declared: true } : {}}
                       {...draft.target.defaultBaseURL === undefined ? {} : { defaultBaseURL: draft.target.defaultBaseURL }}
                       {...draft.target.baseURLEnv === undefined ? {} : { baseURLEnv: draft.target.baseURLEnv }}
                       {...draft.target.nativeAuth === undefined ? {} : { nativeAuth: draft.target.nativeAuth }}

@@ -12,11 +12,12 @@ export const logtoClientId = 'y8b7z3myb7a445xek86i8'
 
 /** IDEA 可以连本机后端，Logto 的令牌受众仍然是整数云。 */
 export function platformOrigin() {
-  const configured = process.env.ZHENGSHUYUN_API_ORIGIN
+  const configured = process.env.DSH_DESKTOP_DEV_APP === '1' ? process.env.ZHENGSHUYUN_API_ORIGIN : undefined
   if (configured === undefined) return resource
   const url = new URL(configured)
+  if (url.href === `${resource}/`) return resource
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.href !== `${url.origin}/`) {
-    throw new Error('ZHENGSHUYUN_API_ORIGIN must be a loopback HTTP origin')
+    throw new Error('ZHENGSHUYUN_API_ORIGIN must be https://zhengshuyun.com or a loopback HTTP origin')
   }
   return url.origin
 }

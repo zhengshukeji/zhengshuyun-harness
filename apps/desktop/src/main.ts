@@ -589,8 +589,14 @@ async function main(): Promise<void> {
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
         stopAccount?.()
-        welcomeBackend = connectDesktopWelcome(ready.url, cookie)
-        useLogto = development && process.env.DSH_DESKTOP_DEV_APP === '1' && await welcomeBackend.useLogtoAccount()
+        const nextWelcomeBackend = connectDesktopWelcome(ready.url, cookie)
+        const hasLogto = await nextWelcomeBackend.useLogtoAccount()
+        const requiresLogto = manager.hasBundledZhengshuyun || (development && process.env.DSH_DESKTOP_DEV_APP === '1')
+        if (requiresLogto && !hasLogto) {
+          throw new Error('整数云登录服务未启动，请检查品牌插件是否已启用')
+        }
+        useLogto = hasLogto
+        welcomeBackend = nextWelcomeBackend
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         const accountBackend = welcomeBackend.account
@@ -606,7 +612,14 @@ async function main(): Promise<void> {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
+          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) {
+            const returnFromLogto = useLogto
+            void enterWorkspace({ activate: false }).then(() => {
+              if (!returnFromLogto || !enteredWorkspace || quitting) return
+              if (process.platform === 'darwin') app.focus({ steal: true })
+              focusPrimaryWindow()
+            }).catch(() => undefined)
+          }
           if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
             void readWelcomeState().then(async (value) => {
               if (needsWelcome(value) && !quitting) {

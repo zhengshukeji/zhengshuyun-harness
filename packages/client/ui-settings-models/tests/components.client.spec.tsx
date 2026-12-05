@@ -26,6 +26,7 @@ import { deriveKeyRef, ModelsSettingsStore } from '../src/client/store.ts'
 import { createModelsOperations } from '../src/client/operations.ts'
 import type { ModelsOperations } from '../src/client/operations.ts'
 import type { ProviderRow } from '../src/client/store.ts'
+import type { ProviderCards } from '../src/types.ts'
 import { en } from '../src/client/locales.ts'
 import { settingsSchema } from './settings-schema.client.ts'
 
@@ -355,7 +356,7 @@ function cardSeatCalls(
     ])
 }
 
-async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
+async function mountFace(scripted: ReturnType<typeof scriptedFace>, providerCards?: ProviderCards) {
   const { face, update, mutate, set, unset } = scripted
   const ctx = ctxWith(face)
   const mirror = new SettingsDescribeMirror(ctx)
@@ -365,6 +366,7 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
   const injected: ModelsSectionProps = {
     controller,
     useSnapshot: bindSnapshotSelector(controller.store),
+    useProviderCards: select => select(providerCards),
     operations: operationsWith(face),
     schema: settingsSchema,
     t,
@@ -436,6 +438,45 @@ const TEAM_TARGET = { provider: 'team-gateway', displayName: 'Team Gateway' }
 const BUNDLE_TARGET = { provider: 'bundle-gateway', displayName: 'Bundle Gateway' }
 
 describe('ModelsSection', () => {
+  it('opens the add list with the pinned provider first and selected', async () => {
+    const scripted = scriptedFace()
+    const directory = await scripted.face.llm.listConfigurableProviders()
+    const provider = 'zhengshuyun-manual'
+    scripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([
+      ...directory.value,
+      { provider, displayName: '整数云', settingsNs: 'llm-pi-ai', settingsPath: ['providers', provider] },
+    ]))
+    await mountFace(scripted, { [provider]: 'pinned' })
+    fireEvent.click(screen.getByRole('button', { name: en.add }))
+
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: en.provider })
+    expect(Array.from(select.options, option => option.value)).toEqual([provider, 'anthropic', 'broken', 'plain'])
+    expect(select.value).toBe(provider)
+    expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
+  })
+
+  it('hides an overridden provider and shows the live managed gateway without an editor', async () => {
+    const scripted = scriptedFace()
+    const normalProviders = [
+      { id: 'deepseek-official', name: 'DeepSeek' },
+      { id: 'openai', name: 'openai' },
+    ]
+    scripted.face.llm.listProviders.mockResolvedValue(remoteOk([
+      ...normalProviders,
+      { id: 'zhengshuyun', name: '整数云' },
+    ]))
+    const { controller } = await mountFace(scripted, { 'deepseek-official': 'hidden', zhengshuyun: 'managed' })
+    expect(screen.queryByText('DeepSeek')).toBeNull()
+    const gateway = screen.getByText('整数云').closest('li')!
+    expect(within(gateway).queryByRole('button')).toBeNull()
+    expect(screen.getByRole('button', { name: openaiCopy(en.editProvider) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: en.add })).toBeTruthy()
+
+    scripted.face.llm.listProviders.mockResolvedValue(remoteOk(normalProviders))
+    await act(async () => { await controller.load() })
+    expect(screen.queryByText('整数云')).toBeNull()
+  })
+
   it('lays out a pi-ai provider row as a pi-ai route with the config it runs with, and offers no removal', async () => {
     const { controller, mutate } = await mountFace(await withProviderRows())
     const rows = new Map(controller.store.getSnapshot().rows.map(row => [row.entry.provider, row]))
