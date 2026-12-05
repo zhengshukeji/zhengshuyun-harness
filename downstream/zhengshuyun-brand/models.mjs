@@ -4,6 +4,22 @@ import { readPlatform } from './logto.mjs'
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
 export const defaultModelId = 'deepseek-flash'
 
+/**
+ * 使用桌面应用传给 Host 的版本标识整数云线上模型请求。
+ * @param provider - 提供商路由。
+ * @param url - 网关基地址或实际请求地址。
+ * @returns 整数云线上路由的 User-Agent，其余路由保留原值。
+ */
+export function gatewayUserAgent(provider, url) {
+  if (provider !== 'zhengshuyun' && provider !== 'zhengshuyun-manual') return undefined
+  const target = URL.parse(url)
+  if (target?.origin !== 'https://zhengshuyun.com'
+    || (target.pathname !== '/v1' && !target.pathname.startsWith('/v1/'))) return undefined
+  const version = process.env.DSH_CLIENT_VERSION
+  if (version === undefined || version === '') throw new Error('整数云桌面应用缺少 DSH_CLIENT_VERSION')
+  return `zhengshuyun-harness/${version}`
+}
+
 const reasoningLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 function reasoningEfforts(advertised) {
@@ -77,8 +93,13 @@ export async function provisionDesktopKey(token, signal) {
 /** 只读取现有 Key 的模型目录。请求失败时由调用方保留已有目录。 */
 export async function readDesktopModels(key, baseURL, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
-  const response = await fetch(`${baseURL}/models`, {
-    headers: { Authorization: `Bearer ${key}` },
+  const url = `${baseURL}/models`
+  const userAgent = gatewayUserAgent('zhengshuyun', url)
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(userAgent === undefined ? {} : { 'User-Agent': userAgent }),
+    },
     redirect: 'error',
     signal: deadline,
   })

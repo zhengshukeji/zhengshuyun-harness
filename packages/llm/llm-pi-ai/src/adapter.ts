@@ -65,7 +65,8 @@ import { conversationUpdates, createModels, getSupportedThinkingLevels } from '.
 import { toStreamChunks } from './stream.ts'
 import { bindThinkingToPrefix } from './prefix-binding.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
-import type { PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiRequestHeaderContext, PiAiUserAgentResolver } from './types.ts'
+import { fetchWithUserAgent } from './request-attribution.ts'
 
 /**
  * Initially active declaration added to an Anthropic request whose projected
@@ -120,6 +121,8 @@ export interface PiAiAdapterOptions {
    * @returns headers to pass to pi-ai after applying Harness attribution.
    */
   prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers
+  /** 在实际 HTTP 发送前按目标选择专用 User-Agent。 */
+  resolveUserAgent?: PiAiUserAgentResolver
   /** Resolve the optional durable attachment service at request time. */
   resolveAttachments?: () => AttachmentStore | undefined
   /** Bridge one attachment reference into the current model-tool execution world. */
@@ -164,6 +167,16 @@ function profileOptions(
     // The agent recovery layer owns visible attempts; one adapter call is one SDK attempt.
     maxRetries: 0,
   }
+}
+
+/** 解析当前模型的配置档位。固定档位保留原值，由调用方校验是否受支持。 */
+function configuredReasoningLevel(
+  model: Model<Api>,
+  reasoning: ResolvedPiAiProviderProfile['reasoning'],
+): ModelThinkingLevel | undefined {
+  if (reasoning !== 'highest') return reasoning
+  if (!model.reasoning) return undefined
+  return getSupportedThinkingLevels(model).findLast(level => level !== 'off')
 }
 
 /**
@@ -377,7 +390,7 @@ export class PiAiAdapter extends LlmAdapter {
   private modelInfo(snapshot: PiAiSnapshot, provider: string, model: string): LlmResolvedModelInfo {
     const profile = this.profileOf(snapshot, provider)
     const resolvedModel = this.modelOf(snapshot, provider, model)
-    const defaultLevel = describableReasoningLevel(resolvedModel, profile.reasoning)
+    const defaultLevel = describableReasoningLevel(resolvedModel, configuredReasoningLevel(resolvedModel, profile.reasoning))
     // Only a cap the deployment configured is a request default; the
     // catalog's `maxTokens` sizes the model and stops there.
     const configuredMaxTokens = profile.configuredMaxTokens.get(model)
@@ -431,7 +444,7 @@ export class PiAiAdapter extends LlmAdapter {
       : options
     const reasoning = resolveReasoningLevel(
       model,
-      options.reasoningEffort ?? profile.reasoning,
+      options.reasoningEffort ?? configuredReasoningLevel(model, profile.reasoning),
     )
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 
@@ -470,6 +483,9 @@ export class PiAiAdapter extends LlmAdapter {
       const { context, digest } = bindThinkingToPrefix(converted, model.api, prefixDigests, manualThinking, (count) => {
         this.config.onThinkingOmitted?.({ provider: options.provider, model: options.model, count })
       })
+      const providerFetch = model.api === 'openai-completions' || model.api === 'openai-responses'
+        ? fetchWithUserAgent(options.provider, model.baseUrl, this.config.resolveUserAgent)
+        : undefined
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
@@ -477,6 +493,7 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
+        ...providerFetch === undefined ? {} : { fetch: providerFetch },
       })
       const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id, digest)[Symbol.asyncIterator]()
       let exhausted = false

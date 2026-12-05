@@ -8,3 +8,14 @@ export interface PiAiRequestHeaderContext extends Readonly<Pick<GenerateOptions<
   /** Resolved endpoint of the model selected for this call. */
   readonly baseURL: string
 }
+
+/**
+ * 为 HTTP 请求选择专用的应用标识。
+ * @param provider - 提供商路由，未命名的模型发现草稿可能没有路由。
+ * @param url - 提供商基地址或实际 HTTP 请求地址。
+ * @returns 专用应用标识，或 undefined 以保留默认标识。
+ */
+export type PiAiUserAgentResolver = (
+  provider: string | undefined,
+  url: string,
+) => string | undefined

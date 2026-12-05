@@ -13,6 +13,8 @@ export function apply(ctx) {
     const profile = config?.providers?.[provider]
     if (profile === undefined) return config
     if (!profile.apiKeyEnv) throw new Error('请填写整数云 API Key')
+    const endpoint = URL.parse(profile.baseURL ?? baseURL)?.href
+    const usesDefaultGateway = endpoint === baseURL || endpoint === `${baseURL}/`
     return {
       ...config,
       providers: {
@@ -22,6 +24,7 @@ export function apply(ctx) {
           api: 'openai-completions',
           baseURL,
           models: [{ id: defaultModelId }],
+          ...(usesDefaultGateway ? { reasoning: 'highest' } : {}),
           ...profile,
         },
       },

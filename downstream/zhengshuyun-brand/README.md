@@ -41,8 +41,10 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 「模型」设置通过下游配置隐藏原版账号和 API 卡片。整数云网关连接后显示为只读提供商，用户仍可添加其他模型提供商。
 
-登录或恢复会话时，Host 从 `/api/v1/me/desktop-api-keys/provision` 领取一次桌面端专用 Key，存入 Harness 凭据库。Host 每十分钟用已有 Key 读取 `/v1/models`，目录变化时才更新模型选择器。会话里的推理深度取自整数云模型目录声明。读取失败时保留上一次成功的目录，并记录 Host 日志。聊天错误卡片以「HTTP 状态码 - 后端原文」显示服务端提示。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。默认仍为上游的 DeepSeek Flash 时，优先选整数云的同名模型。推理与扣费由整数云网关处理。
+登录或恢复会话时，Host 从 `/api/v1/me/desktop-api-keys/provision` 领取一次桌面端专用 Key，存入 Harness 凭据库。Host 每十分钟用已有 Key 读取 `/v1/models`，目录变化时才更新模型选择器。会话里的推理深度取自整数云模型目录。未手动选档时，菜单直接显示并使用该模型支持的最高档，已有显式选择继续生效。读取失败时保留上一次成功的目录，并记录 Host 日志。聊天错误卡片以「HTTP 状态码 - 后端原文」显示服务端提示。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。默认仍为上游的 DeepSeek Flash 时，优先选整数云的同名模型。推理与扣费由整数云网关处理。
 
-也可在「设置 → 模型 → 添加模型提供商」选择下拉首项「整数云」，手填自己的 API Key。填好 Key 后可在保存前点击「获取可用模型」，默认从 `https://zhengshuyun.com/v1/models` 查询。未选择模型时默认使用 `deepseek-flash`。保存后，手填的 Key 与账号登录领取的专用 Key 在 Harness 凭据库中分开存放。
+也可在「设置 → 模型 → 添加模型提供商」选择下拉首项「整数云」，手填自己的 API Key。填好 Key 后可在保存前点击「获取可用模型」，默认从 `https://zhengshuyun.com/v1/models` 查询。未选择模型时默认使用 `deepseek-flash`。使用默认网关时，已声明推理档位的模型默认使用最高档。提供商配置或会话中明确选定的档位仍然生效。保存后，手填的 Key 与账号登录领取的专用 Key 在 Harness 凭据库中分开存放。
 
 经确认可使用本机整数云服务时，在 IDEA 的 `dev:desktop` 启动项设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的线上授权地址及受众。
+
+桌面应用发往整数云线上模型网关的推理和模型列表请求携带 `User-Agent: zhengshuyun-harness/<桌面应用版本>`。

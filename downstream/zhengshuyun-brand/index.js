@@ -1,7 +1,7 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, refreshLogtoSession, signInWithLogto } from './logto.mjs'
-import { defaultModelId, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
+import { defaultModelId, gatewayUserAgent, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
 const provider = 'zhengshuyun'
@@ -21,6 +21,7 @@ export function apply(ctx) {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
   })
   if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
+  ctx.on('llm-pi-ai/request-user-agent', gatewayUserAgent)
   const clientId = process.env.DSH_DESKTOP_DEV_APP === '1'
     ? process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId
     : logtoClientId
@@ -199,7 +200,7 @@ export function apply(ctx) {
       lastDiagnostic = undefined
       const fingerprint = JSON.stringify(models)
       if (registeredModels === fingerprint) return
-      const profile = { displayName: '整数云', api: 'openai-completions', baseURL, apiKeyEnv: ref, models }
+      const profile = { displayName: '整数云', api: 'openai-completions', baseURL, apiKeyEnv: ref, models, reasoning: 'highest' }
       if (registration === undefined) registration = modelContext.piAiProviders.register(provider, profile)
       else registration.replace(profile)
       registeredModels = fingerprint

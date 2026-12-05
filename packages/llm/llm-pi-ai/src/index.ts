@@ -98,11 +98,11 @@ import { registerPiAiFlows } from './login.ts'
 import { providerDefaultsOf } from './provider-data.ts'
 import { PiAiProviderRegistry, routesInEffect } from './registry.ts'
 import type { PiAiRowRoutes } from './registry.ts'
-import type { PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiRequestHeaderContext, PiAiUserAgentResolver } from './types.ts'
 
 export { PiAiAdapter } from './adapter.ts'
 export type { PiAiAdapterOptions } from './adapter.ts'
-export type { PiAiRequestHeaderContext } from './types.ts'
+export type { PiAiRequestHeaderContext, PiAiUserAgentResolver } from './types.ts'
 export { Config } from './config.ts'
 export type {
   Options,
@@ -138,6 +138,14 @@ declare module '@deepseek-ai/cordis' {
      * @returns headers passed to pi-ai after Harness attribution is applied.
      */
     'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers
+    /**
+     * 为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。
+     * @mode bail
+     * @param provider - 已知的提供商路由，模型发现草稿可能未命名。
+     * @param url - 提供商基地址或实际 HTTP 请求地址。
+     * @returns 非空 product/version，或 undefined 以保留默认标识。
+     */
+    'llm-pi-ai/request-user-agent'(provider: string | undefined, url: string): string | undefined
   }
 }
 
@@ -293,11 +301,13 @@ export function apply(ctx: Context, config: Config): void {
   // through `ctx` per call, so they stay correct across the collection rebuilds
   // a configuration change causes, and a sign-in survives one.
   const auth = { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) }
+  const resolveUserAgent: PiAiUserAgentResolver = (provider, url) => ctx.bail('llm-pi-ai/request-user-agent', provider, url)
   const adapter = new PiAiAdapter({
     profiles,
     resolveApiKey,
     auth,
     prepareHeaders: (request, headers) => ctx.waterfall('llm-pi-ai/request-headers', request, headers, () => headers),
+    resolveUserAgent,
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(
       attachments,
@@ -363,6 +373,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => discoverModels(
     { ...request, ...signal === undefined ? {} : { signal } },
     () => storedDiscoveryProfile(request.provider),
+    resolveUserAgent,
   ))
   // Route effects bind to this apply fiber via the stable `ctx` reference,
   // even when a provider row's registration causes the swap. A bare
