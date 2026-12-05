@@ -1,0 +1,96 @@
+/** 读取专用 Key 和支持工具调用的文本模型，Key 只交给 Host。 */
+import { readPlatform } from './logto.mjs'
+
+/** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
+export const defaultModelId = 'deepseek-flash'
+
+function formatBackendMessage(message, httpStatus) {
+  if (typeof message !== 'string' || !message.trim()) return undefined
+  const detail = message.replace(/\bsk-[A-Za-z0-9_*-]+/gu, '[密钥已隐藏]')
+  return httpStatus === undefined ? detail : `${httpStatus} - ${detail}`
+}
+
+function gatewayError(body) {
+  return body?.error ?? body
+}
+
+/** 使用网关的 JSON 错误正文，保留网络故障和限流的重试分类。 */
+export async function* withGatewayMessages(stream) {
+  for await (const chunk of stream) {
+    if (chunk.type !== 'finish' || chunk.reason.kind !== 'error') {
+      yield chunk
+      continue
+    }
+    const { failure } = chunk.reason
+    // pi-ai 把标准错误体放在 HTTP 状态后面，保留这个状态及响应里的 message。
+    const frame = /^(?:([45]\d\d)[^{}\r\n]*)?(\{[\s\S]*\})$/u.exec(failure.message)
+    let error
+    if (frame !== null) {
+      try {
+        error = gatewayError(JSON.parse(frame[2]))
+      } catch (_nonJsonFailure) {
+        // 无标准错误体时保留适配器原来的诊断。
+      }
+    }
+    const message = formatBackendMessage(error?.message, failure.status ?? frame?.[1])
+    if (message === undefined) {
+      yield chunk
+      continue
+    }
+    const translated = failure.code === 'AUTH' || failure.code === 'QUOTA'
+    const code = translated && typeof error.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/u.test(error.code)
+      ? `zhengshuyun/${error.code}` : failure.code
+    yield { ...chunk, reason: { ...chunk.reason, failure: { ...failure, message, code } } }
+  }
+}
+
+export async function readDesktopModels(token, baseURL, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  const { httpStatus, expired, data, message } = await readPlatform('/api/v1/me/desktop-api-keys/provision', token, deadline)
+  if (expired) return { status: 'signed-out', message: formatBackendMessage(message, httpStatus) }
+  if (data?.status !== 'ACTIVE') {
+    return {
+      status: 'unavailable',
+      message: formatBackendMessage(data?.message ?? message, httpStatus),
+    }
+  }
+  if (!Number.isSafeInteger(data.id) || data.id <= 0
+    || typeof data.plaintextApiKey !== 'string' || !/^sk-[A-Za-z0-9_-]+$/u.test(data.plaintextApiKey)) {
+    throw new Error('无法从整数云获取桌面端密钥，请检查后端接口后重试')
+  }
+
+  const response = await fetch(`${baseURL}/models`, {
+    headers: { Authorization: `Bearer ${data.plaintextApiKey}` },
+    redirect: 'error',
+    signal: deadline,
+  })
+  const catalog = await response.json().catch(error => {
+    if (response.ok) throw error
+    return undefined
+  })
+  if (!response.ok) {
+    return {
+      status: 'unavailable',
+      message: formatBackendMessage(gatewayError(catalog)?.message, response.status),
+    }
+  }
+  if (!Array.isArray(catalog?.data)) throw new Error('整数云模型列表格式无效')
+  const models = new Map()
+  for (const row of catalog.data) {
+    const capabilities = row?.capabilities
+    const input = capabilities?.inputModalities
+    const supportsTools = capabilities?.supportsToolCall ?? (row?.id === defaultModelId)
+    if (typeof row?.id !== 'string' || row.id.trim() === '' || supportsTools !== true
+      || (Array.isArray(input) && !input.includes('text'))) continue
+    models.set(row.id, {
+      id: row.id,
+      name: typeof row.display_name === 'string' && row.display_name.trim() ? row.display_name : row.id,
+      input: Array.isArray(input) && input.includes('image') ? ['text', 'image'] : ['text'],
+      ...(Number.isSafeInteger(capabilities?.contextWindow) && capabilities.contextWindow > 0
+        ? { contextWindow: capabilities.contextWindow } : {}),
+      ...(Number.isSafeInteger(capabilities?.maxOutputTokens) && capabilities.maxOutputTokens > 0
+        ? { maxTokens: capabilities.maxOutputTokens } : {}),
+    })
+  }
+  return { status: 'ready', id: data.id, key: data.plaintextApiKey, models: [...models.values()] }
+}

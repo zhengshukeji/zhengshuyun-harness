@@ -10,6 +10,17 @@ const brandLogo = readFileSync(new URL('./macos/welcome.svg', import.meta.url)).
 
 export const logtoClientId = 'y8b7z3myb7a445xek86i8'
 
+/** IDEA 可以连本机后端，Logto 的令牌受众仍然是整数云。 */
+export function platformOrigin() {
+  const configured = process.env.ZHENGSHUYUN_API_ORIGIN
+  if (configured === undefined) return resource
+  const url = new URL(configured)
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.href !== `${url.origin}/`) {
+    throw new Error('ZHENGSHUYUN_API_ORIGIN must be a loopback HTTP origin')
+  }
+  return url.origin
+}
+
 function tokenGrant(grant, previousRefreshToken) {
   const token = grant?.access_token
   if (typeof token !== 'string' || !/^[A-Za-z0-9._~-]+$/u.test(token)) throw new Error('Logto returned an invalid access token')
@@ -112,15 +123,17 @@ function reply(response, status, title, detail) {
 </html>`)
 }
 
-async function readPlatform(path, token, signal) {
-  const response = await fetch(`${resource}${path}`, {
+export async function readPlatform(path, token, signal) {
+  const response = await fetch(new URL(path, platformOrigin()), {
     method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${token}` }, signal,
   })
-  if (response.status === 401) return { expired: true }
-  if (!response.ok) return {}
-  const body = await response.json()
-  if (body?.code === 'UNAUTHENTICATED') return { expired: true }
-  return body?.code === 'SUCCESS' ? { data: body.data } : {}
+  const body = await response.json().catch(error => {
+    if (response.ok) throw error
+    return undefined
+  })
+  const httpStatus = response.status
+  if (httpStatus === 401 || body?.code === 'UNAUTHENTICATED') return { httpStatus, expired: true, message: body?.message }
+  return response.ok && body?.code === 'SUCCESS' ? { httpStatus, data: body.data } : { httpStatus, message: body?.message }
 }
 
 function accountIdentity(data) {
