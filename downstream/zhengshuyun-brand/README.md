@@ -25,8 +25,10 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 欢迎页和 Dock 使用 `macos/` 中的整数云图片。macOS 开发版的窗口标题、应用菜单、关于面板、退出确认和启动失败提示使用整数云名称。工作区通过品牌插件显示整数云，换用新开发配置时可在插件页添加 `link:` 加本目录的绝对路径，在安装完成的弹窗中点「立即启用」。
 
-启用插件后，macOS 开发版的欢迎页和设置页通过桌面 Host 的本地鉴权通道访问整数云账号。Logto 登记 `http://127.0.0.1:888/oauth/callback`，登录时由系统分配空闲端口，并用同一个实际回调地址发起授权和换取令牌。开发时可在 `dev:desktop` 设置 `ZHENGSHUYUN_LOGTO_CLIENT_ID` 指定公开 App ID。
+启用插件后，macOS 开发版的欢迎页和设置页通过桌面 Host 的本地鉴权通道访问整数云账号。Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每次登录由系统分配空闲端口，桌面端用同一个带端口的回调地址发起授权和换取令牌。开发时可在 `dev:desktop` 设置 `ZHENGSHUYUN_LOGTO_CLIENT_ID` 指定公开 App ID。
 
 通过浏览器授予 `offline_access` 后，整数云插件将续期令牌保存在 Harness 的本地凭据库。Host 重启时可识别已保存的授权，需要访问整数云时由插件续期。访问令牌保留在 Host 内存中。授权失效时需重新登录一次。
+
+登录成功后，本机回调页的「打开应用」通过桌面端已注册的 `dsh://open` 将应用带到前台。
 
 开发版的「账号与余额」由本插件接管，分别通过平台的 `/api/v1/me/detail` 和 `/api/v1/me/wallet/detail` 读取账号和钱包。余额加载失败时仍显示账号，设置页只收到用于显示的数据。

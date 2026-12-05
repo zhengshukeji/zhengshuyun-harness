@@ -1,10 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { finished } from 'node:stream/promises'
 
 const issuer = 'https://auth.zhengshuyun.com/oidc'
 const resource = 'https://zhengshuyun.com'
+const brandLogo = readFileSync(new URL('./macos/welcome.svg', import.meta.url)).toString('base64')
 
 export const logtoClientId = 'y8b7z3myb7a445xek86i8'
 
@@ -37,7 +39,7 @@ function reply(response, status, title, detail) {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'Connection': 'close',
-    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
     'Referrer-Policy': 'no-referrer',
   }).end(`<!doctype html>
 <html lang="zh-CN">
@@ -51,46 +53,61 @@ function reply(response, status, title, detail) {
     display: grid;
     place-items: center;
     min-height: 100vh;
+    min-height: 100svh;
     margin: 0;
-    padding: 24px;
-    background: light-dark(#f5f6f8, #16171a);
-    color: light-dark(#0f1115, #f9fafb);
-    font: 15px/1.55 system-ui, sans-serif;
-    text-align: center;
+    padding: 32px 24px;
+    background: light-dark(#fff, #141821);
+    color: light-dark(#17213a, #eef2fb);
+    font: 16px/1.6 system-ui, sans-serif;
   }
-  main {
-    box-sizing: border-box;
-    width: min(100%, 400px);
-    padding: 40px 24px;
-    background: light-dark(#fff, #222428);
-    border: 1px solid light-dark(#e2e5e9, #373a40);
-    border-radius: 20px;
+  main { width: min(100%, 420px); text-align: center; }
+  .brand {
+    display: block;
+    width: min(156px, 70%);
+    height: auto;
+    margin: 0 auto clamp(32px, 7vh, 48px);
   }
-  .brand, .detail { color: light-dark(#61666b, #cfd3d6); }
-  .brand { margin: 0 0 24px; font-weight: 500; }
+  @media (prefers-color-scheme: dark) { .brand { filter: invert(1); } }
+  .status { display: grid; justify-items: center; gap: 12px; }
   .icon {
     display: grid;
     place-items: center;
-    width: 42px;
-    height: 42px;
-    margin: 0 auto;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     background: light-dark(#faeee1, #413227);
     color: light-dark(#8c4f19, #f2bf8d);
-    font-size: 22px;
+    font-size: 18px;
   }
-  .success {
-    background: light-dark(#e6f4ee, #20392f);
-    color: light-dark(#176a48, #9ae3c2);
+  h1 { margin: 0; font-size: 1.25rem; line-height: 1.4; font-weight: 500; }
+  .detail { margin: 12px 0 0; color: light-dark(#505d74, #bfc8d9); font-size: 14px; }
+  .action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: min(100%, 320px);
+    min-height: 48px;
+    margin: clamp(28px, 6vh, 52px) auto 0;
+    padding: 10px 22px;
+    border: 1px solid light-dark(#111, #5b606d);
+    border-radius: 12px;
+    background: #111;
+    color: #fff;
+    font-weight: 500;
+    text-decoration: none;
   }
-  h1 { margin: 16px 0 6px; font-size: 24px; font-weight: 500; }
-  .detail { margin: 0; }
+  .action:hover { background: #292929; }
+  .action:focus-visible { outline: 2px solid light-dark(#111, #eee); outline-offset: 4px; }
 </style>
 <main>
-  <p class="brand">整数云</p>
-  <div class="icon${success ? ' success' : ''}" aria-hidden="true">${success ? '✓' : '!'}</div>
-  <h1>${title}</h1>
+  <img class="brand" src="data:image/svg+xml;base64,${brandLogo}" alt="整数云" width="653" height="175">
+  <div class="status">
+    ${success ? '' : '<span class="icon" aria-hidden="true">!</span>'}
+    <h1>${title}</h1>
+  </div>
   <p class="detail">${detail}</p>
+  ${success ? '<a class="action" href="dsh://open">打开应用</a>' : ''}
 </main>
 </html>`)
 }
@@ -203,7 +220,7 @@ export async function signInWithLogto({ clientId, signal, onBrowser, onExchange,
     if (account === undefined) throw new Error('Integer Cloud did not confirm the account')
     lifetime.throwIfAborted()
     await saveGrant(grant.refreshToken, lifetime)
-    reply(accepted, 200, '登录成功', '可以关闭此页，返回整数云桌面端')
+    reply(accepted, 200, '登录成功', '你可以关闭此页，回到整数云桌面端继续工作。')
     return { ...grant, account }
   } catch (error) {
     if (accepted !== undefined) reply(accepted, 400, '登录未完成', '请返回整数云桌面端重试')

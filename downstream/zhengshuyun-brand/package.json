@@ -8,7 +8,7 @@
     ".": "./index.js",
     "./client": "./client.js"
   },
-  "files": ["index.js", "client.js", "logto.mjs", "cordis.patch.yml"],
+  "files": ["index.js", "client.js", "logto.mjs", "cordis.patch.yml", "macos/welcome.svg"],
   "engines": {
     "dsh": ">=0.2.3-alpha.3 <0.3.0"
   },
