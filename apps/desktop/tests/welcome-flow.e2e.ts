@@ -86,6 +86,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
       writeFileSync(join(paths.profile, 'cordis.patch.yml'), `- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: deepseek-account\n  config:\n    desktopPlatform: ${desktopPlatform}\n    platformOrigin: ${platform.origin}\n    harnessOrigin: ${platform.origin}\n    allowLoopbackHttp: true\n    requestHeaders:\n      Cookie: test_gate=synthetic\n`)
       let backend: DesktopWelcomeBackend
       let hostOrigin = ''
+      let hostCookie = ''
       const restart = async (): Promise<void> => {
         await host?.stop()
         host = new DesktopHostProcess(process.execPath, project, paths.profile, {
@@ -93,6 +94,7 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
         })
         const { url, authenticationCookie } = await host.start()
         hostOrigin = new URL(url).origin
+        hostCookie = authenticationCookie
         backend = connectDesktopWelcome(url, authenticationCookie)
       }
       const status = async () => backend.read()
@@ -128,8 +130,14 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
       expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: true })
       await restart()
       expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: true })
-      // A failed remote logout must not block local sign-out through the real Host composition.
-      await backend!.account.signOut(desktopClientMetadata('en'))
+      // 远程退出失败时，本地账号仍然应退出。
+      const signOut = await fetch(new URL('/api/account/signOut', hostOrigin), {
+        method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', cookie: hostCookie },
+        body: JSON.stringify({ type: 'client-request', rpcId: 'welcome-sign-out', method: 'account/signOut',
+          payload: { args: { client: desktopClientMetadata('en') } } }),
+      })
+      expect(signOut.status).toBe(200)
+      expect(await signOut.json()).toMatchObject({ result: { ok: true, value: { status: 'signed-out' } } })
       expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: false })
       await backend!.account.start(desktopClientMetadata('en'))
       await expect.poll(async () => (await backend!.account.state()).attempt?.phase).toBe('waiting-browser')
