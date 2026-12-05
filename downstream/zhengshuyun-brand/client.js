@@ -7,8 +7,7 @@ window.__ModuleLoader__.load({
         'brand.css': {
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
-            .zhengshuyun-brand-toggle { display: none; }
-            [data-sidebar-toggle] .zhengshuyun-brand-toggle { display: inline-flex; }
+            .zhengshuyun-brand-mark { display: block; }
           `,
         },
       },
@@ -16,7 +15,6 @@ window.__ModuleLoader__.load({
   },
   factory(require) {
     const { createElement } = require('react')
-    const { IconPanelLeftOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = { name: '整数云' }
 
@@ -24,10 +22,25 @@ window.__ModuleLoader__.load({
       return createElement('span', { className: 'zhengshuyun-brand-text', lang: 'zh-CN' }, t('name'))
     }
 
-    // 收起时上游用品牌图形表示展开按钮，替换后仍需提供可见的操作图标。
-    function SidebarMark() {
-      return createElement('span', { className: 'zhengshuyun-brand-toggle', 'aria-hidden': true },
-        createElement(IconPanelLeftOutlineRegular, { size: 18 }))
+    // 使用整数云素材库的标志，沿用侧栏提供的尺寸和文字颜色。
+    function SidebarMark({ size }) {
+      return createElement('svg', {
+        className: 'zhengshuyun-brand-mark',
+        width: size,
+        height: size,
+        viewBox: '0 0 170 170',
+        fill: 'currentColor',
+        'aria-hidden': true,
+      }, createElement('path', {
+        fillRule: 'evenodd',
+        d: `M52.2104 170L130.842 170C152.468 170 170 152.468 170 130.842L170 52.2104C170 23.3754 146.625 0 117.79 0L39.1578 0C17.5316 0 0 17.5316 0 39.1578L0 117.79C0 146.625 23.3754 170 52.2104 170Z
+          M27.0088 103.586L74.4103 54.8387L99.2936 54.8387L41.1273 117.805C36.2606 123.074 39.9973 131.613 47.1697 131.613L142.353 131.613L142.353 131.669C146.98 132.181 150.578 136.104 150.578 140.867C150.578 145.63 146.98 149.553 142.353 150.064L142.353 150.121L46.6668 150.121C22.4235 150.121 10.1078 120.968 27.0088 103.586Z
+          M153.52 117.217L153.547 117.217L153.547 114.476L153.547 114.476L153.547 78.8307L153.433 78.8307L117.902 114.362L117.902 114.476L145.321 114.476L145.321 114.484L153.52 117.217Z
+          M145.321 117.169L145.321 117.217L145.466 117.217L145.321 117.169Z
+          M142.762 65.7281L95.3608 114.476L70.4775 114.476L128.644 51.5092C133.511 46.2406 129.774 37.7016 122.601 37.7016L27.4185 37.7016L27.4185 37.6452C22.7914 37.1338 19.1926 33.2109 19.1926 28.4476C19.1926 23.6843 22.7914 19.7614 27.4185 19.2501L27.4185 19.1936L123.104 19.1936C147.348 19.1936 159.663 48.3469 142.762 65.7281Z
+          M16.4779 51.4119L16.4518 51.4119L16.4518 54.1533L16.4507 54.1533L16.4507 89.7984L16.5648 89.7984L52.0959 54.2673L52.0959 54.1533L24.6776 54.1533L24.6776 54.1448L16.4779 51.4119Z
+          M24.6776 51.4604L24.6776 51.4119L24.5317 51.4119L24.6776 51.4604Z`,
+      }))
     }
 
     return {

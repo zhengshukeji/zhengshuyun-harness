@@ -1554,6 +1554,11 @@ export const pt = {
 } satisfies DesktopMessages
 
 const dictionaries = { en, zh, ja, es, fr, de, ru, pt }
+const welcomeBrand = {
+  welcomeTitle: '整数云',
+  welcomeBrand: '整数云',
+  welcomeTaglineBrand: '整数云',
+} satisfies Pick<DesktopMessages, 'welcomeTitle' | 'welcomeBrand' | 'welcomeTaglineBrand'>
 
 /** Locale payload exposed to the Desktop-owned renderer. */
 export interface DesktopLocale {
@@ -1566,9 +1571,9 @@ export function resolveDesktopLocale(locale: string): DesktopLocale {
   const primary = locale.toLowerCase().split('-')[0]
   if (primary !== undefined && Object.hasOwn(dictionaries, primary)) {
     const id = primary as keyof typeof dictionaries
-    return { id: id === 'zh' ? 'zh-CN' : id, messages: dictionaries[id] }
+    return { id: id === 'zh' ? 'zh-CN' : id, messages: { ...dictionaries[id], ...welcomeBrand } }
   }
-  return { id: 'en', messages: en }
+  return { id: 'en', messages: { ...en, ...welcomeBrand } }
 }
 
 /**
