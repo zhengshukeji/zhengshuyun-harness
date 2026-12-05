@@ -450,6 +450,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
   connectDesktopWelcome: (...args: unknown[]) => {
     harness.connectWelcome(...args)
     return {
+      useLogtoAccount: async () => false,
       analyticsEnabled: async () => harness.analyticsEnabled,
       report: harness.analytics,
       readLocalePreference: async () => null,
@@ -511,6 +512,7 @@ beforeEach(() => {
   vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', 'test-primary-runtime')
   vi.stubGlobal('process', { ...process, platform: 'win32', arch: 'x64', resourcesPath: 'desktop-test-resources' })
   vi.stubEnv('DSH_DESKTOP_HOST_INSPECT_PORT', undefined)
+  vi.stubEnv('DSH_DESKTOP_DEV_APP', undefined)
   vi.stubEnv('DSH_DESKTOP_DEV_PROJECT_DIR', undefined)
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
@@ -1519,6 +1521,32 @@ describe('desktop main startup', () => {
         .toMatchFileSnapshot(`./expected/application-menu-${locale}.json`)
       expect(harness.app.name).toBe('@deepseek-ai/dsh-desktop')
     } finally { harness.app.name = originalName }
+  })
+
+  it('uses the branded name in the macOS development menu and its dialogs', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
+    harness.app.isPackaged = false
+    vi.spyOn(harness.app, 'getLocale').mockReturnValue('zh-CN')
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['zh-CN'])
+    const host = await readyWorkspace()
+    const brandedCommands = () => applicationMenuItems().filter(item => item.role === 'about' || item.role === 'hide' || item.role === 'quit')
+    expect(brandedCommands()).toEqual([
+      { role: 'about', label: '关于 整数云' }, { role: 'hide', label: '隐藏 整数云' }, { role: 'quit', label: '退出 整数云' },
+    ])
+    expect(harness.app.setAboutPanelOptions).toHaveBeenCalledWith(expect.objectContaining({ applicationName: '整数云' }))
+    host.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
+    harness.app.quit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ title: '整数云', message: '退出 整数云？' }))
+
+    const sender = harness.windows[0]!.webContents
+    harness.ipcOn.mock.calls.find(([channel]) => channel === DESKTOP_IPC.localeChanged)![1](
+      { sender, senderFrame: sender.mainFrame }, 'en',
+    )
+    expect(brandedCommands()).toEqual([
+      { role: 'about', label: 'About 整数云' }, { role: 'hide', label: 'Hide 整数云' }, { role: 'quit', label: 'Quit 整数云' },
+    ])
   })
 
   it.each([

@@ -39,7 +39,7 @@ import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
-import type { DesktopMessages } from './locale.ts'
+import type { DesktopLocale, DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
@@ -95,8 +95,23 @@ const rendererConsole = new RendererConsoleTail()
 // set before ready so the first fatal report already resolves under it.
 app.setAppLogsPath()
 
-function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
-  return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
+function applicationLocale(locale: DesktopLocale): DesktopLocale {
+  if (app.isPackaged || process.platform !== 'darwin' || process.env.DSH_DESKTOP_DEV_APP !== '1') return locale
+  const { messages } = locale
+  const { aboutProduct, welcomeBrand } = messages
+  return { ...locale, messages: {
+    ...messages,
+    aboutProduct: welcomeBrand,
+    aboutMenu: messages.aboutMenu.replace(aboutProduct, welcomeBrand),
+    hideApplication: messages.hideApplication.replace(aboutProduct, welcomeBrand),
+    quitApplication: messages.quitApplication.replace(aboutProduct, welcomeBrand),
+    quitTitle: messages.quitTitle.replace(aboutProduct, welcomeBrand),
+    startupFailed: messages.startupFailed.replace(aboutProduct, welcomeBrand),
+  } }
+}
+
+function currentDesktopLocale(): DesktopLocale {
+  return applicationLocale(resolveDesktopLocale(windowsLanguage ?? app.getLocale()))
 }
 /** Quit without the task confirmation; the caller has already decided the application must stop. */
 function quitWithoutConfirmation(): void {
@@ -1230,7 +1245,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: currentDesktopLocale().messages.aboutProduct,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1267,7 +1282,7 @@ async function main(): Promise<void> {
   const platformMenus = (): MenuItemConstructorOptions[] => darwin
     ? [shortcuts.fileMenu(currentDesktopLocale().messages), macEditMenu(currentDesktopLocale().messages), { role: 'windowMenu' }]
     : [{ role: 'editMenu' }]
-  const hideCommands: MenuItemConstructorOptions[] = darwin
+  const hideCommands = (): MenuItemConstructorOptions[] => darwin
     ? [{ role: 'hide', label: currentDesktopLocale().messages.hideApplication },
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
@@ -1297,7 +1312,7 @@ async function main(): Promise<void> {
     ] : [],
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
     { type: 'separator' },
-    ...hideCommands,
+    ...hideCommands(),
     { role: 'quit', ...(darwin ? { label: currentDesktopLocale().messages.quitApplication }
       : process.platform === 'win32' ? { label: currentDesktopLocale().messages.exitApplication } : {}) },
   ]
@@ -1328,7 +1343,7 @@ async function main(): Promise<void> {
       locale: () => locale, show: ordinaryMessageBox, focus: () => { updateDialog.focus() } })
     : undefined
   const quitConfirmation = new DesktopQuitConfirmation({
-    locale: () => locale,
+    locale: () => applicationLocale(locale),
     inspect: () => backend.host?.inspectQuit(),
     // No owner window: a hidden window stays hidden and the native box is its own top-level window.
     show: options => dialog.showMessageBox(options),

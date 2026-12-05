@@ -59,12 +59,12 @@ function workspaceNativePackages(): NativePackageBuild[] {
     .filter(declaration => declaration !== undefined)
 }
 
-async function runPackageScript(script: string, cwd: string): Promise<void> {
+async function runPackageScript(script: string, cwd: string, environment = process.env): Promise<void> {
   const packageManager = process.env.npm_execpath
   if (packageManager === undefined || packageManager === '') {
     throw new Error('desktop development: invoke this launcher through pnpm run dev:desktop or start:desktop')
   }
-  await run(process.execPath, [packageManager, 'run', script], cwd)
+  await run(process.execPath, [packageManager, 'run', script], cwd, environment)
 }
 
 async function launchElectron(): Promise<void> {
@@ -103,7 +103,10 @@ async function launchElectron(): Promise<void> {
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
   if (!values['skip-build']) {
-    await runPackageScript('build:artifacts', REPOSITORY_ROOT)
+    const environment = process.platform === 'darwin'
+      ? { ...process.env, DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? '整数云' }
+      : process.env
+    await runPackageScript('build:artifacts', REPOSITORY_ROOT, environment)
     await runPackageScript('build', APP_ROOT)
     // Without a C++ toolchain, development uses the consumers' unavailable-addon fallbacks.
     if (process.platform === 'darwin' || process.platform === 'win32') await runPackageScript('build:native', APP_ROOT).catch((error: unknown) => {

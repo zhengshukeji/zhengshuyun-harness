@@ -1,6 +1,12 @@
 - id: ui-brand-official
   disabled: true
 
+- id: session-log-deepseek
+  disabled: true
+
+- id: ui-settings-session-log
+  disabled: true
+
 - insert:
     - id: zhengshuyun-brand
       name: '@zhengshuyun/dsh-brand'

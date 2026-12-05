@@ -15,15 +15,15 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 安装到桌面端前，先启动桌面应用一次并完全退出。桌面应用菜单里的「管理 dsh 命令」可注册桌面自带的 `dsh`。安装完成后重新打开工作区。
 
-## 停用
+## 插件保护
 
-在工作区的「插件」页停用整个 `@zhengshuyun/dsh-brand` 组合包，即可恢复该配置原有的品牌。也可以用与安装时相同的 `--profile` 执行 `dsh plugin --profile web remove @zhengshuyun/dsh-brand` 卸载，桌面端将 `web` 换成 `desktop`。
+整数云分支将品牌插件作为内部组件运行，插件页隐藏该组件的卡片和详情，Host 继续保护其启用状态。启用品牌插件后，下游配置会停用随 DeepSeek 官方模型请求发送的 Session Log，并移除对应的设置入口。
 
 ## 在 IDEA 中运行 macOS 开发版
 
 在 IDEA 里运行根目录 `package.json` 的 `dev:desktop`，项目 Node 版本使用 `24.22.3` 或仓库 `engines.node` 允许的其他版本。这个启动项直接打开 Electron 开发版。
 
-欢迎页和 Dock 使用 `macos/` 中的整数云图片。工作区通过品牌插件显示整数云，换用新开发配置时可在插件页添加 `link:` 加本目录的绝对路径并启用。
+欢迎页和 Dock 使用 `macos/` 中的整数云图片。macOS 开发版的窗口标题、应用菜单、关于面板、退出确认和启动失败提示使用整数云名称。工作区通过品牌插件显示整数云，换用新开发配置时可在插件页添加 `link:` 加本目录的绝对路径，在安装完成的弹窗中点「立即启用」。
 
 启用插件后，macOS 开发版的欢迎页和设置页通过桌面 Host 的本地鉴权通道访问整数云账号。Logto 登记 `http://127.0.0.1:888/oauth/callback`，登录时由系统分配空闲端口，并用同一个实际回调地址发起授权和换取令牌。开发时可在 `dev:desktop` 设置 `ZHENGSHUYUN_LOGTO_CLIENT_ID` 指定公开 App ID。
 

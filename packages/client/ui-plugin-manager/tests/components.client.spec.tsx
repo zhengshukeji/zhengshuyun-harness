@@ -867,7 +867,7 @@ describe('PluginManagerPage', () => {
   })
 
   it('omits hidden bundles while retaining other optional and third-party bundles', () => {
-    renderTab({
+    const { navigation } = renderTab({
       packages: [
         ...[
           '@deepseek-ai/dsh-base',
@@ -878,6 +878,7 @@ describe('PluginManagerPage', () => {
           '@deepseek-ai/dsh-sdk-minimal',
           '@deepseek-ai/dsh-experimental-tool-worktree',
         ].map(name => pkg({ name })),
+        pkg({ name: '@zhengshuyun/dsh-brand', readOnlyReason: 'management-required' }),
         pkg({ name: '@acme/dsh-base', readOnlyReason: 'management-required' }),
         pkg({ name: 'dsh-better-sidebar' }),
         pkg({ name: '@deepseek-ai/dsh-experimental-voice-input-bundle', installed: false, optional: true, removable: false }),
@@ -887,6 +888,9 @@ describe('PluginManagerPage', () => {
       '@deepseek-ai/dsh-experimental-voice-input-bundle', '@acme/dsh-base', 'dsh-better-sidebar',
     ])
     expect(document.querySelector('[data-plugin-count]')).toBeNull()
+    act(() => { navigation.actions.setView({ kind: 'package', name: '@zhengshuyun/dsh-brand' }) })
+    expect(document.querySelector('[data-plugin-detail]')).toBeNull()
+    expect(screen.getByText('dsh-better-sidebar')).toBeTruthy()
   })
 
   it.each([false, true])('lists enabled Office preview and opens its details only in Desktop (desktop=%s)', (desktop) => {
