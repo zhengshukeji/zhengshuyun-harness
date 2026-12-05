@@ -1,7 +1,7 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, refreshLogtoSession, signInWithLogto } from './logto.mjs'
-import { defaultModelId, readDesktopModels, withGatewayMessages } from './models.mjs'
+import { defaultModelId, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
 const provider = 'zhengshuyun'
@@ -34,7 +34,7 @@ export function apply(ctx) {
   let refreshing
   let attempt = null
   let active
-  let refreshModels
+  let connectModels
   let disconnectModels
 
   async function state() {
@@ -101,7 +101,7 @@ export function apply(ctx) {
       session = result
       attempt = { id, phase: 'succeeded' }
       disconnectModels?.()
-      refreshModels?.()
+      connectModels?.()
     }, error => {
       if (signal.aborted) return
       attempt = { id, phase: error instanceof Error && error.name === 'TimeoutError' ? 'expired' : 'failed' }
@@ -138,7 +138,7 @@ export function apply(ctx) {
     const controller = new AbortController()
     const signal = AbortSignal.any([lifetime.signal, controller.signal])
     let registration
-    let registeredProfile
+    let registeredModels
     let credentialRef
     let pending = Promise.resolve()
     let lastDiagnostic
@@ -149,7 +149,7 @@ export function apply(ctx) {
     function withdraw() {
       registration?.()
       registration = undefined
-      registeredProfile = undefined
+      registeredModels = undefined
     }
 
     async function disconnect() {
@@ -175,53 +175,68 @@ export function apply(ctx) {
       withdraw()
       return enqueue(disconnect)
     }
-    refreshModels = () => enqueue(async () => {
+    async function refreshCatalog() {
+      signal.throwIfAborted()
+      const ref = credentialRef
+      const current = session
+      if (ref === undefined || current === undefined) return
+      const credential = await credentials.resolve(ref)
+      if (credential === undefined) return
+      const models = await readDesktopModels(credential.value, baseURL, signal)
+      signal.throwIfAborted()
+      if (session !== current) return
+      if (models.length === 0) {
+        withdraw()
+        report('当前整数云账号没有可用的工具调用模型')
+        return
+      }
+
+      lastDiagnostic = undefined
+      const fingerprint = JSON.stringify(models)
+      if (registeredModels === fingerprint) return
+      const profile = { displayName: '整数云', api: 'openai-completions', baseURL, apiKeyEnv: ref, models }
+      if (registration === undefined) registration = modelContext.piAiProviders.register(provider, profile)
+      else registration.replace(profile)
+      registeredModels = fingerprint
+      const selected = modelContext.agentDefaultModel.currentSelection()
+      if ((selected.provider === 'deepseek-official' || selected.provider === 'deepseek-account') && selected.model === defaultModelId) {
+        const preferred = models.find(model => model.id === defaultModelId) ?? models[0]
+        await modelContext.agentDefaultModel.saveSelection({ provider, model: preferred.id })
+      }
+      modelContext.emit('llm/models-updated', provider)
+    }
+
+    connectModels = () => enqueue(async () => {
       signal.throwIfAborted()
       let current = await accessSession()
       if (current === undefined) return disconnect()
-      let result = await readDesktopModels(current.token, baseURL, signal)
+      let result = await provisionDesktopKey(current.token, signal)
       if (result.status === 'signed-out') {
         current = await accessSession(current)
         if (current === undefined) return disconnect()
-        result = await readDesktopModels(current.token, baseURL, signal)
+        result = await provisionDesktopKey(current.token, signal)
       }
       signal.throwIfAborted()
       if (session !== current) return
-      if (result.status !== 'ready' || result.models.length === 0) {
-        await disconnect()
-        report(result.message ?? (result.status === 'ready' ? '当前整数云账号没有可用的工具调用模型' : '整数云模型同步未完成'))
+      if (result.status !== 'ready') {
+        report(result.message ?? '整数云客户端密钥领取未完成')
         return
       }
 
       const nextRef = `${credentialPrefix}${result.id}`
-      if (credentialRef !== undefined && credentialRef !== nextRef) await disconnect()
       if ((await credentials.resolve(nextRef))?.value !== result.key) await credentials.set(nextRef, result.key)
       credentialRef = nextRef
       signal.throwIfAborted()
       if (session !== current) return disconnect()
-      const profile = { displayName: '整数云', api: 'openai-completions', baseURL, apiKeyEnv: nextRef, models: result.models }
-      const fingerprint = JSON.stringify(profile)
-      if (registeredProfile !== fingerprint) {
-        if (registration === undefined) registration = modelContext.piAiProviders.register(provider, profile)
-        else registration.replace(profile)
-        registeredProfile = fingerprint
-      }
-      const selected = modelContext.agentDefaultModel.currentSelection()
-      if ((selected.provider === 'deepseek-official' || selected.provider === 'deepseek-account') && selected.model === defaultModelId) {
-        const preferred = result.models.find(model => model.id === defaultModelId) ?? result.models[0]
-        await modelContext.agentDefaultModel.saveSelection({ provider, model: preferred.id })
-      }
-      modelContext.emit('llm/models-updated', provider)
-      lastDiagnostic = undefined
+      await refreshCatalog()
     })
-    const sync = refreshModels
     modelContext.effect(() => {
-      const timer = setInterval(sync, 5 * 60_000)
-      void sync()
+      const timer = setInterval(() => enqueue(refreshCatalog), 5 * 60_000)
+      void connectModels()
       return async () => {
         clearInterval(timer)
         controller.abort()
-        refreshModels = undefined
+        connectModels = undefined
         disconnectModels = undefined
         await pending
         withdraw()

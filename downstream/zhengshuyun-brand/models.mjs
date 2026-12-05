@@ -44,7 +44,8 @@ export async function* withGatewayMessages(stream) {
   }
 }
 
-export async function readDesktopModels(token, baseURL, signal) {
+/** 登录或恢复会话时领取一次专用 Key。 */
+export async function provisionDesktopKey(token, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const { httpStatus, expired, data, message } = await readPlatform('/api/v1/me/desktop-api-keys/provision', token, deadline)
   if (expired) return { status: 'signed-out', message: formatBackendMessage(message, httpStatus) }
@@ -58,9 +59,14 @@ export async function readDesktopModels(token, baseURL, signal) {
     || typeof data.plaintextApiKey !== 'string' || !/^sk-[A-Za-z0-9_-]+$/u.test(data.plaintextApiKey)) {
     throw new Error('无法从整数云获取桌面端密钥，请检查后端接口后重试')
   }
+  return { status: 'ready', id: data.id, key: data.plaintextApiKey }
+}
 
+/** 只读取现有 Key 的模型目录。请求失败时由调用方保留已有目录。 */
+export async function readDesktopModels(key, baseURL, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const response = await fetch(`${baseURL}/models`, {
-    headers: { Authorization: `Bearer ${data.plaintextApiKey}` },
+    headers: { Authorization: `Bearer ${key}` },
     redirect: 'error',
     signal: deadline,
   })
@@ -69,10 +75,8 @@ export async function readDesktopModels(token, baseURL, signal) {
     return undefined
   })
   if (!response.ok) {
-    return {
-      status: 'unavailable',
-      message: formatBackendMessage(gatewayError(catalog)?.message, response.status),
-    }
+    throw new Error(formatBackendMessage(gatewayError(catalog)?.message, response.status)
+      ?? `HTTP ${response.status}`)
   }
   if (!Array.isArray(catalog?.data)) throw new Error('整数云模型列表格式无效')
   const models = new Map()
@@ -92,5 +96,5 @@ export async function readDesktopModels(token, baseURL, signal) {
         ? { maxTokens: capabilities.maxOutputTokens } : {}),
     })
   }
-  return { status: 'ready', id: data.id, key: data.plaintextApiKey, models: [...models.values()] }
+  return [...models.values()]
 }
