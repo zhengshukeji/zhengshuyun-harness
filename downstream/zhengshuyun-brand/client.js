@@ -7,7 +7,32 @@ window.__ModuleLoader__.load({
         'brand.css': {
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
-            .zhengshuyun-brand-mark { display: block; }
+            .zhengshuyun-brand-mark { display: block; flex: none; }
+            .zhengshuyun-sidebar-brand {
+              display: inline-flex;
+              align-items: center;
+              gap: 7px;
+              height: 24px;
+              margin-inline-start: 2px;
+            }
+            .zhengshuyun-brand-wordmark { display: block; flex: none; }
+            .zhengshuyun-brand-badge {
+              display: inline-flex;
+              align-items: center;
+              flex: none;
+              box-sizing: border-box;
+              height: 18px;
+              padding: 0 4.5px 0 5.5px;
+              border: 1px solid var(--dsw-alias-border-l2);
+              border-radius: var(--dsw-radius-xs);
+              background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+              color: var(--dsw-alias-label-secondary);
+              font-size: 10px;
+              font-weight: 500;
+              line-height: 1;
+              letter-spacing: 0.06em;
+              white-space: nowrap;
+            }
             .zhengshuyun-home-title {
               display: none;
               font-size: clamp(22px, 2.5vw, 28px);
@@ -157,8 +182,8 @@ window.__ModuleLoader__.load({
     const { Button, Menu, Modal, Toast, Tooltip, ICON_REGULAR_STROKE, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium, IconUsersOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = {
-      zh: { name: '整数云', homeTitle: '今天想做什么？' },
-      en: { name: '整数云', homeTitle: 'What would you like to do today?' },
+      zh: { name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？' },
+      en: { name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?' },
     }
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
@@ -512,6 +537,23 @@ window.__ModuleLoader__.load({
       ))
     }
 
+    // 侧栏使用官网同款字标与 HARNESS 徽标，与左侧实心图标保持视觉份量平衡。
+    function SidebarBrandName({ t }) {
+      return createElement('span', { className: 'zhengshuyun-sidebar-brand' },
+        createElement('svg', {
+          className: 'zhengshuyun-brand-wordmark',
+          width: 54.35,
+          height: 22,
+          viewBox: '227 5 420 170',
+          fill: 'currentColor',
+          'aria-hidden': true,
+        }, createElement('path', {
+          d: 'M259.53 114.66L259.53 133.77L277.34 133.77L277.34 110.11L233.92 110.11L233.92 96.46L342.08 96.46L342.08 110.11L294.24 110.11L294.24 115.57L334.02 115.57L334.02 127.92L294.24 127.92L294.24 133.77L346.5 133.77L346.5 148.2L229.5 148.2L229.5 133.77L242.89 133.77L242.89 114.66L259.53 114.66ZM227.29 94.51Q234.05 85.28 235.35 75.27L249.39 75.27Q249 80.73 247.57 85.41Q246.14 90.09 243.15 94.51L227.29 94.51ZM229.63 34.06L252.9 34.06L252.9 29.9L268.76 29.9L268.76 34.06L290.73 34.06L290.73 47.97L268.76 47.97L268.76 50.83L288 50.83L288 73.45L268.24 73.45L268.37 94.51L253.29 94.51L253.29 73.45L232.1 73.45L232.1 50.83L252.9 50.83L252.9 47.97L229.63 47.97L229.63 34.06ZM253.68 64.35L253.68 59.8L246.01 59.8L246.01 64.35L253.68 64.35ZM275.26 64.35L275.26 59.8L267.59 59.8L267.59 64.35L275.26 64.35ZM285.53 75.27Q287.48 80.99 288.455 85.28Q289.43 89.57 289.82 93.99L276.17 93.99Q275.13 83.98 271.49 75.27L285.53 75.27ZM290.6 81.51Q301 79.3 308.15 74.62Q302.3 67.08 299.57 58.11Q295.02 60.58 291.25 61.75L291.25 45.89Q294.89 43.94 297.555 40.625Q300.22 37.31 301.39 33.02L344.03 33.02L344.03 48.36L339.74 48.36Q337.79 63.31 328.95 74.62Q336.1 79.3 346.5 81.51L346.5 96.46Q330.12 93.21 318.55 84.63Q306.98 93.21 290.6 96.46L290.6 81.51ZM311.66 48.36Q314 57.72 318.55 64.48Q323.1 57.72 325.44 48.36L311.66 48.36ZM378.59 135.07Q392.37 134.68 401.73 130.39L384.83 121.94L388.99 112.45L378.59 112.45L378.59 98.41L395.1 98.41L398.48 90.74L414.86 90.74L411.48 98.41L445.41 98.41L445.41 112.45L436.57 112.45Q432.54 121.55 427.34 128.05L443.2 136.24L443.2 146.51Q455.29 129.61 462.05 115.7L452.3 87.1L442.55 87.1L443.98 89.83L429.42 89.83Q424.61 79.95 422.53 68.9L418.89 68.9L418.89 88.79L403.81 88.79L403.81 68.9L400.3 68.9Q397.96 80.6 393.41 89.83L378.72 89.83Q384.05 80.21 386.78 68.9L378.59 68.9L378.59 54.08L403.81 54.08L403.81 32.24L418.89 32.24L418.89 54.08L444.11 54.08L444.11 68.9L435.92 68.9Q438 77.48 441.51 84.76Q449.57 59.54 452.3 31.07L468.29 31.07Q467.9 35.88 466.86 43.94L497.8 43.94L497.8 60.84L492.99 60.84Q492.08 73.06 490.13 84.89Q487.4 99.71 483.11 112.19L498.45 148.2L481.68 148.2L473.62 128.96Q470.11 136.11 462.57 148.2L443.2 148.2L443.2 151.32L416.94 138.06Q401.6 149.37 378.59 149.5L378.59 135.07ZM395.88 33.54L400.95 50.96L386.65 50.96L381.71 33.54L395.88 33.54ZM414.34 121.42Q417.72 117.78 420.71 112.45L405.37 112.45L403.81 115.96L414.34 121.42ZM426.69 33.54L440.99 33.54L436.05 50.96L421.88 50.96L426.69 33.54ZM471.02 98.15Q475.96 82.42 477.91 60.84L464.26 60.84L462.57 69.42L471.02 98.15ZM534.31 129.09L543.41 129.09L565.77 89.96L529.5 89.96L529.5 73.32L646.5 73.32L646.5 89.96L585.66 89.96L563.3 129.09L620.37 129.09L612.18 109.85L631.16 109.85L646.5 145.86L534.31 145.86L534.31 129.09ZM538.73 37.05L637.27 37.05L637.27 53.69L538.73 53.69L538.73 37.05Z',
+        })),
+        createElement('span', { className: 'zhengshuyun-brand-badge' }, t('badge')),
+      )
+    }
+
     function BrandText({ t }) {
       return createElement('span', { className: 'zhengshuyun-brand-text', lang: 'zh-CN' }, t('name'))
     }
@@ -523,12 +565,13 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // 使用整数云素材库的标志，沿用侧栏提供的尺寸和文字颜色。
+    // 实心圆角图标视觉份量比轮廓图形更重，按比例微缩一档使图文与收起态轨道更均衡。
     function SidebarMark({ size }) {
+      const markSize = Math.round((size * 11) / 12)
       return createElement('svg', {
         className: 'zhengshuyun-brand-mark',
-        width: size,
-        height: size,
+        width: markSize,
+        height: markSize,
         viewBox: '0 0 170 170',
         fill: 'currentColor',
         'aria-hidden': true,
@@ -551,7 +594,7 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('sidebar.brand.mark', () =>
           ctx.slots.inject('sidebar.brand.name', function* () {
             yield ctx.slots.register({ name: 'sidebar.brand.mark' }, SidebarMark)
-            yield ctx.slots.register({ name: 'sidebar.brand.name', locale }, BrandText)
+            yield ctx.slots.register({ name: 'sidebar.brand.name', locale }, SidebarBrandName)
           }))
         ctx.slots.inject('conversation.hero.brand.mark', () =>
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
