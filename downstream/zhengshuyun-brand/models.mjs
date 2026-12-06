@@ -7,7 +7,12 @@ export const defaultModelId = 'deepseek-flash'
 const desktopRoutes = [
   { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
   { provider: 'zhengshuyun-responses', displayName: '整数云 [Responses 协议]', api: 'openai-responses', endpoint: '/v1/responses' },
-  { provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages', endpoint: '/v1/messages' },
+  // Anthropic SDK 自行追加 /v1/messages。Gemini SDK 使用基地址自带的版本前缀。
+  { provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages', endpoint: '/v1/messages', basePath: '' },
+  {
+    provider: 'zhengshuyun-gemini', displayName: '整数云 [Gemini 协议]', api: 'google-generative-ai',
+    endpoint: '/v1beta/models/{model}:streamGenerateContent', basePath: '/v1beta',
+  },
 ]
 
 /** @returns 该供应商是否使用登录账号领取的桌面端专用 Key。 */
@@ -154,15 +159,14 @@ export async function readDesktopModels(key, baseURL, signal) {
     }
     models.set(row.id, { endpoints: row.supported_endpoints, model })
   }
-  return desktopRoutes.flatMap(({ provider, displayName, api, endpoint }) => {
+  return desktopRoutes.flatMap(({ provider, displayName, api, endpoint, basePath }) => {
     const available = [...models.values()]
       .filter(({ endpoints }) => endpoints === undefined
         ? api === 'openai-completions'
         : Array.isArray(endpoints) && endpoints.includes(endpoint))
       .map(({ model }) => model)
     if (available.length === 0) return []
-    // Anthropic SDK 自行追加 /v1/messages。
-    const routeBaseURL = api === 'anthropic-messages' ? new URL(baseURL).origin : baseURL
+    const routeBaseURL = basePath === undefined ? baseURL : `${new URL(baseURL).origin}${basePath}`
     return [{ provider, displayName, api, baseURL: routeBaseURL, models: available }]
   })
 }

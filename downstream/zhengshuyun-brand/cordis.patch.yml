@@ -26,6 +26,7 @@
       zhengshuyun: managed
       zhengshuyun-responses: managed
       zhengshuyun-messages: managed
+      zhengshuyun-gemini: managed
       zhengshuyun-manual: pinned
 
 - id: session-telemetry-otel

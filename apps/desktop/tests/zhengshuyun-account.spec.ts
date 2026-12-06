@@ -31,13 +31,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function boot(fetch: (url: URL, signal: AbortSignal) => Promise<Response> | Response) {
+async function boot(fetch: (url: URL, signal: AbortSignal, headers: Headers) => Promise<Response> | Response) {
   vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
   vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
   vi.stubEnv('ZHENGSHUYUN_LOGTO_CLIENT_ID', id)
   vi.stubEnv('ZHENGSHUYUN_API_ORIGIN', undefined)
   vi.stubEnv('DSH_CLIENT_VERSION', 'test')
-  vi.stubGlobal('fetch', (url: URL | string, init: RequestInit) => fetch(new URL(url), init.signal!))
+  vi.stubGlobal('fetch', (url: URL | string, init: RequestInit) => fetch(new URL(url), init.signal!, new Headers(init.headers)))
   const directory = await mkdtemp(join(tmpdir(), 'dsh-zhengshuyun-account-'))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -143,6 +143,34 @@ it('links a disabled desktop key to key management and recovers after retry', as
   expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({ modelStatus: 'ready' })
   expect(app.connected()).toBe(true)
   expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云')
+})
+
+it('groups Gemini streaming models and sends native requests with the desktop key', async () => {
+  const capabilities = { supportsToolCall: true }
+  const app = await boot((url, _signal, headers) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname === '/v1/models') return Response.json({ data: [
+      { id: 'deepseek-flash' },
+      { id: 'gemini-both', capabilities, supported_endpoints: ['/v1/chat/completions', '/v1beta/models/{model}:streamGenerateContent'] },
+      { id: 'gemini-sync-only', capabilities, supported_endpoints: ['/v1beta/models/{model}:generateContent'] },
+    ] })
+    expect(url.href).toBe('https://zhengshuyun.com/v1beta/models/gemini-both:streamGenerateContent?alt=sse')
+    expect(headers.get('x-goog-api-key')).toBe('sk-desktop')
+    const chunk = { candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] }, finishReason: 'STOP', index: 0 }] }
+    return new Response(`data: ${JSON.stringify(chunk)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+  })
+
+  await app.request('?models')
+  expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun-gemini')?.name).toBe('整数云 [Gemini 协议]')
+  expect((await app.llm.listModels('zhengshuyun-gemini')).map(model => model.id)).toEqual(['gemini-both'])
+  expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['deepseek-flash', 'gemini-both'])
+
+  const chunks = await Array.fromAsync(app.llm.stream({
+    provider: 'zhengshuyun-gemini', model: 'gemini-both',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+  }))
+  expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
 })
 
 it('keeps the last model catalog and key until a new catalog loads successfully', async () => {

@@ -82,7 +82,7 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 登录或恢复会话时，Host 从 `/api/v1/me/desktop-api-keys/provision` 领取桌面端专用 Key，存入 Harness 凭据库。Host 每十分钟用已有 Key 读取 `/v1/models`。网关拒绝 Key 时重新领取一次。模型同步失败时保留上一次成功的目录和本机 Key，新 Key 通过目录查询后才用于同步。需要处理连接或 Key 故障时，「账号与余额」的余额卡片提供重试或管理密钥入口。聊天错误卡片显示 HTTP 状态码和网关提示。
 
-登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`。第一组使用 Chat Completions。三组共用桌面端专用 Key，模型按 `supported_endpoints` 声明的端点进入对应分组。字段缺失时进入 `整数云`，返回空数组时不入组。空组隐藏。默认仍为上游的 DeepSeek Flash 时，切换到首个可用组，组内优先选择同名模型。
+登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`、`整数云 [Gemini 协议]`。第一组使用 Chat Completions。各组共用桌面端专用 Key，模型按 `supported_endpoints` 声明的端点进入对应分组。Gemini 分组要求模型支持原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。`supported_endpoints` 缺失时进入 `整数云`，返回空数组时不入组。空组隐藏。默认仍为上游的 DeepSeek Flash 时，切换到首个可用组，组内优先选择同名模型。
 
 会话里的推理深度取自整数云模型目录。未手动选档时，菜单直接显示并使用该模型支持的最高档，已有显式选择继续生效。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。推理与扣费由整数云网关处理。
 
