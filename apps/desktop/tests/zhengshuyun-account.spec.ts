@@ -145,6 +145,36 @@ it('links a disabled desktop key to key management and recovers after retry', as
   expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云')
 })
 
+it('keeps the last model catalog and key until a new catalog loads successfully', async () => {
+  let renewal: 'ready' | 'expired' | 'disabled' | 'unauthorized' | 'unavailable' | 'empty' = 'ready'
+  const app = await boot((url) => {
+    if (url.pathname === '/oidc/token') {
+      return renewal === 'expired' ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : token()
+    }
+    if (url.pathname.endsWith('/provision')) {
+      if (renewal === 'expired') return new Response(null, { status: 401 })
+      if (renewal === 'disabled') return platform({ status: 'DISABLED', id: 7 })
+      return platform({ status: 'ACTIVE', id: renewal === 'ready' ? 7 : 8, plaintextApiKey: renewal === 'ready' ? 'sk-desktop' : 'sk-new' })
+    }
+    if (renewal === 'unauthorized') return Response.json({ error: { message: 'Key 无效' } }, { status: 401 })
+    if (renewal === 'unavailable') return new Response(null, { status: 503 })
+    if (renewal === 'empty') return Response.json({ data: [] })
+    return catalog()
+  })
+  await app.request('?models')
+  for (const [failure, status] of [['expired', 'retry'], ['disabled', 'key'], ['unauthorized', 'key'], ['unavailable', 'retry']] as const) {
+    renewal = failure
+    expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({ status: 'credential-stored', modelStatus: status })
+    expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['deepseek-flash'])
+    expect(await app.credentials.resolve(managedKey)).toMatchObject({ value: 'sk-desktop' })
+    expect(await app.credentials.readRecord(grantKey)).toMatchObject({ payload: { managedKeyId: 7 } })
+  }
+  renewal = 'empty'
+  expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({ modelStatus: 'no-models' })
+  expect(app.connected()).toBe(false)
+  expect(await app.credentials.resolve(managedKey)).toBeUndefined()
+})
+
 it('offers wallet top-up only for the wallet form of a gateway quota error', async () => {
   let message = '钱包可用余额不足：本次请求需预冻结 1 元'
   const app = await boot((url) => {

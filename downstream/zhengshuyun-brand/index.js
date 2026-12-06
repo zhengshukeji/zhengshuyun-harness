@@ -77,7 +77,7 @@ export function apply(ctx) {
     }
   }
 
-  async function accessSession(rejected) {
+  async function accessSession(rejected, { retainOnFailure = false } = {}) {
     const signal = AbortSignal.any([lifetime.signal, account.signal])
     const stored = refreshTokenOf(await credentials.readRecord(credentialKey))
     if (signal.aborted || stored === undefined) return undefined
@@ -94,12 +94,12 @@ export function apply(ctx) {
         signal.throwIfAborted()
         const keyId = managedKeyIdOf(record)
         // 在同一把锁内清除失效令牌，避免覆盖另一进程刚保存的新授权。
-        if (grant === undefined) return grantRecord(null, keyId)
+        if (grant === undefined) return retainOnFailure ? undefined : grantRecord(null, keyId)
         next = { ...grant, account: session?.refreshToken === refreshToken ? session.account : undefined }
         return grant.refreshToken === refreshToken ? undefined : grantRecord(grant.refreshToken, keyId)
       })
       if (signal.aborted) return undefined
-      session = next
+      if (next !== undefined || !retainOnFailure) session = next
       return next
     })().finally(() => { refreshing = undefined })
     return refreshing
@@ -214,7 +214,7 @@ export function apply(ctx) {
   const json = value => Response.json(value, { headers: { 'cache-control': 'no-store' } })
   ctx.inject(['piAiProviders', 'agentDefaultModel'], modelContext => {
     const controller = new AbortController()
-    const registrations = new Map()
+    let registrations = new Map()
     let registeredModels
     let credentialRef
     let pending
@@ -245,11 +245,29 @@ export function apply(ctx) {
       lastDiagnostic = diagnostic
     }
 
-    async function refreshCatalog(key, ref, signal) {
-      const catalog = await readDesktopModels(key, baseURL, signal)
-      signal.throwIfAborted()
+    function replaceCatalog(catalog, ref) {
+      const fingerprint = JSON.stringify([ref, catalog])
+      if (registeredModels === fingerprint) return false
+      // 同名的新注册取得优先级，撤销后原注册会恢复。整批注册成功后才释放旧目录。
+      const next = new Map()
+      try {
+        for (const { provider, ...route } of catalog) {
+          const profile = { ...route, apiKeyEnv: ref, reasoning: 'highest' }
+          next.set(provider, modelContext.piAiProviders.register(provider, profile))
+        }
+      } catch (error) {
+        for (const dispose of next.values()) dispose()
+        throw error
+      }
+      const previous = registrations
+      registrations = next
+      registeredModels = fingerprint
+      for (const dispose of previous.values()) dispose()
+      return true
+    }
+
+    async function finishCatalog(catalog, changed, signal) {
       if (catalog.length === 0) {
-        withdraw()
         modelStatus = 'no-models'
         report('当前整数云账号没有可用的工具调用模型')
         return
@@ -257,27 +275,13 @@ export function apply(ctx) {
 
       lastDiagnostic = undefined
       if (modelStatus !== 'balance' && modelStatus !== 'quota') modelStatus = 'ready'
-      const fingerprint = JSON.stringify([ref, catalog])
-      if (registeredModels === fingerprint) return
-      // 注册顺序决定选择器分组顺序，协议增减时按目录顺序重新注册。
-      if (catalog.length !== registrations.size || catalog.some(({ provider }) => !registrations.has(provider))) withdraw()
-      try {
-        for (const { provider, ...route } of catalog) {
-          const profile = { ...route, apiKeyEnv: ref, reasoning: 'highest' }
-          const registration = registrations.get(provider)
-          if (registration === undefined) registrations.set(provider, modelContext.piAiProviders.register(provider, profile))
-          else registration.replace(profile)
-        }
-      } catch (error) {
-        withdraw()
-        throw error
-      }
-      registeredModels = fingerprint
+      if (!changed) return
       const selected = modelContext.agentDefaultModel.currentSelection()
       if (defaultProviders.has(selected.provider) && selected.model === defaultModelId) {
         const preferred = catalog[0]
         const model = preferred.models.find(model => model.id === defaultModelId) ?? preferred.models[0]
-        await modelContext.agentDefaultModel.saveSelection({ provider: preferred.provider, model: model.id })
+        try { await modelContext.agentDefaultModel.saveSelection({ provider: preferred.provider, model: model.id }) }
+        catch (error) { report(`整数云默认模型保存失败：${error instanceof Error ? error.message : '未知错误'}`) }
       }
       if (!signal.aborted) {
         for (const { provider } of catalog) modelContext.emit('llm/models-updated', provider)
@@ -292,51 +296,86 @@ export function apply(ctx) {
         signal.throwIfAborted()
         if (credential !== undefined) {
           try {
-            await refreshCatalog(credential.value, ref, signal)
+            const catalog = await readDesktopModels(credential.value, baseURL, signal)
+            signal.throwIfAborted()
+            const changed = replaceCatalog(catalog, ref)
+            await finishCatalog(catalog, changed, signal)
             return
           } catch (error) {
             if (!(error instanceof DesktopKeyRejected)) throw error
-            withdraw()
           }
         }
       }
-      let current = await accessSession()
+      let current = await accessSession(undefined, { retainOnFailure: true })
       if (current === undefined) {
-        withdraw()
-        modelStatus = 'idle'
+        modelStatus = registrations.size === 0 ? 'idle' : 'retry'
         return
       }
       let result = await provisionDesktopKey(current.token, signal)
       if (result.status === 'signed-out') {
-        current = await accessSession(current)
-        if (current === undefined) return
+        current = await accessSession(current, { retainOnFailure: true })
+        if (current === undefined) {
+          modelStatus = 'retry'
+          return
+        }
         result = await provisionDesktopKey(current.token, signal)
       }
       signal.throwIfAborted()
       if (result.status !== 'ready') {
-        if (result.status === 'key' || result.status === 'signed-out') withdraw()
         modelStatus = result.status === 'key' ? 'key' : 'retry'
         report(result.message ?? '整数云客户端密钥领取未完成')
         return
       }
 
-      // 先记下归属，应用重启后即使尚未加载目录，也能清除专用 Key。
+      const catalog = await readDesktopModels(result.key, baseURL, signal)
+      const nextRef = `${credentialPrefix}${result.id}`
+      const previousKey = (await credentials.resolve(nextRef))?.value
+      const changedKey = previousKey !== result.key
+      let previousId
+      let changedOwner = false
+      // 先记录 Key 归属，应用中途退出时仍能清理已存的专用 Key。
       const record = await credentials.modifyRecord(credentialKey, async value => {
         signal.throwIfAborted()
-        if (refreshTokenOf(value) !== current.refreshToken || managedKeyIdOf(value) === result.id) return undefined
+        if (refreshTokenOf(value) !== current.refreshToken) return undefined
+        previousId = managedKeyIdOf(value)
+        if (previousId === result.id) return undefined
+        changedOwner = true
         return grantRecord(current.refreshToken, result.id)
       })
-      signal.throwIfAborted()
       if (refreshTokenOf(record) !== current.refreshToken) {
+        signal.throwIfAborted()
         modelStatus = 'retry'
         return
       }
-      const nextRef = `${credentialPrefix}${result.id}`
-      if (credentialRef !== undefined && credentialRef !== nextRef) await credentials.unset(credentialRef)
+      let wroteKey = false
+      let changed
+      try {
+        signal.throwIfAborted()
+        if (changedKey) {
+          await credentials.set(nextRef, result.key)
+          wroteKey = true
+        }
+        signal.throwIfAborted()
+        changed = replaceCatalog(catalog, nextRef)
+      } catch (error) {
+        const restored = await Promise.allSettled([
+          wroteKey ? previousKey === undefined ? credentials.unset(nextRef) : credentials.set(nextRef, previousKey) : undefined,
+          changedOwner ? credentials.modifyRecord(credentialKey, async value => {
+            if (refreshTokenOf(value) !== current.refreshToken || managedKeyIdOf(value) !== result.id) return undefined
+            return grantRecord(current.refreshToken, previousId)
+          }) : undefined,
+        ])
+        const failures = restored.flatMap(item => item.status === 'rejected' ? [item.reason] : [])
+        if (failures.length !== 0) throw new AggregateError([error, ...failures], '整数云模型同步失败，且无法恢复专用 Key 的本地记录')
+        throw error
+      }
+      const oldRef = credentialRef
       credentialRef = nextRef
-      if ((await credentials.resolve(nextRef))?.value !== result.key) await credentials.set(nextRef, result.key)
-      signal.throwIfAborted()
-      await refreshCatalog(result.key, nextRef, signal)
+      await finishCatalog(catalog, changed, signal)
+      if (oldRef !== undefined && oldRef !== nextRef) {
+        try { await credentials.unset(oldRef) }
+        catch (_error) { report('整数云旧的桌面端专用 Key 清理失败') }
+      }
     }
 
     function connect(reprovision = false) {
@@ -346,7 +385,6 @@ export function apply(ctx) {
       if (reprovision || registrations.size === 0) modelStatus = 'connecting'
       pending = syncModels(signal, reprovision).catch(error => {
         if (signal.aborted) return
-        if (error instanceof DesktopKeyRejected) withdraw()
         modelStatus = error instanceof DesktopKeyRejected ? 'key' : 'retry'
         report(`整数云模型同步失败：${error instanceof Error ? error.message : '未知错误'}`)
       }).finally(() => { pending = undefined })
