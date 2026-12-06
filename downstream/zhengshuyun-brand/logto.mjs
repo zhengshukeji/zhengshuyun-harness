@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { finished } from 'node:stream/promises'
+import { appProtocol } from './identity.mjs'
 
 const issuer = 'https://auth.zhengshuyun.com/oidc'
 const resource = 'https://zhengshuyun.com'
@@ -47,6 +48,7 @@ export async function refreshLogtoSession(clientId, refreshToken) {
 // 标题和说明只接收固定文案，回调参数不会写入页面。
 function reply(response, status, title, detail) {
   const success = status === 200
+  const protocol = process.env.DSH_ZHENGSHUYUN_PACKAGED === '1' ? appProtocol : 'dsh'
   response.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -119,7 +121,7 @@ function reply(response, status, title, detail) {
     <h1>${title}</h1>
   </div>
   <p class="detail">${detail}</p>
-  ${success ? '<a class="action" href="dsh://open">打开应用</a>' : ''}
+  ${success ? `<a class="action" href="${protocol}://open">打开应用</a>` : ''}
 </main>
 </html>`)
 }

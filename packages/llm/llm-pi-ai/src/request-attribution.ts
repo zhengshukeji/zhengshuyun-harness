@@ -20,7 +20,8 @@ export function fetchWithUserAgent(
   if (resolve === undefined || resolve(provider, endpoint) === undefined) return undefined
   return async (input, init) => {
     const request = input instanceof Request ? input : undefined
-    const userAgent = resolve(provider, request?.url ?? String(input))
+    const url = typeof input === 'string' ? input : 'href' in input ? input.href : input.url
+    const userAgent = resolve(provider, url)
     if (userAgent === undefined) return fetch(input, init)
     if (!PRODUCT_VERSION.test(userAgent)) {
       throw new LlmError('pi-ai 自定义 User-Agent 必须为 product/version', 'REQUEST_HEADERS')

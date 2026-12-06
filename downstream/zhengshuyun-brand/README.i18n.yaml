@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write downstream/zhengshuyun-brand/README.md
+/integer-cloud-branding:
+  en: d1998256a472abd0
+  zh: d04826e857dac8dd
+/integer-cloud-branding/install:
+  en: f612e8c2fc211824
+  zh: 0641e9d59725bc52
+/integer-cloud-branding/plugin-protection:
+  en: 9f066581d9647e37
+  zh: 0444587a1de594fa
+/integer-cloud-branding/run-the-macos-development-app-in-idea:
+  en: 9d8d05a04274fdc6
+  zh: 64f856ce747b1ded
+/integer-cloud-branding/package-the-macos-desktop-app:
+  en: e20840e29b22a6b7
+  zh: 20b8d9fbe5169597
+/integer-cloud-branding/desktop-sign-in:
+  en: 147ea1eed8601219
+  zh: f271d79b25c8e4ae

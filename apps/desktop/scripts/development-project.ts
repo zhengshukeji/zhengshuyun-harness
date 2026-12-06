@@ -18,6 +18,7 @@ import type { DesktopRelease } from '../src/release.ts'
 import { DESKTOP_RUNTIME_FILE, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { desktopTargetPlatform } from './desktop-build-paths.mjs'
+import { withDesktopBrandDependency, desktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 
 interface PackageManifest {
   readonly name?: string
@@ -35,6 +36,8 @@ export interface DevelopmentProjectOptions {
   readonly hostDir: string
   /** pnpm's workspace-wide virtual-hoist directory. */
   readonly dependencyDir: string
+  /** 品牌插件路径，通过生成的运行时提供给新建桌面配置。 */
+  readonly brand?: typeof desktopBrand
   /** Release identity written into the disposable project metadata. */
   readonly release: DesktopRelease
   /** Build target whose prepared payload the disposable project runs against. */
@@ -152,9 +155,21 @@ export function prepareDevelopmentProject(options: DevelopmentProjectOptions): s
     ...mirrorDependencyLinks(options.dependencyDir, destinationModules),
     ...mirrorWorkspaceDependencies([options.cliDir, options.hostDir], destinationModules),
   ]
+  if (options.brand !== undefined) {
+    const destination = join(destinationModules, options.brand.packageName)
+    removeOwnedPath(destination)
+    linkDirectory(options.brand.directory, destination)
+    names.push(options.brand.packageName)
+  }
   const dshLink = join(destinationModules, '@deepseek-ai', 'dsh')
   removeOwnedPath(dshLink)
-  linkDirectory(options.cliDir, dshLink)
+  if (options.brand === undefined) {
+    linkDirectory(options.cliDir, dshLink)
+  } else {
+    mkdirSync(dshLink, { recursive: true })
+    for (const directory of ['lib', 'node_modules']) linkDirectory(join(options.cliDir, directory), join(dshLink, directory))
+    writeFileSync(join(dshLink, 'package.json'), `${JSON.stringify(withDesktopBrandDependency(cliManifest), undefined, 2)}\n`)
+  }
   const hostLink = join(destinationModules, '@deepseek-ai', 'dsh-desktop-host')
   removeOwnedPath(hostLink)
   linkDirectory(options.hostDir, hostLink)

@@ -9,6 +9,7 @@ import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import type { DesktopRelease } from '../src/release.ts'
 import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
 import { prepareDevelopmentProject } from './development-project.ts'
+import { desktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 import { prepareDevelopmentApp } from './development-app.ts'
 import { prepareDevelopmentState } from './development-state.ts'
 import { buildNativePackage, nativeBuildEnvironment, nativePackageBuildAt, type NativePackageBuild } from './native-package-builds.mjs'
@@ -104,7 +105,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
   if (!values['skip-build']) {
     const environment = process.platform === 'darwin'
-      ? { ...process.env, DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? '整数云' }
+      ? { ...process.env, DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? desktopBrand.name }
       : process.env
     await runPackageScript('build:artifacts', REPOSITORY_ROOT, environment)
     await runPackageScript('build', APP_ROOT)
@@ -140,6 +141,7 @@ async function main(): Promise<void> {
     cliDir: join(REPOSITORY_ROOT, 'apps', 'cli'),
     hostDir: join(REPOSITORY_ROOT, 'apps', 'desktop-host'),
     dependencyDir: join(REPOSITORY_ROOT, 'node_modules', '.pnpm', 'node_modules'),
+    ...(process.platform === 'darwin' ? { brand: desktopBrand } : {}),
     release,
     target: resolveDesktopBuildTarget(),
   })

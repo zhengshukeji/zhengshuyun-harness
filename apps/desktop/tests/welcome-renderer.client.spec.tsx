@@ -11,10 +11,11 @@ import type { WelcomeSaveResult, WelcomeNotice } from '../src/welcome-api.ts'
 const html = readFileSync(join(import.meta.dirname, '../renderer/welcome.html'), 'utf8')
 afterEach(cleanup)
 
-function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined)) {
+function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined), useWorkspaceCredentials = false) {
   cleanup()
   const stopAccount = vi.fn()
   const api = {
+    useWorkspaceCredentials,
     takeNotice,
     analytics: vi.fn(async (_event: string, _attributes: object) => {}),
     analyticsEnabled: async () => true,
@@ -57,6 +58,14 @@ describe('desktop welcome presentation', () => {
     expect(view.document.activeElement).toBe(view.input)
     expect(view.input.type).toBe('password')
     await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}-api-key.expected.txt`)
+  })
+
+  it('enters the workspace without asking for an official provider key in the branded app', async () => {
+    const view = mount('zh-CN', undefined, true)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '稍后配置' })) })
+    expect(view.api.skip).toHaveBeenCalledOnce()
+    expect(view.api.saveApiKey).not.toHaveBeenCalled()
+    expect(view.document.querySelector<HTMLFormElement>('#key-form')!.hidden).toBe(true)
   })
 
   it('sends one trimmed key, prevents competing actions, and clears it after saving', async () => {

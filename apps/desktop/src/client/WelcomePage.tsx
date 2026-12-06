@@ -115,6 +115,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
+    setError('')
     try {
       await api.skip()
       if (mounted.current) setDraft('')
@@ -124,6 +125,14 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       busyRef.current = false
       if (mounted.current) setBusy(false)
     }
+  }
+  function chooseKey() {
+    if (api.useWorkspaceCredentials === true) {
+      void skip()
+      return
+    }
+    void api.analytics?.('auth_page_click', { button_name: 'api-key' })
+    navigate('key')
   }
   async function start() {
     navigate('account')
@@ -171,6 +180,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     : waiting ? m.welcomeAuthWaiting : phase === 'expired' ? m.welcomeAuthExpired
       : phase === 'failed' ? m.welcomeAuthFailed : m.welcomeAuthExchanging
   const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : 'auth-status'
+  const keyAction = api.useWorkspaceCredentials === true ? m.welcomeKeyLater : m.welcomeApiKey
 
   return <>
     {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
@@ -204,15 +214,16 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           <StateDot state="ongoing" size={16} className="welcome-loading" />
         </button>
         <button id="auth-retry" className="primary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeAuthRetry}</button>
-        <button id="auth-api-key" className="secondary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
+        <button id="auth-api-key" className="secondary" type="button" hidden={!failed} disabled={busy} onClick={chooseKey}>{keyAction}</button>
         <button id="auth-cancel" className="secondary" type="button" hidden={failed}
           disabled={cancelling || phase === 'committing' || phase === 'succeeded' || (phase === 'initializing' && !attempt?.id)}
           onClick={() => { void cancel() }}>{m.welcomeAuthCancel}</button>
       </div>
       <div id="entry-actions" className="actions" hidden={page !== 'entry'}>
-        <button id="sign-in" className="primary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeSignIn}</button>
-        <button ref={keyButton} id="api-key" className="secondary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
+        <button id="sign-in" className="primary" type="button" disabled={busy} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeSignIn}</button>
+        <button ref={keyButton} id="api-key" className="secondary" type="button" disabled={busy} onClick={chooseKey}>{keyAction}</button>
       </div>
+      {api.useWorkspaceCredentials === true && error !== '' && <p className="key-error" role="alert">{error}</p>}
       <div id="key-actions" className="actions" hidden={page !== 'key'}>
         <button id="save-key" className="primary" type="submit" form="key-form" disabled={busy || draft.trim() === ''}>{m.welcomeKeySave}</button>
         <button id="skip-key" className="secondary" type="button" disabled={busy} onClick={() => { void skip() }}>{m.welcomeKeyLater}</button>

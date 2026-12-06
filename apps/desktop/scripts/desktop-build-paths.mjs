@@ -1,6 +1,7 @@
 /** Resolve target-owned Desktop outputs and shared package caches. */
 
 import { isAbsolute, join, resolve } from 'node:path'
+import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
@@ -47,7 +48,9 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
   if (!cacheRoot.trim() || !isAbsolute(cacheRoot) || cacheRoot.includes('\0')) {
     throw new Error('desktop package: DSH_DESKTOP_PACKAGE_CACHE_DIR must be a nonempty absolute directory')
   }
-  const root = join(BUILD_ROOT, 'targets', target)
+  const brand = resolveDesktopBrand(environment)
+  if (brand !== undefined && target === 'win-x64') throw new Error('desktop package: the Zhengshuyun brand requires a macOS target')
+  const root = join(BUILD_ROOT, 'targets', brand === undefined ? target : `${target}-${brand.id}`)
   const packed = join(root, 'packed')
   return {
     root,

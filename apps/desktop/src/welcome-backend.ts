@@ -141,6 +141,7 @@ export function connectDesktopWelcome(
   const settingsAndReference = async () => {
     const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
     if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
+    if (account !== platformAccount) return { settings: { namespaces: settings.namespaces }, ref: undefined }
     const official: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === 'llm-deepseek')
     if (official === undefined) return { settings: { namespaces: settings.namespaces }, ref: undefined }
     if (!record(official) || !record(official.value) || typeof official.value.apiKeyEnv !== 'string') {
@@ -173,6 +174,7 @@ export function connectDesktopWelcome(
       if (!record(provider) || typeof provider.settingsNs !== 'string' || !Array.isArray(provider.settingsPath)) {
         throw new Error('desktop welcome: invalid provider settings address')
       }
+      if (account !== platformAccount && provider.provider === 'deepseek-official') return []
       const namespace: unknown = namespaces.find((item: unknown) => record(item) && item.ns === provider.settingsNs)
       let value: unknown = record(namespace) ? namespace.value : undefined
       for (const key of provider.settingsPath as unknown[]) {

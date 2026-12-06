@@ -839,14 +839,19 @@ export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 - `source`: [`packages/client/ui-settings-models/src/index.ts:7`](../packages/client/ui-settings-models/src/index.ts)
 
 ```ts config-catalog
-/** Credential-onboarding choice synced to the browser. */
+/** Models settings and onboarding options synced to the browser. */
 export type Config = ModelsConfig
 
-/** Credential-onboarding choice; the browser receives it through its synced Config. */
+/** Models settings and onboarding options synced to the browser. */
 export interface ModelsConfig {
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
+  /** Hide a provider, show its live registration as a read-only card, or move it to the top of the add list. */
+  providerCards: Volatile<ProviderCards>
 }
+
+/** Presentation overrides keyed by model provider ID. */
+export type ProviderCards = Readonly<Record<string, 'hidden' | 'managed' | 'pinned'>>
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-models -->
 
@@ -2817,8 +2822,8 @@ export interface PiAiProviderProfile {
   defaultInput?: PiAiModality[]
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
-  /** Provider-neutral pi-ai reasoning level. */
-  reasoning?: ModelThinkingLevel
+  /** 路由的默认推理档位，`highest` 为每个支持推理的模型分别选择最高档。 */
+  reasoning?: ModelThinkingLevel | 'highest'
   /** Token budgets used by reasoning providers that support them. */
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */

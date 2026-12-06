@@ -72,6 +72,8 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+const packagedZhengshuyun = app.isPackaged && app.name === '整数云'
+if (packagedZhengshuyun && !process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('userData'), 'harness')
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -96,9 +98,10 @@ const rendererConsole = new RendererConsoleTail()
 app.setAppLogsPath()
 
 function applicationLocale(locale: DesktopLocale): DesktopLocale {
-  if (app.isPackaged || process.platform !== 'darwin' || process.env.DSH_DESKTOP_DEV_APP !== '1') return locale
   const { messages } = locale
   const { aboutProduct, welcomeBrand } = messages
+  const branded = app.isPackaged ? packagedZhengshuyun : process.platform === 'darwin' && process.env.DSH_DESKTOP_DEV_APP === '1'
+  if (!branded) return locale
   return { ...locale, messages: {
     ...messages,
     aboutProduct: welcomeBrand,
@@ -561,7 +564,10 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
-      environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+      environment: {
+        ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
+        DSH_ZHENGSHUYUN_PACKAGED: packagedZhengshuyun ? '1' : undefined,
+      },
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
@@ -1546,7 +1552,7 @@ async function main(): Promise<void> {
           return { ok: true }
         },
         skip: enterWorkspace,
-      })
+      }, useLogto)
       const window = welcomeWindow
       window.once('closed', () => {
         void welcomeBackend?.account.state().then((state) => {
@@ -1600,10 +1606,11 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  const openProtocol = packagedZhengshuyun ? 'zhengshuyun-harness' : 'dsh'
+  if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient(openProtocol)
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
+    if (url === `${openProtocol}://open` || url === `${openProtocol}://open/`) focusPrimaryWindow()
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {

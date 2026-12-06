@@ -24,6 +24,12 @@
 - id: session-telemetry-otel
   disabled: true
 
+- id: desktop-product-telemetry
+  disabled: true
+
+- id: product-analytics
+  disabled: true
+
 - id: command-feedback
   disabled: true
 

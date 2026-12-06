@@ -1347,4 +1347,23 @@ Prepare headers for one pi-ai inference call, excluding model discovery. Listene
 ```
 
 Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
+
+<a id="llm-pi-airequest-user-agent--bail"></a>
+
+#### `llm-pi-ai/request-user-agent` — bail
+
+为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。
+
+```ts cordis-catalog
+/**
+ * 为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。
+ * @mode bail
+ * @param provider - 已知的提供商路由，模型发现草稿可能未命名。
+ * @param url - 提供商基地址或实际 HTTP 请求地址。
+ * @returns 非空 product/version，或 undefined 以保留默认标识。
+ */
+'llm-pi-ai/request-user-agent'(provider: string | undefined, url: string): string | undefined
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
 <!-- END GENERATED cordis-surface -->

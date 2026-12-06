@@ -66,6 +66,17 @@ describe('desktop welcome Web operations', () => {
     }
   })
 
+  it('keeps a branded welcome from saving a key to the official provider', async () => {
+    const host = transport()
+    host.keys.set('CUSTOM_DEEPSEEK_KEY', 'existing-key')
+    host.send.mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: null,
+      links: { usageUrl: 'https://zhengshuyun.com/console/ai', topUpUrl: 'https://zhengshuyun.com/console/wallet' } }))
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    expect(await backend.useLogtoAccount()).toBe(true)
+    expect(await backend.save('sk-integer-cloud')).toEqual({ ok: false })
+    expect(host.keys.get('CUSTOM_DEEPSEEK_KEY')).toBe('existing-key')
+  })
+
   it('reads the explicit language preference and recognizes another provider key', async () => {
     const host = transport('zh')
     host.keys.set('EXAMPLE_API_KEY', 'sk-other')

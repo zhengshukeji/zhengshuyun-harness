@@ -450,7 +450,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
   connectDesktopWelcome: (...args: unknown[]) => {
     harness.connectWelcome(...args)
     return {
-      useLogtoAccount: async () => false,
+      useLogtoAccount: async () => process.env.DSH_DESKTOP_DEV_APP === '1',
       analyticsEnabled: async () => harness.analyticsEnabled,
       report: harness.analytics,
       readLocalePreference: async () => null,

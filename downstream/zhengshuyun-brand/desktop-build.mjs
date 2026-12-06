@@ -1,0 +1,43 @@
+/** 整数云 macOS 构建使用的品牌配置。 */
+import { fileURLToPath } from 'node:url'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { appName, appProtocol } from './identity.mjs'
+
+export const desktopBrand = Object.freeze({
+  id: 'zhengshuyun',
+  name: appName,
+  protocol: appProtocol,
+  packageName: '@zhengshuyun/dsh-brand',
+  directory: fileURLToPath(new URL('./', import.meta.url)),
+  icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
+})
+
+/** @param {NodeJS.ProcessEnv} env 构建环境。 @returns {typeof desktopBrand | undefined} 已选择的品牌。 */
+export function resolveDesktopBrand(env) {
+  const name = env.DSH_DESKTOP_BRAND
+  if (name === undefined) return undefined
+  if (name !== desktopBrand.id) throw new Error(`desktop package: unknown DSH_DESKTOP_BRAND ${name}`)
+  return desktopBrand
+}
+
+/** @param {{ dependencies?: Record<string, string> }} manifest 需要解析整数云插件的桌面 CLI 清单。 */
+export function withDesktopBrandDependency(manifest) {
+  const { directory, packageName } = desktopBrand
+  const { version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
+  return { ...manifest, dependencies: { ...manifest.dependencies, [packageName]: version } }
+}
+
+/** @param {string} modules 桌面运行时的 node_modules 目录。 */
+export function stageDesktopBrand(modules) {
+  const { directory, packageName } = desktopBrand
+  const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
+  for (const file of ['package.json', ...manifest.files]) {
+    const target = join(modules, packageName, file)
+    mkdirSync(dirname(target), { recursive: true })
+    copyFileSync(join(directory, file), target)
+  }
+  const cliManifest = join(modules, '@deepseek-ai', 'dsh', 'package.json')
+  const configured = withDesktopBrandDependency(JSON.parse(readFileSync(cliManifest, 'utf8')))
+  writeFileSync(cliManifest, `${JSON.stringify(configured, undefined, 2)}\n`)
+}

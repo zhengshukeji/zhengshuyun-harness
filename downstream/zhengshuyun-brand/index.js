@@ -77,7 +77,7 @@ export function apply(ctx) {
   }
 
   function start() {
-    if (active !== undefined) return attempt.phase === 'initializing' ? active.ready : state()
+    if (active !== undefined) return active.ready.then(state)
     const id = randomUUID()
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, lifetime.signal])
@@ -89,11 +89,11 @@ export function apply(ctx) {
       signal,
       onBrowser(authorizeUrl) {
         attempt = { id, phase: 'waiting-browser', authorizeUrl }
-        ready.resolve(state())
+        ready.resolve()
       },
       onExchange() {
         attempt = { id, phase: 'exchanging' }
-        exchange.resolve(state())
+        exchange.resolve()
       },
       async saveGrant(refreshToken, commitSignal) {
         attempt = { id, phase: 'committing' }
@@ -111,15 +111,13 @@ export function apply(ctx) {
     }, error => {
       if (signal.aborted) return
       attempt = { id, phase: error instanceof Error && error.name === 'TimeoutError' ? 'expired' : 'failed' }
-    }).then(async () => {
-      const view = await state()
+    }).finally(() => {
       active = undefined
-      ready.resolve(view)
-      exchange.resolve(view)
-      return view
+      ready.resolve()
+      exchange.resolve()
     })
     active = { id, controller, ready: ready.promise, exchange: exchange.promise, done }
-    return ready.promise
+    return ready.promise.then(state)
   }
 
   async function readWallet(request) {
@@ -212,8 +210,9 @@ export function apply(ctx) {
       modelContext.emit('llm/models-updated', provider)
     }
 
-    connectModels = () => enqueue(async () => {
+    async function syncModels() {
       signal.throwIfAborted()
+      if (credentialRef !== undefined) return refreshCatalog()
       let current = await accessSession()
       if (current === undefined) return disconnect()
       let result = await provisionDesktopKey(current.token, signal)
@@ -235,9 +234,10 @@ export function apply(ctx) {
       signal.throwIfAborted()
       if (session !== current) return disconnect()
       await refreshCatalog()
-    })
+    }
+    connectModels = () => enqueue(syncModels)
     modelContext.effect(() => {
-      const timer = setInterval(() => enqueue(refreshCatalog), 10 * 60_000)
+      const timer = setInterval(connectModels, 10 * 60_000)
       void connectModels()
       return async () => {
         clearInterval(timer)
@@ -274,13 +274,17 @@ export function apply(ctx) {
           attempt = { id: current.id, phase: 'cancelled' }
           current.controller.abort()
         }
-        return json(await current.done)
+        await current.done
+        return json(await state())
       }
       if (params.has('wallet')) return json(await readWallet(request))
       const wait = params.get('wait')
       if (wait === null) return json(await state())
       const current = active
-      if (current?.id === wait) return json(await (params.has('exchange') ? current.exchange : current.done))
+      if (current?.id === wait) {
+        await (params.has('exchange') ? current.exchange : current.done)
+        return json(await state())
+      }
       const view = await state()
       return view.attempt?.id === wait ? json(view) : new Response(null, { status: 409 })
     },
