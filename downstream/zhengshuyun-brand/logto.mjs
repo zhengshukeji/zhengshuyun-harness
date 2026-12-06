@@ -60,7 +60,7 @@ function reply(response, status, title, detail) {
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · 整数云</title>
+<title>${title}${success ? '-' : ' · '}整数云</title>
 <style>
   :root { color-scheme: light dark; }
   body {
