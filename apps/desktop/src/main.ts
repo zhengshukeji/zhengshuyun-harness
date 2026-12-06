@@ -74,8 +74,7 @@ import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 const packagedZhengshuyun = app.isPackaged && app.name === '整数云'
 const brandedZhengshuyun = packagedZhengshuyun || (!app.isPackaged && process.platform === 'darwin' && process.env.DSH_DESKTOP_DEV_APP === '1')
-// 沿用已发布的整数云安装包的数据目录，升级后可以直接读取原有配置和会话。
-if (packagedZhengshuyun && !process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), '.zhengshuyun-agent')
+if (packagedZhengshuyun && !process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), '.zhengshuyun-harness')
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
