@@ -7,6 +7,7 @@ import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
+import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,12 +37,13 @@ import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, STABLE_UPDATES_ONLY, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopLocale, DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { readNewerDownloadVersion } from './download-page-update.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -72,9 +74,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
-const packagedZhengshuyun = app.isPackaged && app.name === '整数云'
-const brandedZhengshuyun = packagedZhengshuyun || (!app.isPackaged && process.platform === 'darwin' && process.env.DSH_DESKTOP_DEV_APP === '1')
-if (packagedZhengshuyun && !process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), '.zhengshuyun-harness')
+let desktopBrandName = app.isPackaged ? undefined : process.env.DSH_DESKTOP_BRAND_NAME
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -100,16 +100,17 @@ app.setAppLogsPath()
 
 function applicationLocale(locale: DesktopLocale): DesktopLocale {
   const { messages } = locale
-  const { aboutProduct, welcomeBrand } = messages
-  if (!brandedZhengshuyun) return locale
+  const { aboutProduct } = messages
+  const name = desktopBrandName
+  if (name === undefined) return locale
   return { ...locale, messages: {
     ...messages,
-    aboutProduct: welcomeBrand,
-    aboutMenu: messages.aboutMenu.replace(aboutProduct, welcomeBrand),
-    hideApplication: messages.hideApplication.replace(aboutProduct, welcomeBrand),
-    quitApplication: messages.quitApplication.replace(aboutProduct, welcomeBrand),
-    quitTitle: messages.quitTitle.replace(aboutProduct, welcomeBrand),
-    startupFailed: messages.startupFailed.replace(aboutProduct, welcomeBrand),
+    aboutProduct: name,
+    aboutMenu: messages.aboutMenu.replace(aboutProduct, name),
+    hideApplication: messages.hideApplication.replace(aboutProduct, name),
+    quitApplication: messages.quitApplication.replace(aboutProduct, name),
+    quitTitle: messages.quitTitle.replace(aboutProduct, name),
+    startupFailed: messages.startupFailed.replace(aboutProduct, name),
   } }
 }
 
@@ -283,7 +284,7 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false): BrowserWindow {
+function createWindow(preload: string, show = false, primary = false, stableUpdatesOnly = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -314,6 +315,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       sandbox: true,
       webSecurity: true,
       webviewTag: primary,
+      ...(stableUpdatesOnly ? { additionalArguments: [STABLE_UPDATES_ONLY] } : {}),
       devTools: true,
     },
   })
@@ -401,6 +403,22 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 }
 
 async function main(): Promise<void> {
+  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop: invalid application manifest')
+  const brand = app.isPackaged && 'dshDesktopBrand' in manifest ? manifest.dshDesktopBrand : undefined
+  let openProtocol = 'dsh'
+  if (brand !== undefined) {
+    if (typeof brand !== 'object' || brand === null
+      || !('name' in brand) || typeof brand.name !== 'string' || brand.name.trim() === ''
+      || !('homeDirectoryName' in brand) || typeof brand.homeDirectoryName !== 'string' || !/^\.[a-z0-9][a-z0-9-]*$/u.test(brand.homeDirectoryName)
+      || !('protocol' in brand) || typeof brand.protocol !== 'string' || !/^[a-z][a-z0-9+.-]*$/u.test(brand.protocol)) {
+      throw new Error('desktop: invalid packaged brand metadata')
+    }
+    desktopBrandName = brand.name
+    openProtocol = brand.protocol
+    if (!process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), brand.homeDirectoryName)
+  }
+  const packagedBrand = brand !== undefined
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
@@ -566,7 +584,7 @@ async function main(): Promise<void> {
       inspectPort: developmentHostInspectPort(development),
       environment: {
         ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
-        DSH_ZHENGSHUYUN_PACKAGED: packagedZhengshuyun ? '1' : undefined,
+        DSH_ZHENGSHUYUN_PACKAGED: packagedBrand ? '1' : undefined,
       },
       primaryRuntime,
       packageManager: resources,
@@ -759,11 +777,19 @@ async function main(): Promise<void> {
     return startup
   }
 
-  const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
-  const brandDownloadUrl = manifest !== null && typeof manifest === 'object' && 'dshZhengshuyunDownloadUrl' in manifest
-    && typeof manifest.dshZhengshuyunDownloadUrl === 'string' ? manifest.dshZhengshuyunDownloadUrl : undefined
+  if (packagedBrand && process.platform === 'win32' && 'dshDesktopAppId' in manifest && typeof manifest.dshDesktopAppId === 'string') {
+    app.setAppUserModelId(manifest.dshDesktopAppId)
+  }
+  const brandDownloadUrl = brand !== undefined && 'downloadUrl' in brand && typeof brand.downloadUrl === 'string' ? brand.downloadUrl : undefined
+  const brandUpdateAvailable = packagedBrand && existsSync(join(process.resourcesPath, 'app-update.yml'))
+  const brandManualUpdate = brand !== undefined && !brandUpdateAvailable && brandDownloadUrl !== undefined
+    && 'versionUrl' in brand && typeof brand.versionUrl === 'string'
+    ? { versionUrl: brand.versionUrl, downloadUrl: brandDownloadUrl }
+    : undefined
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'))
-  const initialChannel = await channelSettings.load()
+  const initialChannel = packagedBrand
+    ? { kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' } as const
+    : await channelSettings.load()
   let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
   channelState = {
     channel: initialChannel.kind === 'ready' ? initialChannel.channel : null,
@@ -987,6 +1013,7 @@ async function main(): Promise<void> {
   let channelRequests = 0
   ipcMain.handle(DESKTOP_IPC.updatesChannelSet, async (event, channel: unknown): Promise<DesktopChannelChangeResult> => {
     assertProductSender(event)
+    if (packagedBrand) throw new Error('desktop update: only the stable channel is available')
     if (!isDesktopUpdateChannel(channel)) throw new Error('desktop update: unsupported channel')
     if (channelState === undefined) throw new Error('desktop update: settings are not initialized')
     channelRequests++
@@ -1159,6 +1186,27 @@ async function main(): Promise<void> {
           if (!joinedPolicyAuthentication) {
             void checkPolicyManually('deferred').catch((error: unknown) => { console.error(error) })
           }
+          if (brandManualUpdate !== undefined) {
+            const version = await readNewerDownloadVersion(brandManualUpdate.versionUrl, app.getVersion(), controller.signal)
+            controller.abort()
+            await progress
+            if (quitting) return
+            const messages = locale.messages
+            if (version === undefined) {
+              await ordinaryMessageBox({ type: 'info', title: messages.updateCheckTitle, message: messages.updateCurrent,
+                detail: formatDesktopMessage(messages.updateCurrentDetail, { version: app.getVersion() }) })
+              return
+            }
+            const result = await ordinaryMessageBox({ type: 'info', title: messages.updateCheckTitle,
+              message: formatDesktopMessage(messages.updateAvailable, { version }),
+              buttons: [messages.mandatoryPage, messages.updateLater], defaultId: 0, cancelId: 1 })
+            if (result.response === 0) await shell.openExternal(brandManualUpdate.downloadUrl).catch(async (error: unknown) => {
+              console.error(error)
+              await ordinaryMessageBox({ type: 'error', title: messages.updateFailedTitle,
+                message: messages.mandatoryPageFailed, detail: brandManualUpdate.downloadUrl })
+            })
+            return
+          }
           state = await updateSchedule.check(true)
         }
         if (revision !== updates.revision) return
@@ -1254,7 +1302,9 @@ async function main(): Promise<void> {
 
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    if (!quitting && (desktopBrandName === undefined || brandUpdateAvailable)) {
+      void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    }
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
@@ -1310,9 +1360,13 @@ async function main(): Promise<void> {
     : []
   const updateMenuItems = (): MenuItemConstructorOptions[] => {
     const current = currentDesktopLocale()
-    if (!brandedZhengshuyun) return [{ label: current.messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } }]
+    if (desktopBrandName === undefined || brandUpdateAvailable || brandManualUpdate !== undefined) {
+      return [{ label: current.messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } }]
+    }
     if (brandDownloadUrl === undefined) return []
-    return [{ label: current.id === 'zh-CN' ? '查看整数云下载页' : 'Integer Cloud downloads',
+    const englishName = brand !== undefined && 'englishName' in brand && typeof brand.englishName === 'string'
+      ? brand.englishName : desktopBrandName
+    return [{ label: current.id === 'zh-CN' ? `查看${desktopBrandName}下载页` : `${englishName} downloads`,
       click: () => { void shell.openExternal(brandDownloadUrl).catch((error: unknown) => { console.error(error) }) } }]
   }
   const applicationItems = (): MenuItemConstructorOptions[] => [
@@ -1327,7 +1381,7 @@ async function main(): Promise<void> {
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
     { type: 'separator' },
     ...updateMenuItems(),
-    ...process.platform === 'darwin' || process.platform === 'win32'
+    ...process.platform === 'darwin' || (process.platform === 'win32' && !packagedBrand)
       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
     { type: 'separator' },
     ...development ? [
@@ -1358,7 +1412,8 @@ async function main(): Promise<void> {
     tray?.relabel()
   }
   refreshApplicationMenu()
-  const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
+  const trayIconPath = packagedBrand ? applicationIconPath
+    : development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
   if (process.platform === 'win32') {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
@@ -1438,7 +1493,7 @@ async function main(): Promise<void> {
     }
   }
   const createMainWindow = (): BrowserWindow => {
-    const window = createWindow(appPreload, false, true)
+    const window = createWindow(appPreload, false, true, packagedBrand)
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
@@ -1615,7 +1670,6 @@ async function main(): Promise<void> {
     window.focus()
   }
 
-  const openProtocol = packagedZhengshuyun ? 'zhengshuyun-harness' : 'dsh'
   if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient(openProtocol)
   app.on('open-url', (event, url) => {
     event.preventDefault()
@@ -1677,7 +1731,6 @@ async function main(): Promise<void> {
   })
 
   mainWindow = createMainWindow()
-  if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged
     ? ('dshMandatoryUpdatePolicy' in manifest ? manifest.dshMandatoryUpdatePolicy : undefined)

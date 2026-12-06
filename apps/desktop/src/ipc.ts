@@ -9,6 +9,9 @@ import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-br
 import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
 import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/types'
 
+/** Preload flag for builds that publish only the stable channel. */
+export const STABLE_UPDATES_ONLY = '--dsh-stable-updates-only'
+
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
   fileSave: 'dsh-desktop:file-save',
@@ -112,7 +115,7 @@ export interface DshDesktopProductApi {
    */
   readonly textures: SharedTextureClientExport
   readonly updates: {
-    readonly channels: DesktopChannelBridge
+    readonly channels?: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void

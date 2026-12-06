@@ -1,4 +1,4 @@
-/** 整数云 macOS 构建使用的品牌配置。 */
+/** 整数云桌面构建使用的品牌配置。 */
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,12 +7,29 @@ import { appDownloadUrl, appName, appProtocol } from './identity.mjs'
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
   name: appName,
+  englishName: 'Integer Cloud',
   protocol: appProtocol,
+  homeDirectoryName: '.zhengshuyun-harness',
+  windowsPackageName: appProtocol,
+  windowsCommandOwnerKey: 'Software\\ZhengshuyunHarness\\Command',
   downloadUrl: appDownloadUrl,
   packageName: '@zhengshuyun/dsh-brand',
   directory: fileURLToPath(new URL('./', import.meta.url)),
   icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
+  windowsIcon: fileURLToPath(new URL('./windows/icon.png', import.meta.url)),
 })
+
+/** 手动下载安装使用的版本清单文件名。 */
+export const desktopVersionMetadataFilename = 'version.json'
+
+/** @param {'mac-arm64' | 'mac-x64' | 'win-x64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
+export function resolveZhengshuyunUpdateFeed(target) {
+  return {
+    publicUrl: `https://assets.zhengshuyun.com/zhengshuyun-harness/${target}/`,
+    channel: 'stable',
+    updaterCacheDirName: 'zhengshuyun-harness-updater',
+  }
+}
 
 /** @param {NodeJS.ProcessEnv} env 构建环境。 @returns {typeof desktopBrand | undefined} 已选择的品牌。 */
 export function resolveDesktopBrand(env) {

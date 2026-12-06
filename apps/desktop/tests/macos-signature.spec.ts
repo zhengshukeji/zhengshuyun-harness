@@ -97,18 +97,46 @@ describe('desktop macOS release signature', () => {
     expect(typeof config.artifactBuildCompleted).toBe('function')
   })
 
-  it('builds a separate Zhengshuyun app with no upstream update feeds', async () => {
+  it.each(['arm64', 'x64'] as const)('uses the separate stable feed for a signed Zhengshuyun %s app', async (arch) => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
-    const config = createElectronBuilderConfig({ ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun' }, 'darwin', 'arm64')
+    const config = createElectronBuilderConfig({
+      ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun', DSH_DESKTOP_UPDATE_CHANNEL: 'nightly', DSH_DESKTOP_TARGET_ARCH: arch,
+    }, 'darwin', arch)
     expect(config.productName).toBe('整数云')
     expect(config.protocols).toEqual([{ name: '整数云', schemes: ['zhengshuyun-harness'] }])
     expect(config.artifactName).toBe('zhengshuyun-harness-${version}-${os}-${arch}.${ext}')
     expect(portablePath(config.mac.icon)).toMatch(/\/zhengshuyun-brand\/macos\/dock\.icns$/u)
-    expect(portablePath(config.directories.output)).toContain('/mac-arm64-zhengshuyun/artifacts')
-    expect(config.publish).toBeNull()
-    expect(config.extraMetadata).toMatchObject({ productName: '整数云' })
+    expect(portablePath(config.directories.output)).toContain(`/mac-${arch}-zhengshuyun/artifacts`)
+    expect(config.publish).toEqual([{
+      provider: 'generic',
+      url: `https://assets.zhengshuyun.com/zhengshuyun-harness/mac-${arch}/`,
+      channel: 'stable',
+    }])
+    expect(config.extraMetadata).toMatchObject({
+      productName: '整数云',
+      dshDesktopUpdateChannel: 'stable',
+      dshDesktopBrand: {
+        name: '整数云', homeDirectoryName: '.zhengshuyun-harness', protocol: 'zhengshuyun-harness',
+        downloadUrl: 'https://zhengshuyun.com/harness',
+        versionUrl: `https://assets.zhengshuyun.com/zhengshuyun-harness/mac-${arch}/version.json`,
+      },
+    })
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     await validateConfiguration(config, { isEnabled: false })
+  })
+
+  it.each([
+    { DSH_DESKTOP_UNSIGNED: '1' },
+    { DSH_DESKTOP_MACOS_SKIP_NOTARIZATION: '1' },
+  ])('uses only the download page update check for local Zhengshuyun build mode %o', async (mode) => {
+    const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
+    const config = createElectronBuilderConfig({
+      ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun', ...mode,
+    }, 'darwin', 'arm64')
+    expect(config.publish).toBeNull()
+    expect(config.extraMetadata).toMatchObject({
+      dshDesktopBrand: { versionUrl: 'https://assets.zhengshuyun.com/zhengshuyun-harness/mac-arm64/version.json' },
+    })
   })
 
   it('accepts LZMA DMGs through builder validation while rejecting unknown formats', async () => {

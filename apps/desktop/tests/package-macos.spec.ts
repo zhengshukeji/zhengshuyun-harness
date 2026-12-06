@@ -26,18 +26,20 @@ function barrier() {
   return { promise, release }
 }
 
-async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
+async function fixture(arch: 'arm64' | 'x64' = 'arm64', brand: 'deepseek' | 'zhengshuyun' = 'deepseek') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-parallel-notarization-'))
   const artifactsRoot = join(root, 'artifacts')
-  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app')
+  const branded = brand === 'zhengshuyun'
+  const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', branded ? '整数云.app' : 'DeepSeek Harness.app')
   await mkdir(join(appPath, 'Contents', 'Resources'), { recursive: true })
   await writeFile(join(appPath, 'payload'), 'signed content')
   await writeMacOSAppUpdateConfig(join(appPath, 'Contents', 'Resources'), {
-    publicUrl: `https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`,
-  }, 'deepseek-harness-updater')
+    publicUrl: branded ? `https://assets.zhengshuyun.com/zhengshuyun-harness/mac-${arch}/`
+      : `https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`,
+  }, `${brand}-harness-updater`)
   const version = '1.2.3-alpha.1'
-  const base = `deepseek-harness-${version}-mac-${arch}`
-  const request = { arch, artifactsRoot, version, environment }
+  const base = `${brand}-harness-${version}-mac-${arch}`
+  const request = { arch, artifactsRoot, version, environment: branded ? { ...environment, DSH_DESKTOP_BRAND: brand } : environment }
   const apple: MacOSArtifactOperations = {
     copyApp: async (source, destination) => {
       await cp(source, destination, { recursive: true, verbatimSymlinks: true })
@@ -64,6 +66,17 @@ async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
 }
 
 describe('parallel macOS artifacts', () => {
+  it('promotes the signed Integer Cloud update files alongside the DMG', async () => {
+    const f = await fixture('x64', 'zhengshuyun')
+    try {
+      await packageMacOSArtifacts(f.request, f.build, f.apple)
+      expect((await readdir(f.request.artifactsRoot)).sort())
+        .toEqual(['mac', 'stable-mac.yml', `${f.base}.dmg`, `${f.base}.zip`, `${f.base}.zip.blockmap`])
+    } finally {
+      await rm(f.root, { recursive: true, force: true })
+    }
+  })
+
   it.each(['arm64', 'x64'] as const)('overlaps notarization on isolated %s copies and promotes only completed payloads', async (arch) => {
     const f = await fixture(arch)
     const appStarted = barrier()

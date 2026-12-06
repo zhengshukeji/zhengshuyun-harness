@@ -49,7 +49,6 @@ export function desktopTargetBuildPaths(target, environment = process.env) {
     throw new Error('desktop package: DSH_DESKTOP_PACKAGE_CACHE_DIR must be a nonempty absolute directory')
   }
   const brand = resolveDesktopBrand(environment)
-  if (brand !== undefined && target === 'win-x64') throw new Error('desktop package: the Zhengshuyun brand requires a macOS target')
   const root = join(BUILD_ROOT, 'targets', brand === undefined ? target : `${target}-${brand.id}`)
   const packed = join(root, 'packed')
   return {

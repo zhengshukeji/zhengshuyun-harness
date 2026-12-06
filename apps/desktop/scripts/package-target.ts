@@ -25,7 +25,7 @@ import { suggestDesktopBuildVersion } from './desktop-build-version-discovery.ts
 import { desktopBuildCommitEnvironment, readDesktopBuildCommit, resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
 import { withMacOSNotarizationProxy } from './macos-notarization-proxy.ts'
-import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { desktopVersionMetadataFilename, resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 import { CLIENT_BUILD_PROFILE_SELECTOR } from '../../../scripts/client-build-environment.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -573,8 +573,15 @@ export async function packageTarget(
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts',
       ...(invocation.unsigned ? ['--unsigned'] : []), ...(invocation.skipNotarization ? ['--skip-notarization'] : [])], targetEnv)
   }
-  if (brand === undefined && !invocation.directory && !invocation.unsigned && !invocation.skipNotarization) {
-    writeReleaseRecord(target, electronBuilderEnv, buildPaths.artifacts)
+  if (!invocation.directory) {
+    if (brand !== undefined) {
+      const version = resolveDesktopBuildVersion(environment, packageVersion(join(APP_ROOT, 'package.json'), 'desktop package'))
+      const versionPath = join(artifactsRoot, desktopVersionMetadataFilename)
+      writeFileSync(`${versionPath}.tmp`, `${JSON.stringify({ version })}\n`)
+      renameSync(`${versionPath}.tmp`, versionPath)
+    } else if (!invocation.unsigned && !invocation.skipNotarization) {
+      writeReleaseRecord(target, electronBuilderEnv, buildPaths.artifacts)
+    }
   }
   if (journal) recordPackagingEvent(journal, { type: 'artifacts', directory: artifactsRoot })
 }

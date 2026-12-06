@@ -14,6 +14,15 @@ Var UnRegistrationArguments
 Var UnRegistrationEligible
 Var UnCleanupResult
 
+Function un.ReadHarnessHome
+  ReadEnvStr $UnHome DSH_HOME
+  !ifdef DSH_DEFAULT_HOME
+    ${If} $UnHome == ""
+      StrCpy $UnHome "${DSH_DEFAULT_HOME}"
+    ${EndIf}
+  !endif
+FunctionEnd
+
 Function un.ShowCleanup
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallPersist(p $UnSession) ?c'
   StrCpy $UnResult 0
@@ -42,7 +51,7 @@ Function un.BeginCleanup
     SetErrorLevel 2
     Quit
   ${EndIf}
-  ReadEnvStr $UnHome DSH_HOME
+  Call un.ReadHarnessHome
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallPrepare(p $UnSession, w "$INSTDIR", w "$UnHome") i.r0 ?c'
   ${If} $0 != 0
     StrCpy $UnMode 4
@@ -126,8 +135,7 @@ Function un.CleanData
   ${IfNot} ${Errors}
     Return
   ${EndIf}
-  ; Only a DSH_HOME published as a Windows environment variable is visible here.
-  ReadEnvStr $UnHome DSH_HOME
+  Call un.ReadHarnessHome
   ClearErrors
   StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
   Call un.RemoveData

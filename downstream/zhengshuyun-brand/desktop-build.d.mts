@@ -1,13 +1,28 @@
-/** macOS 品牌构建配置。 */
+/** 桌面品牌构建配置。 */
 export const desktopBrand: Readonly<{
   id: string
   name: string
+  englishName: string
   protocol: string
+  homeDirectoryName: string
+  windowsPackageName: string
+  windowsCommandOwnerKey: string
   downloadUrl: string | undefined
   packageName: string
   directory: string
   icon: string
+  windowsIcon: string
 }>
+
+/** 手动下载安装使用的版本清单文件名。 */
+export const desktopVersionMetadataFilename: 'version.json'
+
+/** @param target - 桌面发布目标。 @returns 整数云的稳定更新源及独立缓存目录。 */
+export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | 'win-x64'): {
+  readonly publicUrl: string
+  readonly channel: 'stable'
+  readonly updaterCacheDirName: string
+}
 
 /** @param env - 构建环境。 @returns 已选择的品牌，未设置时返回 undefined。 */
 export function resolveDesktopBrand(env: NodeJS.ProcessEnv): typeof desktopBrand | undefined

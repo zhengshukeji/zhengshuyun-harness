@@ -1,5 +1,5 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
-import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { desktopVersionMetadataFilename, resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -70,12 +70,19 @@ export function createElectronBuilderConfig(
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
   const brand = resolveDesktopBrand(env)
+  if (brand !== undefined && appId.startsWith('com.deepseek.')) {
+    throw new Error('desktop package: Zhengshuyun requires its own DSH_DESKTOP_APP_ID')
+  }
   const productName = brand?.name ?? 'DeepSeek Harness'
   const policy = brand !== undefined || (packagesMacOS && unsigned) ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
-  const buildPaths = desktopTargetBuildPaths(resolveDesktopBuildTarget(env, hostPlatform, hostArch), env)
+  const target = resolveDesktopBuildTarget(env, hostPlatform, hostArch)
+  const buildPaths = desktopTargetBuildPaths(target, env)
+  const installerUi = join(buildPaths.root, 'installer-ui')
+  const commonInstallerInclude = fileURLToPath(new URL('./installer.nsh', import.meta.url))
+  const installerInclude = brand === undefined ? commonInstallerInclude : join(installerUi, 'brand-include.nsh')
   const output = desktopArtifactOutput(buildPaths, { unsigned, skipNotarization })
   let primaryRuntimeDestination
   let dshDestination
@@ -105,7 +112,9 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = brand !== undefined || unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  const brandFeed = brand === undefined ? undefined : resolveZhengshuyunUpdateFeed(target)
+  const brandUpdate = unsigned || skipNotarization ? undefined : brandFeed
+  const update = brand === undefined && !unsigned ? resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch) : brandUpdate
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -117,9 +126,19 @@ export function createElectronBuilderConfig(
     protocols: [{ name: productName, schemes: [brand?.protocol ?? 'dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
-      dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
-      ...(brand === undefined ? {} : { productName }),
-      ...(brand?.downloadUrl === undefined ? {} : { dshZhengshuyunDownloadUrl: brand.downloadUrl }),
+      dshDesktopUpdateChannel: update?.channel ?? (brand === undefined ? resolveDesktopUpdateChannel(env) : 'stable'),
+      ...(brand === undefined ? {} : {
+        productName,
+        dshDesktopBrand: {
+          name: brand.name,
+          englishName: brand.englishName,
+          homeDirectoryName: brand.homeDirectoryName,
+          protocol: brand.protocol,
+          downloadUrl: brand.downloadUrl,
+          versionUrl: brandFeed === undefined ? undefined : new URL(desktopVersionMetadataFilename, brandFeed.publicUrl).href,
+        },
+      }),
+      ...(packagesWindows && brand !== undefined ? { name: brand.windowsPackageName } : {}),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
@@ -137,10 +156,21 @@ export function createElectronBuilderConfig(
       if (resolvedPlatform !== 'win32') return true
       await promisify(execFile)('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
         fileURLToPath(new URL('./prepare-windows-installer.ps1', import.meta.url)),
-        '-OutputDirectory', join(buildPaths.root, 'installer-ui')], {
+        '-OutputDirectory', installerUi,
+        ...(brand === undefined ? [] : ['-BrandIcon', brand.windowsIcon, '-BrandName', brand.name])], {
         env: scrubWindowsSigningEnvironment(env), windowsHide: true,
       })
-      await writeFile(join(buildPaths.root, 'installer-ui', 'strings.nsh'), renderInstallerStrings(readInstallerLocales()), 'utf8')
+      await writeFile(join(installerUi, 'strings.nsh'), renderInstallerStrings(readInstallerLocales(), brand?.name), 'utf8')
+      if (brand !== undefined) {
+        await writeFile(installerInclude, [
+          `!define INSTALLER_BUILD_DIR "${installerUi}"`,
+          `!define DSH_DEFAULT_HOME "~/${brand.homeDirectoryName}"`,
+          `!define DSH_COMMAND_OWNER_KEY "${brand.windowsCommandOwnerKey}"`,
+          `!define DSH_PROTOCOL_KEY "Software\\Classes\\${brand.protocol}"`,
+          `!include "${commonInstallerInclude}"`,
+          '',
+        ].join('\n'), 'utf8')
+      }
       if (windowsSigner !== undefined) {
         await windowsSigner({ path: join(buildPaths.root, 'installer-ui', 'window-frame.dll'), hash: 'sha256', isNest: false })
       }
@@ -170,9 +200,9 @@ export function createElectronBuilderConfig(
     asarUnpack: unpack,
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
-      { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
+      { from: packagesWindows && brand !== undefined ? brand.windowsIcon : fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
-      ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
+      ...(packagesWindows && brand === undefined ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
     ],
     mac: {
       icon: brand?.icon ?? fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),
@@ -218,7 +248,7 @@ export function createElectronBuilderConfig(
       const resourcesDir = context.packager.getResourcesDir(context.appOutDir)
       if (resolvedPlatform === 'darwin' && update !== undefined) {
         await writeMacOSAppUpdateConfig(resourcesDir, resolveMacOSAppUpdateFeed(context.packager.config.publish),
-          context.packager.appInfo.updaterCacheDirName)
+          brandUpdate?.updaterCacheDirName ?? context.packager.appInfo.updaterCacheDirName)
       }
       await verifyDesktopRuntime(buildPaths.dsh, productVersion, { platform: resolvedPlatform, arch: resolvedArch })
       // Unsigned Windows builds skip electron-builder's afterSign hook.
@@ -237,7 +267,7 @@ export function createElectronBuilderConfig(
       const appPath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
       if (update !== undefined) {
         await verifyMacOSAppUpdateConfig(appPath, resolveMacOSAppUpdateFeed(context.packager.config.publish),
-          context.packager.appInfo.updaterCacheDirName)
+          brandUpdate?.updaterCacheDirName ?? context.packager.appInfo.updaterCacheDirName)
       }
       verifyMacOSSignatureAfterSign(context, macOSSigning ?? resolveMacOSSigningEnvironment(env))
     },
@@ -254,7 +284,7 @@ export function createElectronBuilderConfig(
       )
     },
     win: {
-      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
+      icon: brand?.windowsIcon ?? fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
       forceCodeSigning: !unsigned,
       signtoolOptions: {
         sign: windowsSigner,
@@ -269,9 +299,9 @@ export function createElectronBuilderConfig(
     },
     nsis: {
       uninstallDisplayName: '${productName}',
-      installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
-      uninstallerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
-      include: fileURLToPath(new URL('./installer.nsh', import.meta.url)),
+      installerSidebar: join(installerUi, 'uninstaller-sidebar.bmp'),
+      uninstallerSidebar: join(installerUi, 'uninstaller-sidebar.bmp'),
+      include: installerInclude,
       oneClick: false,
       perMachine: false,
       allowElevation: false,

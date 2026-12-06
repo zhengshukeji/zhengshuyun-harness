@@ -41,6 +41,10 @@ vi.mock('node:crypto', async importOriginal => ({
         throw new Error('invalid test certificate')
       }
     }
+
+    toLegacyObject() {
+      return { subject: { CN: 'Integer Cloud Code Signing', O: 'Integer Cloud', C: 'CN' } }
+    }
   },
 }))
 
@@ -48,6 +52,49 @@ const CERTIFICATE_FILE = 'C:\\release\\server.cer'
 const SIGN_SCRIPT = resolve(import.meta.dirname, '../scripts/windows-sign.cmd')
 
 describe('Windows token signing', () => {
+  it('uses a separate installer identity and a certificate-bound Integer Cloud update source', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-zhengshuyun-windows-config-'))
+    try {
+      const certificateFile = join(directory, 'server.cer')
+      const signTool = join(directory, 'signtool.exe')
+      await writeFile(certificateFile, 'code-signing-certificate-fixture')
+      await writeFile(signTool, 'fixture')
+      const env = {
+        DSH_DESKTOP_APP_ID: 'com.zhengshuyun.harness',
+        DSH_DESKTOP_BRAND: 'zhengshuyun',
+        DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+        DSH_DESKTOP_TARGET_ARCH: 'x64',
+        DSH_DESKTOP_UPDATE_CHANNEL: 'nightly',
+        DSH_DESKTOP_WINDOWS_CER_FILE: certificateFile,
+        DSH_DESKTOP_WINDOWS_SIGNTOOL: signTool,
+        DSH_DESKTOP_WINDOWS_TOKEN_PIN: 'fixture-pin',
+        DSH_DESKTOP_WINDOWS_KEY_CONTAINER: 'fixture-container',
+        DSH_DESKTOP_WINDOWS_SIGNATURE_CACHE_DIR: 'C:\\fixture\\signature-cache',
+      }
+      validateDesktopPackageEnvironment(env, { platform: 'win32', arch: 'x64' })
+      const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+      const config = createElectronBuilderConfig(env, 'win32', 'x64')
+      expect(config.directories.output.replaceAll('\\', '/')).toContain('/win-x64-zhengshuyun/artifacts')
+      expect(config.publish).toEqual([{
+        provider: 'generic', url: 'https://assets.zhengshuyun.com/zhengshuyun-harness/win-x64/', channel: 'stable',
+      }])
+      expect(config.extraMetadata).toMatchObject({ name: 'zhengshuyun-harness', productName: '整数云' })
+      expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+      expect(config.protocols).toEqual([{ name: '整数云', schemes: ['zhengshuyun-harness'] }])
+      expect(config.win).toMatchObject({
+        forceCodeSigning: true, signtoolOptions: { publisherName: 'CN=Integer\\20Cloud\\20Code\\20Signing,O=Integer\\20Cloud,C=CN' },
+      })
+      expect(config.nsis).toMatchObject({ differentialPackage: true })
+      expect(config.nsis.include.replaceAll('\\', '/')).toContain('/win-x64-zhengshuyun/installer-ui/brand-include.nsh')
+      const unsigned = createElectronBuilderConfig({ ...env, DSH_DESKTOP_UNSIGNED: '1' }, 'win32', 'x64')
+      expect(unsigned.publish).toBeNull()
+      expect(() => createElectronBuilderConfig({ ...env, DSH_DESKTOP_APP_ID: 'com.deepseek.harness' }, 'win32', 'x64'))
+        .toThrow('Zhengshuyun requires its own DSH_DESKTOP_APP_ID')
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it.each(['invalid-primary', 'timestamp-exhausted', 'timestamp-recovered', 'normalization-corrupt'] as const)(
     'keeps hardware protection separate from %s', async (mode) => {
       const root = await mkdtemp(join(tmpdir(), 'dsh-sign-completion-'))

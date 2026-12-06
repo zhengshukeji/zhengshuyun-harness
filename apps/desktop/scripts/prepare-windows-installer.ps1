@@ -1,6 +1,6 @@
 ﻿<# Compile the x86 DWM helper and raster assets embedded in the NSIS installer. #>
 [CmdletBinding()]
-param([string]$OutputDirectory, [switch]$TestProgress, [switch]$CompileProgressOnly)
+param([string]$OutputDirectory, [string]$BrandIcon, [string]$BrandName, [switch]$TestProgress, [switch]$CompileProgressOnly)
 $ErrorActionPreference = 'Stop'
 $installerRoot = Join-Path $PSScriptRoot '../installer'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot '../.desktop-build/targets/win-x64/installer-ui' }
@@ -14,7 +14,15 @@ $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudi
 if (-not $visualStudio) { throw 'Visual Studio C++ Build Tools are missing.' }
 $vcvars = Join-Path $visualStudio 'VC/Auxiliary/Build/vcvars32.bat'
 $compileScript = Join-Path $output 'compile-frame.cmd'
-$compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib gdi32.lib comdlg32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib')))
+$brandCompilerOption = ''
+if ($BrandName) {
+    $brandHeader = Join-Path $output 'installer-brand.h'
+    # 按 Windows 的 UTF-16 代码单元生成 ASCII 头文件，避免依赖打包机的代码页。
+    $brandUnits = $BrandName.ToCharArray() | ForEach-Object { '0x{0:X4}' -f [int]$_ }
+    [IO.File]::WriteAllText($brandHeader, ('#define DSH_INSTALLER_PRODUCT_NAME {{ {0}, 0 }}' -f ($brandUnits -join ', ')) + [Environment]::NewLine)
+    $brandCompilerOption = '/FI"{0}"' -f $brandHeader
+}
+$compileLines = @('@echo off', ('call "{0}" >nul' -f $vcvars), 'if errorlevel 1 exit /b %errorlevel%', ('cl /nologo /LD /MT /O1 /W4 /WX /EHsc {4} "{0}" /Fo"{1}" /link /OUT:"{2}" /IMPLIB:"{3}" user32.lib gdi32.lib comdlg32.lib comctl32.lib dwmapi.lib gdiplus.lib ole32.lib shell32.lib uuid.lib advapi32.lib' -f $source, (Join-Path $output 'window-frame.obj'), $library, (Join-Path $output 'window-frame.lib'), $brandCompilerOption))
 [IO.File]::WriteAllLines($compileScript, $compileLines, [Text.Encoding]::Default)
 & $env:ComSpec /d /c $compileScript
 if ($LASTEXITCODE -ne 0) { throw 'Native installer helper compilation failed.' }
@@ -77,7 +85,27 @@ foreach ($asset in @('brand', 'brand-2x', 'brand-dark', 'brand-dark-2x', 'uninst
             try {
                 $background = if ($asset -like '*dark*') { [Drawing.Color]::FromArgb(21, 21, 23) } else { [Drawing.Color]::White }
                 $graphics.Clear($background)
-                $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+                if ($BrandIcon) {
+                    $icon = [Drawing.Image]::FromFile($BrandIcon)
+                    try {
+                        $edge = [int]([Math]::Min($image.Width, $image.Height) * 0.7)
+                        $left = [int](($image.Width - $edge) / 2)
+                        $top = if ($asset -eq 'uninstaller-sidebar') { [int](($image.Height - $edge) / 2) } else { [int]($image.Height * 0.04) }
+                        $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                        $graphics.DrawImage($icon, $left, $top, $edge, $edge)
+                    } finally { $icon.Dispose() }
+                    if ($BrandName -and $asset -ne 'uninstaller-sidebar') {
+                        $font = [Drawing.Font]::new('Microsoft YaHei UI', [single]($image.Height / 7), [Drawing.FontStyle]::Regular, [Drawing.GraphicsUnit]::Pixel)
+                        try {
+                            $ink = if ($asset -like '*dark*') { [Drawing.Brushes]::White } else { [Drawing.Brushes]::Black }
+                            $textWidth = $graphics.MeasureString($BrandName, $font).Width
+                            $graphics.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+                            $graphics.DrawString($BrandName, $font, $ink, [single](($image.Width - $textWidth) / 2), [single]($image.Height * 0.76))
+                        } finally { $font.Dispose() }
+                    }
+                } else {
+                    $graphics.DrawImage($image, 0, 0, $image.Width, $image.Height)
+                }
             } finally { $graphics.Dispose() }
             $bitmap.Save((Join-Path $output "$asset.bmp"), [Drawing.Imaging.ImageFormat]::Bmp)
         } finally { $bitmap.Dispose() }

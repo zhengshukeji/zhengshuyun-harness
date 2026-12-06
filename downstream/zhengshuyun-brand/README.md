@@ -37,9 +37,28 @@ Build an unpacked application for local installation checks from the repository 
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For signing, configure an Integer Cloud application ID and signing credentials, then run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable. Distribute the Integer Cloud installer separately. Users update by downloading a new installer. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
+The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
 
-Set `appDownloadUrl` in `identity.mjs` to the HTTPS download page before building to add Integer Cloud downloads to the application menu. Without a download page, the menu has no update item.
+The signed and notarized release provides **Check for updates** in the application menu. Users confirm the download and installation separately. Unsigned or unnotarized packages can check the version manually and open the [Integer Cloud desktop download page](https://zhengshuyun.com/harness) when a newer version is available.
+
+Find the versioned DMG, ZIP, ZIP blockmap, and `stable-mac.yml` in `apps/desktop/.desktop-build/targets/mac-<arch>-zhengshuyun/artifacts/`. Upload these files to the matching `zhengshuyun-harness/mac-arm64/` or `zhengshuyun-harness/mac-x64/` directory on `assets.zhengshuyun.com`. Preserve the generated filenames. Update `latest.dmg` in that directory with the new DMG for the website. Publish `stable-mac.yml` after the versioned files are reachable, then refresh the CDN entries for `stable-mac.yml` and `latest.dmg`. Keep prior versions under their versioned filenames.
+
+## Package the Windows x64 desktop app
+
+On a Windows x64 build host, configure a dedicated `DSH_DESKTOP_APP_ID` and the Integer Cloud code-signing identity in `apps/desktop/.env.windows`. Keep the App ID and the signing certificate's publisher identity consistent across releases. Prepare the existing Windows signing toolchain. [Windows signing setup](../../apps/desktop/windows-signing/README.md)
+
+```powershell
+$env:DSH_DESKTOP_BRAND = 'zhengshuyun'
+pnpm run package:desktop:win:x64
+```
+
+Find the versioned EXE, its blockmap, and `stable.yml` in `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/`. Upload the EXE and blockmap to `zhengshuyun-harness/win-x64/` on `assets.zhengshuyun.com`. Keep their versioned filenames and update the website's `latest.exe` with the new EXE. Publish `stable.yml` after the versioned files are reachable, then refresh the CDN entries for `stable.yml` and `latest.exe`.
+
+The installed application and shortcut are named 整数云. The Windows installer uses its own installation directory and update cache. Harness configuration and chats use `%USERPROFILE%\.zhengshuyun-harness` by default. Unsigned builds can check the version manually and open the download page when a newer version is available.
+
+## Publish a version for manual installation
+
+After packaging an installer, its output directory includes `version.json` with the installer version. Run the corresponding `package:desktop:*:unsigned` command for an unsigned installer. Its output is under `unsigned-artifacts/`. Upload the installer and update `latest.dmg` or `latest.exe` for the matching architecture. Once the download is reachable, upload `version.json` to the same OSS directory and refresh its CDN entry. In-app updates for signed releases continue to use `stable-mac.yml` or `stable.yml`.
 
 ## Desktop sign-in
 
