@@ -60,6 +60,8 @@ pnpm run package:desktop:win:x64
 
 各架构完成安装包打包后，产物目录会生成 `version.json`，内容为本次安装包的版本号。未签名的安装包通过对应的 `package:desktop:*:unsigned` 命令生成，产物位于 `unsigned-artifacts/`。先把对应架构的安装包上传并更新 `latest.dmg` 或 `latest.exe`，确认下载可用后再把 `version.json` 上传到同一 OSS 目录并刷新 CDN 缓存。签名版的应用内更新继续使用 `stable-mac.yml` 或 `stable.yml`。
 
+[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)要求标签版本与桌面端版本一致。OSS 任务从 Actions 取三个平台的无签名安装包，先按带版本号的文件名上传，再更新各平台下载入口，最后写入版本清单。它读取仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN`，用指定的身份提供商和角色获取临时上传凭据。
+
 ## 桌面登录
 
 欢迎页和「账号与余额」使用整数云 Logto，账号、钱包和模型请求发往 `https://zhengshuyun.com`。欢迎页选择「稍后配置」可直接进入工作区。整数云登录服务未启动时，安装版会显示启动错误。

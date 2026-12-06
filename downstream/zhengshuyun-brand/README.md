@@ -60,6 +60,8 @@ The installed application and shortcut are named 整数云. The Windows installe
 
 After packaging an installer, its output directory includes `version.json` with the installer version. Run the corresponding `package:desktop:*:unsigned` command for an unsigned installer. Its output is under `unsigned-artifacts/`. Upload the installer and update `latest.dmg` or `latest.exe` for the matching architecture. Once the download is reachable, upload `version.json` to the same OSS directory and refresh its CDN entry. In-app updates for signed releases continue to use `stable-mac.yml` or `stable.yml`.
 
+The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package.yml) requires the tag version to match the desktop app version. The OSS job takes the three unsigned installers from Actions, uploads them under their versioned filenames, replaces each platform's download entry, and writes the version manifests last. It obtains temporary upload credentials using the provider and role in the `ALIYUN_OIDC_PROVIDER_ARN` and `ALIYUN_OSS_ROLE_ARN` repository variables.
+
 ## Desktop sign-in
 
 The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
