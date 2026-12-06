@@ -8,6 +8,22 @@ window.__ModuleLoader__.load({
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
             .zhengshuyun-brand-mark { display: block; }
+            .zhengshuyun-home-title {
+              display: none;
+              font-size: clamp(22px, 2.5vw, 28px);
+              font-weight: 500;
+              line-height: 1.3;
+              text-align: center;
+              text-wrap: balance;
+            }
+            /* 默认标题带有预览徽标。只替换默认标题，保留工作流自带的标题。 */
+            [data-conversation-region='composer'] div:has(
+              > span > [data-slot='conversation.hero.brand.mark'] .zhengshuyun-home-title
+            ):has(> span > span + span) {
+              & > span + span, & .zhengshuyun-brand-text { display: none; }
+              & > span:first-child { max-width: 100%; }
+              & .zhengshuyun-home-title { display: block; }
+            }
             .zhengshuyun-account-launcher { flex: 1; min-width: 0; }
             .zhengshuyun-account-launcher[data-inset='true'] { margin-inline: 2px; }
             .zhengshuyun-account-menu-anchor { width: 100%; }
@@ -151,11 +167,14 @@ window.__ModuleLoader__.load({
     }
   },
   factory(require) {
-    const { createElement, useEffect, useRef, useState } = require('react')
+    const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
     const { Button, Menu, Modal, Toast, ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
-    const messages = { name: '整数云' }
+    const messages = {
+      zh: { name: '整数云', homeTitle: '今天想做什么？' },
+      en: { name: '整数云', homeTitle: 'What would you like to do today?' },
+    }
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
     const accountMessages = {
@@ -451,6 +470,13 @@ window.__ModuleLoader__.load({
       return createElement('span', { className: 'zhengshuyun-brand-text', lang: 'zh-CN' }, t('name'))
     }
 
+    function HomeBrand({ t }) {
+      return createElement(Fragment, null,
+        createElement(BrandText, { t }),
+        createElement('span', { className: 'zhengshuyun-home-title', role: 'heading', 'aria-level': 1 }, t('homeTitle')),
+      )
+    }
+
     // 使用整数云素材库的标志，沿用侧栏提供的尺寸和文字颜色。
     function SidebarMark({ size }) {
       return createElement('svg', {
@@ -475,14 +501,14 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(locale, { zh: messages, en: messages }))
+        ctx.effect(() => ctx.locale.register(locale, messages))
         ctx.slots.inject('sidebar.brand.mark', () =>
           ctx.slots.inject('sidebar.brand.name', function* () {
             yield ctx.slots.register({ name: 'sidebar.brand.mark' }, SidebarMark)
             yield ctx.slots.register({ name: 'sidebar.brand.name', locale }, BrandText)
           }))
         ctx.slots.inject('conversation.hero.brand.mark', () =>
-          ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, BrandText))
+          ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
         const account = createSnapshotStore({ status: 'loading' })

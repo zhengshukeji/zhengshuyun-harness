@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-The Web and desktop workspaces show the Integer Cloud name and logo in the sidebar and on the empty home screen. The sidebar toggle stays available when the sidebar is collapsed. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
+The Web and desktop workspaces show the Integer Cloud name and logo in the sidebar. The empty home screen asks what you would like to do today. The sidebar toggle stays available when the sidebar is collapsed. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
 
 ## Install
 
