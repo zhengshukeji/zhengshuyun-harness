@@ -34,24 +34,17 @@ window.__ModuleLoader__.load({
               gap: 8px;
               box-sizing: border-box;
               width: 100%;
-              height: 32px;
-              padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+              height: 44px;
+              padding: 6px;
               border: 0;
-              border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
               border-radius: var(--dsw-radius-md);
               background: transparent;
-              background-clip: padding-box;
               color: var(--dsw-alias-label-primary);
               font: inherit;
               font-size: 14px;
               line-height: 20px;
+              text-align: left;
               cursor: pointer;
-            }
-            .zhengshuyun-account-trigger[data-signed-in='true'] {
-              height: 44px;
-              padding: 6px;
-              border-inline: 0;
-              background-clip: border-box;
             }
             .zhengshuyun-account-trigger[data-collapsed='true'] {
               justify-content: center;
@@ -59,14 +52,19 @@ window.__ModuleLoader__.load({
               width: 36px;
               height: 36px;
               padding: 0;
-              border-inline: 0;
-              background-clip: border-box;
             }
             @media (hover: hover) {
               .zhengshuyun-account-trigger:hover { background-color: var(--dsw-alias-interactive-bg-hover); }
             }
+            .zhengshuyun-account-trigger[aria-expanded='true'] {
+              background-color: var(--dsw-alias-interactive-bg-hover);
+            }
+            .zhengshuyun-account-trigger:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: -2px;
+            }
             .zhengshuyun-account-trigger > svg { flex: none; }
-            .zhengshuyun-account-trigger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .zhengshuyun-account-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             .zhengshuyun-account-trigger-avatar {
               display: flex;
               align-items: center;
@@ -78,19 +76,6 @@ window.__ModuleLoader__.load({
               corner-shape: round;
               color: var(--dsw-alias-label-tertiary);
               background: var(--dsw-alias-bg-skeleton);
-            }
-            .zhengshuyun-account-signed-out-menu[role='menu'] {
-              min-width: min(124px, calc(100vw - 24px));
-              max-width: min(280px, calc(100vw - 24px));
-              padding: 4px;
-            }
-            .zhengshuyun-account-signed-out-menu [role='menuitem'] {
-              min-height: 40px;
-              gap: 8px;
-              padding: 8px 10px;
-              border-radius: var(--dsw-radius-md);
-              font-size: 14px;
-              line-height: 22px;
             }
             .zhengshuyun-account {
               display: grid;
@@ -169,7 +154,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
-    const { Button, Menu, Modal, Toast, ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium, IconUsersOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Menu, Modal, Toast, Tooltip, ICON_REGULAR_STROKE, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium, IconUsersOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = {
       zh: { name: '整数云', homeTitle: '今天想做什么？' },
@@ -179,9 +164,9 @@ window.__ModuleLoader__.load({
     const accountPath = '/api/zhengshuyun/account'
     const accountMessages = {
       zh: {
-        menu: '账号菜单', more: '更多', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
+        menu: '账号菜单', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
         nav: '账号与余额', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
-        signedOut: '未登录', signInHint: '登录后可查看余额和用量',
+        signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
         available: '可用余额',
@@ -194,9 +179,9 @@ window.__ModuleLoader__.load({
         modelRetry: '整数云模型连接失败',
       },
       en: {
-        menu: 'Account menu', more: 'More', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
+        menu: 'Account menu', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
         nav: 'Account and balance', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
-        signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
+        signedIn: 'Signed in', signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
         available: 'Available balance',
@@ -220,11 +205,15 @@ window.__ModuleLoader__.load({
       let revision = 0
       let cancelling = false
 
-      function publish({ status, account }) {
+      function publish({ status, account }, profileFailed = false) {
+        const nextAccount = status === 'credential-stored' ? account : undefined
+        const failed = status === 'credential-stored' && nextAccount === undefined && profileFailed
         const current = accountView.getSnapshot()
-        if (current.status === status && current.account?.name === account?.name
-          && current.account?.contact === account?.contact && current.account?.avatarUrl === account?.avatarUrl) return
-        accountView.set({ status, account })
+        if (current.status === status && current.profileFailed === failed
+          && current.account?.name === nextAccount?.name
+          && current.account?.contact === nextAccount?.contact
+          && current.account?.avatarUrl === nextAccount?.avatarUrl) return
+        accountView.set({ status, account: nextAccount, profileFailed: failed })
       }
 
       async function refreshAccount() {
@@ -233,12 +222,32 @@ window.__ModuleLoader__.load({
         try {
           const state = await requestAccount('', { signal })
           if (signal.aborted || current !== revision) return
-          publish(state)
-          if (state.status !== 'credential-stored' || state.account !== undefined) return
+          if (state.status !== 'credential-stored' || state.account !== undefined) {
+            publish(state)
+            return
+          }
+          // 首次启动时服务端尚未加载账号资料，先保留已登录状态再补拉资料，避免重复闪切。
+          publish({ status: 'credential-stored', account: accountView.getSnapshot().account })
           const profile = await requestAccount('?profile', { signal })
-          if (!signal.aborted && current === revision) publish(profile)
+          if (!signal.aborted && current === revision) {
+            publish(profile, profile.status === 'credential-stored' && profile.account === undefined)
+          }
         } catch (error) {
-          if (!signal.aborted && current === revision) console.warn('整数云账号资料加载失败', error)
+          if (signal.aborted || current !== revision) return
+          console.warn('整数云账号资料加载失败', error)
+          const snapshot = accountView.getSnapshot()
+          if (snapshot.status === 'credential-stored' && snapshot.account === undefined) {
+            publish(snapshot, true)
+          }
+        }
+      }
+
+      function syncAccount(snapshot) {
+        if (signal.aborted || action.getSnapshot().busy) return
+        if (snapshot?.status === 'signed-out') {
+          publish({ status: 'signed-out' })
+        } else if (snapshot?.account !== undefined) {
+          publish({ status: 'credential-stored', account: snapshot.account })
         }
       }
 
@@ -269,6 +278,7 @@ window.__ModuleLoader__.load({
 
       return {
         refreshAccount,
+        syncAccount,
         signIn: () => run('login', '', 'signInFailed'),
         retryModels: () => run('retry', '?retry', 'modelRetry'),
         requestConfirmation: confirmation => {
@@ -338,42 +348,59 @@ window.__ModuleLoader__.load({
       window.open(url, '_blank', 'noopener,noreferrer')
     }
 
-    function AccountLauncher({ wide, settingsShortcut, openSettings, operations, useAccount, useAction, t }) {
+    function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, useAccount, useAction, t }) {
       const view = useAccount(value => value)
       const action = useAction(value => value)
       const signedIn = view.status === 'credential-stored'
       const [open, setOpen] = useState(false)
       const trigger = useRef(null)
-      const anchor = createElement('button', {
+      const settingsWasOpen = useRef(false)
+      useEffect(() => {
+        if (settingsOpen && !settingsWasOpen.current) void operations.refreshAccount()
+        settingsWasOpen.current = settingsOpen
+      }, [operations, settingsOpen])
+
+      const triggerLabel = view.status === 'loading'
+        ? ''
+        : signedIn
+          ? (view.account?.name ?? (view.profileFailed ? t('signedIn') : ''))
+          : t('signedOut')
+      const triggerButton = createElement('button', {
         ref: trigger, type: 'button', className: 'zhengshuyun-account-trigger',
         'data-collapsed': !wide, 'data-signed-in': signedIn,
-        'aria-label': t('menu'), 'aria-haspopup': 'menu', 'aria-expanded': open,
+        'aria-label': triggerLabel || t('menu'), 'aria-haspopup': 'menu', 'aria-expanded': open,
         onClick: () => {
-          if (!open) void operations.refreshAccount()
+          if (!open && (view.status === 'loading' || (signedIn && view.account === undefined))) {
+            void operations.refreshAccount()
+          }
           setOpen(value => !value)
         },
-      }, signedIn
-        ? createElement('span', { className: 'zhengshuyun-account-trigger-avatar' }, createElement(AccountAvatar, { account: view.account, size: 16 }))
-        : createElement(IconEllipsisOutlineMedium, { size: 14 }),
-      wide && createElement('span', { className: 'zhengshuyun-account-trigger-label' }, signedIn ? view.account?.name : t('more')))
-      return createElement('div', { className: 'zhengshuyun-account-launcher', 'data-inset': signedIn && wide },
+      }, createElement('span', { className: 'zhengshuyun-account-trigger-avatar', 'aria-hidden': true },
+        createElement(AccountAvatar, { account: signedIn ? view.account : undefined, size: 16 })),
+      wide && createElement('span', { className: 'zhengshuyun-account-trigger-label' }, triggerLabel))
+      const anchor = createElement(Tooltip, {
+        disabled: wide || open, label: triggerLabel || t('menu'), side: 'right', portal: true,
+      }, triggerButton)
+      return createElement('div', { className: 'zhengshuyun-account-launcher', 'data-inset': wide },
         createElement(Menu, {
           open, side: 'top', portal: true, autoFocus: true, className: 'zhengshuyun-account-menu-anchor',
-          listClassName: signedIn ? undefined : 'zhengshuyun-account-signed-out-menu',
           anchor,
           items: [
+            { id: 'account', label: t('nav'), icon: createElement(IconUserOutlineRegular, { size: 14 }) },
             { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
               ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
             { id: 'contact-support', label: t('contactSupport'), icon: createElement(IconUsersOutlineRegular, { size: 14 }) },
+            { type: 'separator', id: 'auth-separator' },
             ...(signedIn
               ? [{ id: 'signout', label: t('signOut'), icon: createElement(LogoutIcon), danger: true, disabled: !!action.busy }]
-              : [{ id: 'signin', label: t('signIn'), icon: createElement(IconUserOutlineRegular, { size: 14 }), disabled: !!action.busy }]),
+              : [{ id: 'signin', label: t('signIn'), icon: createElement(LoginIcon), disabled: !!action.busy }]),
           ],
           onClose: () => setOpen(false),
           onSelect: id => {
             setOpen(false)
             trigger.current?.focus()
-            if (id === 'settings') openSettings()
+            if (id === 'account') openSettings('account')
+            else if (id === 'settings') openSettings('general')
             else if (id === 'contact-support') openExternal('https://zhengshuyun.com/contact')
             else if (id === 'signin') void operations.signIn()
             else operations.requestConfirmation('logout')
@@ -381,6 +408,16 @@ window.__ModuleLoader__.load({
         }),
         createElement(AccountDialogs, { action, operations, t }),
       )
+    }
+
+    function LoginIcon() {
+      return createElement('svg', {
+        width: 14, height: 14, viewBox: '-.5 -.5 17 17', fill: 'none',
+        'aria-hidden': true, strokeWidth: ICON_REGULAR_STROKE,
+      }, createElement('path', {
+        vectorEffect: 'non-scaling-stroke', stroke: 'currentColor', strokeLinejoin: 'round',
+        d: 'M10.5 1.5H13C13.83 1.5 14.5 2.17 14.5 3V13C14.5 13.83 13.83 14.5 13 14.5H10.5M1.5 8H11M7 4L11 8L7 12',
+      }))
     }
 
     function LogoutIcon() {
@@ -409,6 +446,7 @@ window.__ModuleLoader__.load({
         setSnapshot(undefined)
         requestAccount('?wallet', { signal }).then(value => {
           if (signal.aborted) return
+          operations.syncAccount(value)
           setSnapshot(value)
           if (value.modelStatus === 'connecting') {
             return requestAccount('?models', { signal }).then(result => {
@@ -419,7 +457,7 @@ window.__ModuleLoader__.load({
           if (!signal.aborted) setFailed(true)
         })
         return () => { controller.abort() }
-      }, [view.status, view.account, revision, action.busy])
+      }, [view.status, revision, action.busy, operations])
 
       const card = (...children) => createElement('div', { className: 'zhengshuyun-account-card' }, ...children)
       const section = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
