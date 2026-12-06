@@ -18,6 +18,9 @@
 - id: ui-account-notifications
   disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
 
+- id: ui-chat
+  inject: [zhengshuyunChatDefaults]
+
 - id: ui-settings-models
   config:
     providerCards:

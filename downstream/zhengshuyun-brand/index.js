@@ -35,8 +35,14 @@ async function* disconnectedStream() {
   yield { type: 'finish', reason: { kind: 'error', failure: { code: 'MISSING_CREDENTIAL', message: connectMessage } } }
 }
 
-/** @param ctx - 提供桌面鉴权路由并管理登录生命周期的插件上下文。 */
+/** @param ctx - 应用整数云会话默认值并管理桌面登录的插件上下文。 */
 export function apply(ctx) {
+  ctx.on('internal/config', (fiber, next) => {
+    const config = next()
+    if (fiber.entry?.options.id !== 'ui-chat') return config
+    return { ...config, transcriptView: config?.transcriptView ?? 'detailed' }
+  })
+  ctx.provide('zhengshuyunChatDefaults', true)
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
   })
