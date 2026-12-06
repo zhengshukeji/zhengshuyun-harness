@@ -35,9 +35,9 @@ function tokenGrant(grant, previousRefreshToken) {
 }
 
 /** 使用已有授权更新访问令牌，Logto 拒绝该授权时返回 undefined。 */
-export async function refreshLogtoSession(clientId, refreshToken) {
+export async function refreshLogtoSession(clientId, refreshToken, signal) {
   const response = await fetch(`${issuer}/token`, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
+    method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
     body: new URLSearchParams({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken, resource }),
   })
   if (response.status === 400 && (await response.json())?.error === 'invalid_grant') return undefined
@@ -176,7 +176,7 @@ export async function readLogtoAccount(session, signal) {
 }
 
 /** 完成原生应用登录，返回仅供 Host 持有的会话。 */
-export async function signInWithLogto({ clientId, signal, onBrowser, onExchange, saveGrant }) {
+export async function signInWithLogto({ clientId, signal, reauthenticate, onBrowser, onExchange, saveGrant }) {
   const callback = new URL('http://127.0.0.1/oauth/callback')
   const verifier = randomBytes(32).toString('base64url')
   const state = randomBytes(32).toString('base64url')
@@ -216,7 +216,8 @@ export async function signInWithLogto({ clientId, signal, onBrowser, onExchange,
     if (address === null || typeof address === 'string') throw new Error('Logto loopback port is unavailable')
     callback.port = String(address.port)
     const url = new URL(`${issuer}/auth`)
-    url.search = new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'openid profile offline_access', prompt: 'consent', resource,
+    const prompt = reauthenticate ? 'login consent' : 'consent'
+    url.search = new URLSearchParams({ client_id: clientId, response_type: 'code', scope: 'openid profile offline_access', prompt, resource,
       redirect_uri: callback.href, state, code_challenge_method: 'S256',
       code_challenge: createHash('sha256').update(verifier).digest('base64url'), }).toString()
     await onBrowser(url.href)

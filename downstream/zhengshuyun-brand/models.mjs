@@ -4,6 +4,17 @@ import { readPlatform } from './logto.mjs'
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
 export const defaultModelId = 'deepseek-flash'
 
+const desktopRoutes = [
+  { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
+  { provider: 'zhengshuyun-responses', displayName: '整数云 [Responses 协议]', api: 'openai-responses', endpoint: '/v1/responses' },
+  { provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages', endpoint: '/v1/messages' },
+]
+
+/** @returns 该供应商是否使用登录账号领取的桌面端专用 Key。 */
+export function isDesktopProvider(provider) {
+  return desktopRoutes.some(route => route.provider === provider)
+}
+
 /**
  * 使用桌面应用传给 Host 的版本标识整数云线上模型请求。
  * @param provider - 提供商路由。
@@ -11,7 +22,7 @@ export const defaultModelId = 'deepseek-flash'
  * @returns 整数云线上路由的 User-Agent，其余路由保留原值。
  */
 export function gatewayUserAgent(provider, url) {
-  if (provider !== 'zhengshuyun' && provider !== 'zhengshuyun-manual') return undefined
+  if (!isDesktopProvider(provider) && provider !== 'zhengshuyun-manual') return undefined
   const target = URL.parse(url)
   if (target?.origin !== 'https://zhengshuyun.com'
     || (target.pathname !== '/v1' && !target.pathname.startsWith('/v1/'))) return undefined
@@ -43,9 +54,10 @@ function gatewayError(body) {
 }
 
 /** 使用网关的 JSON 错误正文，保留网络故障和限流的重试分类。 */
-export async function* withGatewayMessages(stream) {
+export async function* withGatewayMessages(stream, onIssue) {
   for await (const chunk of stream) {
     if (chunk.type !== 'finish' || chunk.reason.kind !== 'error') {
+      if (chunk.type === 'finish' && (chunk.reason.kind === 'stop' || chunk.reason.kind === 'max-tokens')) onIssue?.('ready')
       yield chunk
       continue
     }
@@ -60,10 +72,16 @@ export async function* withGatewayMessages(stream) {
         // 无标准错误体时保留适配器原来的诊断。
       }
     }
+    const status = Number(failure.status ?? frame?.[1])
     const message = formatBackendMessage(error?.message, failure.status ?? frame?.[1])
     if (message === undefined) {
       yield chunk
       continue
+    }
+    if (status === 401 && error.code === 'invalid_api_key') onIssue?.('key')
+    if (status === 402 && error.code === 'insufficient_quota') {
+      // 钱包和 Key 额度用同一个网关错误码，只有钱包错误适用充值入口。
+      onIssue?.(error.message.startsWith('钱包可用余额不足') ? 'balance' : 'quota')
     }
     const translated = failure.code === 'AUTH' || failure.code === 'QUOTA'
     const code = translated && typeof error.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/u.test(error.code)
@@ -79,7 +97,7 @@ export async function provisionDesktopKey(token, signal) {
   if (expired) return { status: 'signed-out', message: formatBackendMessage(message, httpStatus) }
   if (data?.status !== 'ACTIVE') {
     return {
-      status: 'unavailable',
+      status: data?.status === 'DISABLED' || data?.status === 'EXPIRED' ? 'key' : 'unavailable',
       message: formatBackendMessage(data?.message ?? message, httpStatus),
     }
   }
@@ -90,7 +108,10 @@ export async function provisionDesktopKey(token, signal) {
   return { status: 'ready', id: data.id, key: data.plaintextApiKey }
 }
 
-/** 只读取现有 Key 的模型目录。请求失败时由调用方保留已有目录。 */
+/** 网关拒绝本机 Key，Host 可以重新领取专用 Key。 */
+export class DesktopKeyRejected extends Error {}
+
+/** 读取现有 Key 的模型目录，按协议返回有对话模型的供应商。请求失败时由调用方保留已有目录。 */
 export async function readDesktopModels(key, baseURL, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const url = `${baseURL}/models`
@@ -108,8 +129,9 @@ export async function readDesktopModels(key, baseURL, signal) {
     return undefined
   })
   if (!response.ok) {
-    throw new Error(formatBackendMessage(gatewayError(catalog)?.message, response.status)
-      ?? `HTTP ${response.status}`)
+    const message = formatBackendMessage(gatewayError(catalog)?.message, response.status) ?? `HTTP ${response.status}`
+    if (response.status === 401) throw new DesktopKeyRejected(message)
+    throw new Error(message)
   }
   if (!Array.isArray(catalog?.data)) throw new Error('整数云模型列表格式无效')
   const models = new Map()
@@ -120,7 +142,7 @@ export async function readDesktopModels(key, baseURL, signal) {
     if (typeof row?.id !== 'string' || row.id.trim() === '' || supportsTools !== true
       || (Array.isArray(input) && !input.includes('text'))) continue
     const efforts = reasoningEfforts(capabilities?.reasoningEfforts)
-    models.set(row.id, {
+    const model = {
       id: row.id,
       name: typeof row.display_name === 'string' && row.display_name.trim() ? row.display_name : row.id,
       input: Array.isArray(input) && input.includes('image') ? ['text', 'image'] : ['text'],
@@ -129,7 +151,18 @@ export async function readDesktopModels(key, baseURL, signal) {
         ? { contextWindow: capabilities.contextWindow } : {}),
       ...(Number.isSafeInteger(capabilities?.maxOutputTokens) && capabilities.maxOutputTokens > 0
         ? { maxTokens: capabilities.maxOutputTokens } : {}),
-    })
+    }
+    models.set(row.id, { endpoints: row.supported_endpoints, model })
   }
-  return [...models.values()]
+  return desktopRoutes.flatMap(({ provider, displayName, api, endpoint }) => {
+    const available = [...models.values()]
+      .filter(({ endpoints }) => endpoints === undefined
+        ? api === 'openai-completions'
+        : Array.isArray(endpoints) && endpoints.includes(endpoint))
+      .map(({ model }) => model)
+    if (available.length === 0) return []
+    // Anthropic SDK 自行追加 /v1/messages。
+    const routeBaseURL = api === 'anthropic-messages' ? new URL(baseURL).origin : baseURL
+    return [{ provider, displayName, api, baseURL: routeBaseURL, models: available }]
+  })
 }

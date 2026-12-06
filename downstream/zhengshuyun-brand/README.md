@@ -43,7 +43,7 @@ Set `appDownloadUrl` in `identity.mjs` to the HTTPS download page before buildin
 
 ## Desktop sign-in
 
-The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace, then add an Integer Cloud API key in Settings, Models. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
+The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. If no models are available, the composer links to Integer Cloud sign-in and model settings. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
 
 Register `http://127.0.0.1/oauth/callback` without a port in the native Logto application. The system allocates a free port for each sign-in. The desktop app sends the same port-bearing redirect URI when requesting authorization and exchanging the code. Set `ZHENGSHUYUN_LOGTO_CLIENT_ID` in `dev:desktop` to use another public App ID during development.
 
@@ -53,12 +53,18 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and Account and balance share the sign-in state. The expanded sidebar displays More or Signed in. The collapsed sidebar retains the icon. The menu opens Settings and Account and balance. Settings remains available if the account request fails, and Account and balance offers a retry. The settings page reads the account and wallet from `/api/v1/me/detail` and `/api/v1/me/wallet/detail`. If loading the balance fails, the page still shows the account. The Host returns only the data the page displays.
 
-Models hides the upstream account and API cards. The connected Integer Cloud gateway appears as a read-only provider. Users can add other model providers.
+Sign out removes the local authorization and its desktop key. Switch account signs out first and asks Logto to authenticate the user again. Cancelling the switch leaves the desktop app signed out. Manually entered API keys are stored separately and stay available.
 
-On sign-in or session restore, the Host provisions a desktop key at `/api/v1/me/desktop-api-keys/provision` and stores it in the Harness credential store. Every ten minutes the Host reads `/v1/models` with the stored key, or retries provisioning if it failed earlier. The model picker updates when the catalog changes. The session's reasoning settings follow the Integer Cloud catalog. Each model uses and displays its highest supported effort by default, and explicit selections keep their settings. A failed listing leaves the last successful catalog available and records a Host log. Chat errors display the HTTP status and gateway message. If capability data is missing, the catalog can include `deepseek-flash`, which Harness already supports. An existing upstream DeepSeek Flash default switches to the Integer Cloud model of the same name when available. Integer Cloud handles inference and billing.
+Models hides the upstream account and API cards. The connected Integer Cloud gateway appears as a read-only provider. The model picker identifies the signed-in account and API key routes separately. Users can add other model providers.
+
+On sign-in or session restore, the Host provisions a desktop key at `/api/v1/me/desktop-api-keys/provision` and stores it in the Harness credential store. Every ten minutes the Host reads `/v1/models` with the stored key. A rejected key triggers one provisioning attempt. Account and balance shows connection status and offers retry, API key management, or top-up according to the failure. A network failure leaves the last successful catalog available. Chat errors display the HTTP status and gateway message.
+
+The signed-in model picker shows `整数云`, `整数云 [Responses 协议]`, and `整数云 [Anthropic 协议]` in that order. The first group uses Chat Completions. The groups share the desktop key. A model joins each group whose endpoint appears in `supported_endpoints`. If the field is absent, the model joins `整数云`. An empty array gives the model no group. The picker omits empty groups. An existing upstream DeepSeek Flash default switches to a model in the first available group, preferring DeepSeek Flash within that group.
+
+The session's reasoning settings follow the Integer Cloud catalog. Each model uses and displays its highest supported effort by default, and explicit selections keep their settings. If capability data is missing, the catalog can include `deepseek-flash`, which Harness already supports. Integer Cloud handles inference and billing.
 
 To use your own API key, open Settings, Models, Add model provider, then select Integer Cloud, the first item in the list. After entering the key, Get available models queries `https://zhengshuyun.com/v1/models` by default. If you select no model, the provider uses `deepseek-flash`. Models with declared reasoning efforts default to their highest effort on the default gateway. An explicit provider or session choice takes priority. The credential store keeps the manual key and the key provisioned at sign-in separately.
 
 With approval to use a local Integer Cloud backend, set `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022` in the IDEA `dev:desktop` configuration. Logto still uses the production authorization endpoint and audience.
 
-Desktop inference and model list requests to the production Integer Cloud gateway send `User-Agent: zhengshuyun-harness/<desktop application version>`.
+Desktop Chat, Responses, and model list requests to the production Integer Cloud gateway send `User-Agent: zhengshuyun-harness/<desktop application version>`. Messages requests use the adapter's Harness identifier.

@@ -19,6 +19,8 @@
       deepseek-account: hidden
       deepseek-official: hidden
       zhengshuyun: managed
+      zhengshuyun-responses: managed
+      zhengshuyun-messages: managed
       zhengshuyun-manual: pinned
 
 - id: session-telemetry-otel

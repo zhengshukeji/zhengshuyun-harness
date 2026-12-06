@@ -1,18 +1,38 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, refreshLogtoSession, signInWithLogto } from './logto.mjs'
-import { defaultModelId, gatewayUserAgent, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
+import { defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
-const provider = 'zhengshuyun'
+const connectMessage = '请在输入区登录整数云或填写 API Key，也可选择已配置的模型。'
+const defaultProviders = new Set(['deepseek-official', 'deepseek-account'])
 
 function refreshTokenOf(record) {
   const value = record?.kind === 'grant' ? record.payload?.refreshToken : undefined
   return typeof value === 'string' && /^[A-Za-z0-9._~-]+$/u.test(value) ? value : undefined
 }
 
-function grantRecord(refreshToken) {
-  return { kind: 'grant', payload: { refreshToken } }
+function managedKeyIdOf(record) {
+  const id = record?.kind === 'grant' ? record.payload?.managedKeyId : undefined
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined
+}
+
+function grantRecord(refreshToken, managedKeyId) {
+  return { kind: 'grant', payload: { refreshToken, ...(managedKeyId === undefined ? {} : { managedKeyId }) } }
+}
+
+async function* promptToConnect(stream) {
+  for await (const chunk of stream) {
+    if (chunk.type === 'finish' && chunk.reason.kind === 'error' && chunk.reason.failure.code === 'MISSING_CREDENTIAL') {
+      yield { ...chunk, reason: { ...chunk.reason, failure: { ...chunk.reason.failure, message: connectMessage } } }
+    } else {
+      yield chunk
+    }
+  }
+}
+
+async function* disconnectedStream() {
+  yield { type: 'finish', reason: { kind: 'error', failure: { code: 'MISSING_CREDENTIAL', message: connectMessage } } }
 }
 
 /** @param ctx - 提供桌面鉴权路由并管理登录生命周期的插件上下文。 */
@@ -33,6 +53,7 @@ export function apply(ctx) {
   const baseURL = `${platformOrigin()}/v1`
   const credentialPrefix = `DSH_ZHENGSHUYUN_${createHash('sha256').update(baseURL).digest('hex').toUpperCase()}_`
   const links = {
+    keyUrl: 'https://zhengshuyun.com/console/api-keys',
     usageUrl: 'https://zhengshuyun.com/console/ai',
     topUpUrl: 'https://zhengshuyun.com/console/wallet',
   }
@@ -40,53 +61,62 @@ export function apply(ctx) {
   let refreshing
   let attempt = null
   let active
-  let connectModels
-  let disconnectModels
+  let account = new AbortController()
+  let signingOut
+  let models
+  let modelStatus = 'idle'
 
   async function state() {
     const stored = refreshTokenOf(await credentials.readRecord(credentialKey)) !== undefined
     return {
       status: stored ? 'credential-stored' : 'signed-out',
       links,
+      modelStatus,
       attempt: !stored && attempt?.phase === 'succeeded' ? null : attempt,
     }
   }
 
   async function accessSession(rejected) {
+    const signal = AbortSignal.any([lifetime.signal, account.signal])
     const stored = refreshTokenOf(await credentials.readRecord(credentialKey))
-    if (stored === undefined) return undefined
+    if (signal.aborted || stored === undefined) return undefined
     if (refreshing !== undefined) return refreshing
     if (session?.refreshToken === stored && session !== rejected && Date.now() < session.expiresAt) return session
 
     refreshing = (async () => {
       let next
       await credentials.modifyRecord(credentialKey, async record => {
-        lifetime.signal.throwIfAborted()
+        signal.throwIfAborted()
         const refreshToken = refreshTokenOf(record)
         if (refreshToken === undefined) return undefined
-        const grant = await refreshLogtoSession(clientId, refreshToken)
+        const grant = await refreshLogtoSession(clientId, refreshToken, signal)
+        signal.throwIfAborted()
+        const keyId = managedKeyIdOf(record)
         // 在同一把锁内清除失效令牌，避免覆盖另一进程刚保存的新授权。
-        if (grant === undefined) return grantRecord(null)
+        if (grant === undefined) return grantRecord(null, keyId)
         next = { ...grant, account: session?.refreshToken === refreshToken ? session.account : undefined }
-        return grant.refreshToken === refreshToken ? undefined : grantRecord(grant.refreshToken)
+        return grant.refreshToken === refreshToken ? undefined : grantRecord(grant.refreshToken, keyId)
       })
+      if (signal.aborted) return undefined
       session = next
       return next
     })().finally(() => { refreshing = undefined })
     return refreshing
   }
 
-  function start() {
+  function start(reauthenticate) {
     if (active !== undefined) return active.ready.then(state)
+    if (account.signal.aborted || lifetime.signal.aborted) return state()
     const id = randomUUID()
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, lifetime.signal])
+    const signal = AbortSignal.any([controller.signal, lifetime.signal, account.signal])
     const ready = Promise.withResolvers()
     const exchange = Promise.withResolvers()
     attempt = { id, phase: 'initializing' }
     const done = signInWithLogto({
       clientId,
       signal,
+      reauthenticate,
       onBrowser(authorizeUrl) {
         attempt = { id, phase: 'waiting-browser', authorizeUrl }
         ready.resolve()
@@ -106,8 +136,10 @@ export function apply(ctx) {
       if (signal.aborted) return
       session = result
       attempt = { id, phase: 'succeeded' }
-      disconnectModels?.()
-      connectModels?.()
+      const connection = models
+      void Promise.resolve(connection?.drain()).then(() => {
+        if (!signal.aborted) return connection?.connect(true)
+      })
     }, error => {
       if (signal.aborted) return
       attempt = { id, phase: error instanceof Error && error.name === 'TimeoutError' ? 'expired' : 'failed' }
@@ -120,8 +152,32 @@ export function apply(ctx) {
     return ready.promise.then(state)
   }
 
+  function signOut() {
+    if (signingOut !== undefined) return signingOut
+    const previous = models
+    account.abort()
+    session = undefined
+    attempt = null
+    modelStatus = 'idle'
+    previous?.withdraw()
+    signingOut = (async () => {
+      await Promise.allSettled([active?.done, refreshing])
+      await previous?.drain()
+      const stored = await credentials.readRecord(credentialKey)
+      const keyId = managedKeyIdOf(stored)
+      const refs = new Set([keyId === undefined ? undefined : `${credentialPrefix}${keyId}`, previous?.keyRef()])
+      for (const ref of refs) {
+        if (ref !== undefined) await credentials.unset(ref)
+      }
+      await credentials.deleteRecord(credentialKey)
+      previous?.forgetKey()
+      account = new AbortController()
+    })().finally(() => { signingOut = undefined })
+    return signingOut
+  }
+
   async function readWallet(request) {
-    const signal = AbortSignal.any([request.signal, lifetime.signal])
+    const signal = AbortSignal.any([request.signal, lifetime.signal, account.signal])
     let current = await accessSession()
     if (current === undefined) return { status: 'signed-out' }
     let snapshot = await readLogtoAccount(current, signal)
@@ -134,33 +190,36 @@ export function apply(ctx) {
     if (session !== current) throw new Error('Integer Cloud login changed while reading the wallet')
     if (snapshot.status === 'signed-out') throw new Error('Integer Cloud rejected the renewed access token')
     current.account = snapshot.account
-    return snapshot
+    return { ...snapshot, modelStatus, links }
   }
 
   const json = value => Response.json(value, { headers: { 'cache-control': 'no-store' } })
   ctx.inject(['piAiProviders', 'agentDefaultModel'], modelContext => {
     const controller = new AbortController()
-    const signal = AbortSignal.any([lifetime.signal, controller.signal])
-    let registration
+    const registrations = new Map()
     let registeredModels
     let credentialRef
-    let pending = Promise.resolve()
+    let pending
     let lastDiagnostic
 
-    modelContext.on('llm/stream', (options, next) => options.provider === provider
-      ? withGatewayMessages(next()) : next())
+    modelContext.on('llm/stream', (options, next) => {
+      if (defaultProviders.has(options.provider)) return promptToConnect(next())
+      if (!isDesktopProvider(options.provider)) return next()
+      const signal = account.signal
+      // 已准备的请求也必须在退出后重新检查账户状态。
+      if (signal.aborted || !registrations.has(options.provider)) return disconnectedStream()
+      const fingerprint = registeredModels
+      return withGatewayMessages(next(), issue => {
+        if (signal.aborted || controller.signal.aborted || registeredModels !== fingerprint) return
+        if (issue === 'key') withdraw()
+        modelStatus = issue
+      })
+    })
 
     function withdraw() {
-      registration?.()
-      registration = undefined
+      for (const dispose of registrations.values()) dispose()
+      registrations.clear()
       registeredModels = undefined
-    }
-
-    async function disconnect() {
-      withdraw()
-      const ref = credentialRef
-      credentialRef = undefined
-      if (ref !== undefined) await credentials.unset(ref)
     }
 
     function report(diagnostic) {
@@ -168,97 +227,138 @@ export function apply(ctx) {
       lastDiagnostic = diagnostic
     }
 
-    function enqueue(action) {
-      pending = pending.then(action).catch(error => {
-        if (!signal.aborted) report(`整数云模型同步失败：${error instanceof Error ? error.message : '未知错误'}`)
-      })
-      return pending
-    }
-
-    disconnectModels = () => {
-      withdraw()
-      return enqueue(disconnect)
-    }
-    async function refreshCatalog() {
+    async function refreshCatalog(key, ref, signal) {
+      const catalog = await readDesktopModels(key, baseURL, signal)
       signal.throwIfAborted()
-      const ref = credentialRef
-      const current = session
-      if (ref === undefined || current === undefined) return
-      const credential = await credentials.resolve(ref)
-      if (credential === undefined) return
-      const models = await readDesktopModels(credential.value, baseURL, signal)
-      signal.throwIfAborted()
-      if (session !== current) return
-      if (models.length === 0) {
+      if (catalog.length === 0) {
         withdraw()
+        modelStatus = 'no-models'
         report('当前整数云账号没有可用的工具调用模型')
         return
       }
 
       lastDiagnostic = undefined
-      const fingerprint = JSON.stringify(models)
+      if (modelStatus !== 'balance' && modelStatus !== 'quota') modelStatus = 'ready'
+      const fingerprint = JSON.stringify([ref, catalog])
       if (registeredModels === fingerprint) return
-      const profile = { displayName: '整数云', api: 'openai-completions', baseURL, apiKeyEnv: ref, models, reasoning: 'highest' }
-      if (registration === undefined) registration = modelContext.piAiProviders.register(provider, profile)
-      else registration.replace(profile)
+      // 注册顺序决定选择器分组顺序，协议增减时按目录顺序重新注册。
+      if (catalog.length !== registrations.size || catalog.some(({ provider }) => !registrations.has(provider))) withdraw()
+      try {
+        for (const { provider, ...route } of catalog) {
+          const profile = { ...route, apiKeyEnv: ref, reasoning: 'highest' }
+          const registration = registrations.get(provider)
+          if (registration === undefined) registrations.set(provider, modelContext.piAiProviders.register(provider, profile))
+          else registration.replace(profile)
+        }
+      } catch (error) {
+        withdraw()
+        throw error
+      }
       registeredModels = fingerprint
       const selected = modelContext.agentDefaultModel.currentSelection()
-      if ((selected.provider === 'deepseek-official' || selected.provider === 'deepseek-account') && selected.model === defaultModelId) {
-        const preferred = models.find(model => model.id === defaultModelId) ?? models[0]
-        await modelContext.agentDefaultModel.saveSelection({ provider, model: preferred.id })
+      if (defaultProviders.has(selected.provider) && selected.model === defaultModelId) {
+        const preferred = catalog[0]
+        const model = preferred.models.find(model => model.id === defaultModelId) ?? preferred.models[0]
+        await modelContext.agentDefaultModel.saveSelection({ provider: preferred.provider, model: model.id })
       }
-      modelContext.emit('llm/models-updated', provider)
+      if (!signal.aborted) {
+        for (const { provider } of catalog) modelContext.emit('llm/models-updated', provider)
+      }
     }
 
-    async function syncModels() {
+    async function syncModels(signal, reprovision) {
       signal.throwIfAborted()
-      if (credentialRef !== undefined) return refreshCatalog()
+      if (!reprovision && credentialRef !== undefined) {
+        const ref = credentialRef
+        const credential = await credentials.resolve(ref)
+        signal.throwIfAborted()
+        if (credential !== undefined) {
+          try {
+            await refreshCatalog(credential.value, ref, signal)
+            return
+          } catch (error) {
+            if (!(error instanceof DesktopKeyRejected)) throw error
+            withdraw()
+          }
+        }
+      }
       let current = await accessSession()
-      if (current === undefined) return disconnect()
+      if (current === undefined) {
+        withdraw()
+        modelStatus = 'idle'
+        return
+      }
       let result = await provisionDesktopKey(current.token, signal)
       if (result.status === 'signed-out') {
         current = await accessSession(current)
-        if (current === undefined) return disconnect()
+        if (current === undefined) return
         result = await provisionDesktopKey(current.token, signal)
       }
       signal.throwIfAborted()
-      if (session !== current) return
       if (result.status !== 'ready') {
+        if (result.status === 'key' || result.status === 'signed-out') withdraw()
+        modelStatus = result.status === 'key' ? 'key' : 'retry'
         report(result.message ?? '整数云客户端密钥领取未完成')
         return
       }
 
-      const nextRef = `${credentialPrefix}${result.id}`
-      if ((await credentials.resolve(nextRef))?.value !== result.key) await credentials.set(nextRef, result.key)
-      credentialRef = nextRef
+      // 先记下归属，应用重启后即使尚未加载目录，也能清除专用 Key。
+      const record = await credentials.modifyRecord(credentialKey, async value => {
+        signal.throwIfAborted()
+        if (refreshTokenOf(value) !== current.refreshToken || managedKeyIdOf(value) === result.id) return undefined
+        return grantRecord(current.refreshToken, result.id)
+      })
       signal.throwIfAborted()
-      if (session !== current) return disconnect()
-      await refreshCatalog()
+      if (refreshTokenOf(record) !== current.refreshToken) {
+        modelStatus = 'retry'
+        return
+      }
+      const nextRef = `${credentialPrefix}${result.id}`
+      if (credentialRef !== undefined && credentialRef !== nextRef) await credentials.unset(credentialRef)
+      credentialRef = nextRef
+      if ((await credentials.resolve(nextRef))?.value !== result.key) await credentials.set(nextRef, result.key)
+      signal.throwIfAborted()
+      await refreshCatalog(result.key, nextRef, signal)
     }
-    connectModels = () => enqueue(syncModels)
+
+    function connect(reprovision = false) {
+      if (pending !== undefined) return pending
+      const signal = AbortSignal.any([lifetime.signal, controller.signal, account.signal])
+      if (signal.aborted) return Promise.resolve()
+      if (reprovision || registrations.size === 0) modelStatus = 'connecting'
+      pending = syncModels(signal, reprovision).catch(error => {
+        if (signal.aborted) return
+        if (error instanceof DesktopKeyRejected) withdraw()
+        modelStatus = error instanceof DesktopKeyRejected ? 'key' : 'retry'
+        report(`整数云模型同步失败：${error instanceof Error ? error.message : '未知错误'}`)
+      }).finally(() => { pending = undefined })
+      return pending
+    }
     modelContext.effect(() => {
-      const timer = setInterval(connectModels, 10 * 60_000)
-      void connectModels()
+      const controls = { connect, withdraw, drain: () => pending, keyRef: () => credentialRef, forgetKey: () => { credentialRef = undefined } }
+      models = controls
+      const timer = setInterval(() => { void connect() }, 10 * 60_000)
+      void connect()
       return async () => {
         clearInterval(timer)
         controller.abort()
-        connectModels = undefined
-        disconnectModels = undefined
+        if (models === controls) models = undefined
         await pending
         withdraw()
       }
     })
   })
   ctx.on('credentials/record-updated', async key => {
-    if (key !== credentialKey || refreshTokenOf(await credentials.readRecord(credentialKey)) !== undefined) return
-    session = undefined
-    await disconnectModels?.()
+    if (key !== credentialKey || account.signal.aborted) return
+    const signal = account.signal
+    if (refreshTokenOf(await credentials.readRecord(credentialKey)) !== undefined || signal.aborted) return
+    await signOut()
   })
   ctx.effect(() => async () => {
     lifetime.abort()
-    await Promise.allSettled([active?.done, refreshing])
+    await Promise.allSettled([active?.done, refreshing, signingOut])
   })
-  ctx.connection.fetch.register({
+  ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/zhengshuyun/account',
     methods: ['GET', 'POST'],
     requestBody: 'buffered',
@@ -266,10 +366,21 @@ export function apply(ctx) {
       if (lifetime.signal.aborted) return new Response(null, { status: 503 })
       const params = new URL(request.url).searchParams
       if (request.method === 'POST') {
+        if (params.has('logout') || params.has('switch')) {
+          await signOut()
+          return json(await (params.has('switch') ? start(true) : state()))
+        }
+        if (params.has('retry')) {
+          await models?.connect(true)
+          return json(await state())
+        }
         const cancel = params.get('cancel')
-        if (cancel === null) return json(await start())
+        if (cancel === null) {
+          if (refreshTokenOf(await credentials.readRecord(credentialKey)) !== undefined) return json(await state())
+          return json(await start(false))
+        }
         const current = active
-        if (current?.id !== cancel) return json(await state())
+        if (current?.id !== cancel || attempt === null) return json(await state())
         if (attempt.phase !== 'committing') {
           attempt = { id: current.id, phase: 'cancelled' }
           current.controller.abort()
@@ -278,6 +389,7 @@ export function apply(ctx) {
         return json(await state())
       }
       if (params.has('wallet')) return json(await readWallet(request))
+      if (params.has('models')) await models?.drain()
       const wait = params.get('wait')
       if (wait === null) return json(await state())
       const current = active
@@ -288,5 +400,5 @@ export function apply(ctx) {
       const view = await state()
       return view.attempt?.id === wait ? json(view) : new Response(null, { status: 409 })
     },
-  })
+  }))
 }

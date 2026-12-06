@@ -120,6 +120,14 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
             .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
             .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
+            .zhengshuyun-model-setup {
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              justify-content: center;
+              gap: 6px;
+              padding-block: 4px;
+            }
             .zhengshuyun-account-balance { min-height: 40px; }
             .zhengshuyun-account-available {
               margin-inline-start: auto;
@@ -187,6 +195,12 @@ window.__ModuleLoader__.load({
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
         available: '可用余额',
         usage: '查询用量', topUp: '充值', retry: '重试',
+        signOut: '退出登录', switchAccount: '切换账号', cancelLogin: '取消登录',
+        signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
+        configureKey: '填写 API Key', retryModels: '重试连接', manageKey: '管理 API 密钥',
+        modelIdle: '模型尚未连接', modelConnecting: '正在连接整数云模型…', modelReady: '整数云模型已连接',
+        modelRetry: '整数云模型连接失败', modelKey: '专用 Key 不可用，请检查密钥状态',
+        modelBalance: '钱包可用余额不足', modelQuota: 'Key 剩余额度不足', modelNoModels: '当前账号暂无可用模型',
       },
       en: {
         menu: 'Account menu', more: 'More', settings: 'Settings', signedIn: 'Signed in',
@@ -195,7 +209,17 @@ window.__ModuleLoader__.load({
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
         available: 'Available balance',
         usage: 'View usage', topUp: 'Top up', retry: 'Retry',
+        signOut: 'Sign out', switchAccount: 'Switch account', cancelLogin: 'Cancel sign-in',
+        signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
+        configureKey: 'Enter API key', retryModels: 'Retry connection', manageKey: 'Manage API keys',
+        modelIdle: 'Models are disconnected', modelConnecting: 'Connecting to Integer Cloud models…', modelReady: 'Integer Cloud models connected',
+        modelRetry: 'Could not connect to Integer Cloud models', modelKey: 'Check the status of the desktop API key',
+        modelBalance: 'Insufficient wallet balance', modelQuota: 'Insufficient API key quota', modelNoModels: 'No models available for this account',
       },
+    }
+    const modelLabels = {
+      idle: 'modelIdle', connecting: 'modelConnecting', ready: 'modelReady', retry: 'modelRetry',
+      key: 'modelKey', balance: 'modelBalance', quota: 'modelQuota', 'no-models': 'modelNoModels',
     }
 
     async function requestAccount(query, init) {
@@ -204,10 +228,11 @@ window.__ModuleLoader__.load({
       return response.json()
     }
 
-    function AccountLauncher({ wide, settingsShortcut, openSettings, refreshSignedIn, useSignedIn, t }) {
+    function AccountLauncher({ wide, settingsShortcut, openSettings, bindSettings, refreshSignedIn, useSignedIn, t }) {
       const signedIn = useSignedIn(value => value)
       const [open, setOpen] = useState(false)
       const trigger = useRef(null)
+      useEffect(() => bindSettings(openSettings), [bindSettings, openSettings])
       const anchor = createElement('button', {
         ref: trigger, type: 'button', className: 'zhengshuyun-account-trigger',
         'data-collapsed': !wide, 'data-signed-in': signedIn,
@@ -238,27 +263,48 @@ window.__ModuleLoader__.load({
       }))
     }
 
-    function AccountSection({ t, setSignedIn }) {
+    function ModelSetup({ t, openSettings, useDirectory, useSignedIn }) {
+      const empty = useDirectory(value => value.status === 'ready' && !value.groups.some(group => group.models.length > 0))
+      const signedIn = useSignedIn(value => value)
+      if (!empty) return null
+      return createElement('div', { className: 'zhengshuyun-model-setup' },
+        createElement(Button, { variant: 'primary', size: 'sm', onClick: () => openSettings('account') }, t(signedIn ? 'nav' : 'signIn')),
+        createElement(Button, { variant: 'outline', size: 'sm', onClick: () => openSettings('models') }, t('configureKey')),
+      )
+    }
+
+    function AccountSection({ t, setSignedIn, useSignedIn }) {
+      const signedIn = useSignedIn(value => value)
       const [snapshot, setSnapshot] = useState()
       const [failed, setFailed] = useState(false)
       const [revision, setRevision] = useState(0)
-      const [login, setLogin] = useState('idle')
-      const [authorizeUrl, setAuthorizeUrl] = useState()
+      const [action, setAction] = useState()
+      const [actionError, setActionError] = useState()
+      const [attempt, setAttempt] = useState()
       const [failedAvatar, setFailedAvatar] = useState()
-      const loginRequest = useRef()
+      const actionRequest = useRef()
+      const profileRequest = useRef()
       const retry = () => setRevision(value => value + 1)
 
-      useEffect(() => () => { loginRequest.current?.abort() }, [])
+      useEffect(() => () => { actionRequest.current?.abort() }, [])
 
       useEffect(() => {
         const controller = new AbortController()
+        profileRequest.current = controller
         const { signal } = controller
         setFailed(false)
-        setSnapshot(undefined)
         requestAccount('?wallet', { signal }).then(value => {
-          if (!signal.aborted) {
-            setSignedIn(value.status === 'signed-in')
-            setSnapshot(value)
+          if (signal.aborted) return
+          setSignedIn(value.status === 'signed-in')
+          setSnapshot(value)
+          if (value.modelStatus === 'connecting') {
+            requestAccount('?models', { signal }).then(result => {
+              if (signal.aborted) return
+              if (result.status === 'signed-out') showSignedOut()
+              else setSnapshot({ ...value, modelStatus: result.modelStatus })
+            }).catch(() => {
+              if (!signal.aborted) setSnapshot({ ...value, modelStatus: 'retry' })
+            })
           }
         }).catch(() => {
           if (!signal.aborted) setFailed(true)
@@ -266,33 +312,81 @@ window.__ModuleLoader__.load({
         return () => { controller.abort() }
       }, [revision, setSignedIn])
 
-      async function signIn() {
+      async function perform(kind, failure, run) {
+        if (actionRequest.current !== undefined) return
         const controller = new AbortController()
         const { signal } = controller
-        loginRequest.current = controller
-        setLogin('busy')
+        profileRequest.current?.abort()
+        actionRequest.current = controller
+        setAction(kind)
+        setActionError(undefined)
         try {
-          const { attempt } = await requestAccount('', { method: 'POST', signal })
+          await run(signal)
+        } catch (_error) {
+          if (!signal.aborted) setActionError(failure)
+        } finally {
+          actionRequest.current = undefined
+          if (!signal.aborted) {
+            setAttempt(undefined)
+            setAction(undefined)
+          }
+        }
+      }
+
+      function showSignedOut() {
+        setFailed(false)
+        setSnapshot({ status: 'signed-out' })
+        setSignedIn(false)
+      }
+
+      function signIn(reauthenticate) {
+        return perform('login', 'signInFailed', async signal => {
+          const start = await requestAccount(reauthenticate ? '?switch' : '', { method: 'POST', signal })
           if (signal.aborted) return
-          if (attempt?.phase !== 'waiting-browser' && attempt?.phase !== 'exchanging') {
-            setLogin('failed')
+          if (start.status === 'signed-out') showSignedOut()
+          if (start.attempt?.phase === 'waiting-browser' || start.attempt?.phase === 'exchanging') {
+            setAttempt(start.attempt)
+            if (start.attempt.phase === 'waiting-browser') window.open(start.attempt.authorizeUrl, '_blank', 'noopener,noreferrer')
+            const result = await requestAccount(`?wait=${encodeURIComponent(start.attempt.id)}`, { signal })
+            if (signal.aborted) return
+            if (result.attempt?.phase === 'cancelled') return
+            if (result.attempt?.phase !== 'succeeded' || result.status !== 'credential-stored') {
+              setActionError('signInFailed')
+              return
+            }
+          } else if (start.status !== 'credential-stored') {
+            setActionError('signInFailed')
             return
           }
-          if (attempt.phase === 'waiting-browser') {
-            setAuthorizeUrl(attempt.authorizeUrl)
-            window.open(attempt.authorizeUrl, '_blank', 'noopener,noreferrer')
-          }
-          const result = await requestAccount(`?wait=${encodeURIComponent(attempt.id)}`, { signal })
+          setSignedIn(true)
+          setSnapshot(undefined)
+          retry()
+        })
+      }
+
+      function signOut() {
+        return perform('logout', 'signOutFailed', async signal => {
+          await requestAccount('?logout', { method: 'POST', signal })
+          if (!signal.aborted) showSignedOut()
+        })
+      }
+
+      function retryModels() {
+        return perform('retry', 'modelRetry', async signal => {
+          const result = await requestAccount('?retry', { method: 'POST', signal })
           if (signal.aborted) return
-          const completed = result.attempt?.phase === 'succeeded'
-          setLogin(completed ? 'idle' : 'failed')
-          setSignedIn(result.status === 'credential-stored')
-          if (completed) retry()
+          if (result.status === 'signed-out') showSignedOut()
+          else setSnapshot(value => ({ ...value, modelStatus: result.modelStatus }))
+        })
+      }
+
+      async function cancelLogin() {
+        const signal = actionRequest.current?.signal
+        if (signal === undefined || attempt === undefined) return
+        try {
+          await requestAccount(`?cancel=${encodeURIComponent(attempt.id)}`, { method: 'POST', signal })
         } catch (_error) {
-          if (!signal.aborted) setLogin('failed')
-        } finally {
-          loginRequest.current = undefined
-          if (!signal.aborted) setAuthorizeUrl(undefined)
+          if (!signal.aborted) setActionError('cancelFailed')
         }
       }
 
@@ -303,15 +397,20 @@ window.__ModuleLoader__.load({
       const row = (...children) => createElement('div', { className: 'zhengshuyun-account-row' }, ...children)
       const error = (label) => row(createElement('span', { role: 'status' }, t(label)),
         createElement(Button, { variant: 'outline', onClick: retry }, t('retry')))
+      const actionNotice = actionError === undefined ? null : createElement('span', { role: 'status' }, t(actionError))
+      const accountActions = () => row(
+        createElement(Button, { variant: 'outline', size: 'sm', onClick: () => signIn(true), disabled: action !== undefined }, t('switchAccount')),
+        createElement(Button, { variant: 'outline', size: 'sm', onClick: signOut, disabled: action !== undefined }, t('signOut')),
+      )
 
-      if (failed) return section(card(error('accountUnavailable')))
+      if (failed) return section(card(error('accountUnavailable'), signedIn && accountActions(), actionNotice))
       if (snapshot === undefined) return section(card(createElement('span', { role: 'status' }, t('loading'))))
       if (snapshot.status === 'signed-out') {
         return section(card(row(
-          createElement(Button, { variant: 'primary', onClick: signIn, disabled: login === 'busy' }, t(login === 'busy' ? 'signingIn' : 'signIn')),
-          authorizeUrl && link('openLogin', authorizeUrl),
-          login === 'failed' ? createElement('span', { role: 'status' }, t('signInFailed')) : null,
-        )))
+          createElement(Button, { variant: 'primary', onClick: () => signIn(false), disabled: action !== undefined }, t(action === 'login' ? 'signingIn' : 'signIn')),
+          attempt?.authorizeUrl && link('openLogin', attempt.authorizeUrl),
+          attempt && createElement(Button, { variant: 'outline', onClick: cancelLogin }, t('cancelLogin')),
+        ), actionNotice))
       }
 
       const { account, wallet } = snapshot
@@ -328,16 +427,27 @@ window.__ModuleLoader__.load({
           createElement('div', { className: 'zhengshuyun-account-name' }, account.name),
           account.contact ? createElement('div', { className: 'zhengshuyun-account-contact' }, account.contact) : null,
         ),
+      ), accountActions(), actionNotice)
+      const { links } = snapshot
+      const modelStatus = action === 'retry' ? 'connecting' : snapshot.modelStatus
+      const canRetryModels = modelStatus === 'retry' || modelStatus === 'idle' || modelStatus === 'no-models' || modelStatus === 'key'
+      const connection = card(row(
+        createElement('span', { role: 'status' }, t(modelLabels[modelStatus])),
+        (modelStatus === 'key' || modelStatus === 'quota') && link('manageKey', links.keyUrl, 'zhengshuyun-account-action'),
+        modelStatus === 'balance' && link('topUp', links.topUpUrl, 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
+        canRetryModels && createElement(Button,
+          { variant: 'outline', size: 'sm', onClick: retryModels, disabled: action !== undefined }, t('retryModels')),
       ))
       const actions = createElement('div', { className: 'zhengshuyun-account-footer' },
-        link('usage', 'https://zhengshuyun.com/console/ai', 'zhengshuyun-account-action'),
-        link('topUp', 'https://zhengshuyun.com/console/wallet', 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
+        link('usage', links.usageUrl, 'zhengshuyun-account-action'),
+        modelStatus !== 'balance' && link('topUp', links.topUpUrl, 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
       )
-      if (wallet === null) return section(identity, card(error('walletUnavailable'), actions))
+      if (wallet === null) return section(identity, connection, card(error('walletUnavailable'), actions))
 
       const currency = new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', { style: 'currency', currency: wallet.currency })
       return section(
         identity,
+        connection,
         card(
           createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
             createElement('span', null, t('available')),
@@ -390,6 +500,11 @@ window.__ModuleLoader__.load({
         const controller = new AbortController()
         const { signal } = controller
         let revision = 0
+        let openSettings
+        function bindSettings(open) {
+          openSettings = open
+          return () => { if (openSettings === open) openSettings = undefined }
+        }
         function setSignedIn(value) {
           revision += 1
           signedIn.set(value)
@@ -409,13 +524,20 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('settings.launcher', () => ctx.slots.register({
           name: 'settings.launcher', priority: -1, locale: accountLocale,
-          inject: () => ({ refreshSignedIn, hooks: { signedIn } }),
+          inject: () => ({ bindSettings, refreshSignedIn, hooks: { signedIn } }),
         }, AccountLauncher))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: 'account', priority: -1, order: -10,
           label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
-          inject: () => ({ setSignedIn }),
+          inject: () => ({ setSignedIn, hooks: { signedIn } }),
         }, AccountSection))
+        ctx.inject(['modelDirectories'], scope => {
+          scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+            name: 'conversation.input.dock', id: 'zhengshuyun-model-setup', locale: accountLocale,
+            inject: sessionId => ({ openSettings: section => openSettings?.(section),
+              hooks: { signedIn, directory: scope.modelDirectories.directoryFor(sessionId).store } }),
+          }, ModelSetup))
+        })
       },
     }
   },
