@@ -37,7 +37,7 @@ Build an unpacked application for local installation checks from the repository 
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For signing, configure an Integer Cloud application ID and signing credentials, then run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable. Distribute the Integer Cloud installer separately. Users update by downloading a new installer. The installed app stores Harness data in its own user data directory by default. Set `DSH_HOME` at launch to use an existing data directory.
+The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For signing, configure an Integer Cloud application ID and signing credentials, then run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable. Distribute the Integer Cloud installer separately. Users update by downloading a new installer. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-agent` by default. Set `DSH_HOME` at launch to use a different data directory.
 
 Set `appDownloadUrl` in `identity.mjs` to the HTTPS download page before building to add Integer Cloud downloads to the application menu. Without a download page, the menu has no update item.
 

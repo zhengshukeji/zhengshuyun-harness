@@ -37,7 +37,7 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式签名使用整数云自己的应用 ID 和签名配置，在相同环境变量下运行对应架构的 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`。整数云安装包独立分发，用户通过下载新安装包更新。安装版默认将 Harness 数据保存在应用自己的用户数据目录中，启动时也可通过 `DSH_HOME` 指定已有数据目录。
+应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式签名使用整数云自己的应用 ID 和签名配置，在相同环境变量下运行对应架构的 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`。整数云安装包独立分发，用户通过下载新安装包更新。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-agent` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
 打包前在 `identity.mjs` 的 `appDownloadUrl` 中填写 HTTPS 下载页，应用菜单即显示「查看整数云下载页」。没有下载地址时，菜单隐藏更新入口。
 
