@@ -1621,7 +1621,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const noticeLine = state.notice === null || state.notice.kind === 'refresh-failed' ? null : noticeText(state.notice, t)
 
   const desktop = 'dshDesktop' in globalThis
-  const listed = state.packages.filter(pkg => !HIDDEN_BUNDLES.has(pkg.name)
+  const listed = state.packages.filter(pkg => !pkg.hidden && !HIDDEN_BUNDLES.has(pkg.name)
     && (desktop || !DESKTOP_ONLY_BUNDLES.has(pkg.name))
     && (pkg.listedByDefault !== false || pkg.enabled || pkg.installed || rowsRunning(pkg))
     && (pkg.installed || pkg.official || pkg.error !== undefined))

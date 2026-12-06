@@ -3593,6 +3593,10 @@ export interface Config {
   detailFetchTimeoutMs?: number
   /** npm file CDNs that offered bundles are read from, in order; a read's `npmFileSources` moves the CDNs it names first. */
   detailNpmFileSources?: NpmFileSource[]
+  /** Additional module names whose entries and containing bundles are read-only. */
+  protectedPlugins?: string[]
+  /** Bundle names excluded from the Plugins page while remaining in the Host inventory. */
+  hiddenBundles?: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-plugin-manager -->

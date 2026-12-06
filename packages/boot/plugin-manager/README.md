@@ -103,6 +103,8 @@ The CLI exposes `dsh plugin --profile <profile> version-exemptions`, `allow-vers
 | `detailImageMaxBytes` | `5242880` | Largest image served beside a bundle detail document, in bytes. |
 | `detailFetchTimeoutMs` | `15000` | Deadline of one npm file CDN request for an offered bundle's detail document. |
 | `detailNpmFileSources` | `['jsdelivr', 'unpkg', 'npmmirror']` | npm file CDNs offered bundles are read from, in order; a read's `npmFileSources` moves the CDNs it names first. |
+| `protectedPlugins` | `[]` | Additional plugin module names whose entries and containing bundles the manager protects from disablement and removal. |
+| `hiddenBundles` | `[]` | Bundle names the Plugins page omits from its list and detail views. The Host inventory and activation are independent of this setting. |
 
 <a id="bundle-detail-documents"></a>
 ### Bundle detail documents

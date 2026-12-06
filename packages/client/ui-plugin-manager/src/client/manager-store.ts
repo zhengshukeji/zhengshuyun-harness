@@ -114,6 +114,8 @@ export interface PackageView {
   readonly installed: boolean
   /** Default GUI visibility after package and Host checks; selected or profile-installed bundles remain manageable. */
   readonly listedByDefault?: boolean
+  /** Hide this bundle from the Plugins page even when installed or active. */
+  readonly hidden?: boolean
   /** Present for a profile dependency the installation does not also supply: the spec `pnpm add` accepts. */
   readonly source?: string
   /** Whether the installation ships the bundle for the person to switch on: official, off until selected, never removable. */
@@ -606,6 +608,7 @@ export function packageView(bundle: BundleInfo, plugins: readonly PluginInfo[]):
     ...bundle.installTarget === undefined ? {} : { installTarget: bundle.installTarget },
     installed: bundle.installed,
     ...bundle.listedByDefault === undefined ? {} : { listedByDefault: bundle.listedByDefault },
+    ...bundle.hidden === undefined ? {} : { hidden: bundle.hidden },
     optional: bundle.optional,
     removable: bundle.removable,
     ...bundle.update === undefined ? {} : { update: bundle.update },

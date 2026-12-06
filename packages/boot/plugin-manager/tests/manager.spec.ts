@@ -1031,8 +1031,11 @@ it.each([
   '@deepseek-ai/dsh-typert-registry',
   '@deepseek-ai/dsh-api-remotes',
   '@deepseek-ai/dsh-api-remote-access',
+  '@acme/managed-brand',
 ])('protects the management dependency %s and its containing bundle', async (name) => {
-  const { ctx, manager, bundle, profile, dir } = await fixture('startup')
+  const configured = name === '@acme/managed-brand'
+  const { ctx, manager, bundle, profile, dir } = await fixture('startup', false, undefined,
+    configured ? { protectedPlugins: [name], hiddenBundles: ['extra'] } : {})
   bundle('extra', [{ id: 'dependency', name, disabled: true }])
   await reconcileProfilePatches(ctx, readProfilePatches('test', profile), 'test')
   const entry = (await manager.listPlugins()).find(row => row.moduleName === name)!
@@ -1044,6 +1047,7 @@ it.each([
   })
   expect((await manager.listBundles()).find(row => row.name === 'extra')).toMatchObject({
     removable: false, readOnlyReason: 'management-required',
+    ...(configured ? { hidden: true } : {}),
   })
   expect(await manager.setBundleEnabled('extra', false)).toMatchObject({
     changed: false, application: 'failed', error: { code: 'management-required' },

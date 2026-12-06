@@ -15,12 +15,11 @@ export const PROTECTED_PLUGINS: ReadonlySet<string> = new Set([
   '@deepseek-ai/cordis-plugin-timer', '@deepseek-ai/dsh-client-connection',
   '@deepseek-ai/dsh-host-frontend-static', '@deepseek-ai/dsh-tools',
   '@deepseek-ai/dsh-hmr',
-  '@zhengshuyun/dsh-brand',
 ])
 
 /**
  * Built-in profile bundles, the standalone worktree tool, and the Computer Use MCP profile
- * bundle, plus the downstream brand bundle. These have no plugin manager page.
+ * bundle, which have no plugin manager page.
  * Their Host availability and activation stay intact.
  */
 export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
@@ -32,7 +31,6 @@ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-sdk-minimal',
   '@deepseek-ai/dsh-experimental-tool-worktree',
   '@deepseek-ai/dsh-cua-mcp',
-  '@zhengshuyun/dsh-brand',
 ])
 
 /** Bundles whose plugin manager cards and details require the Desktop renderer. */

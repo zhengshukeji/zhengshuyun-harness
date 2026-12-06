@@ -87,6 +87,8 @@ export interface BundleInfo {
   description?: string
   /** Default GUI visibility after package and Host checks; selected or profile-installed bundles remain manageable. */
   listedByDefault?: boolean
+  /** Exclude this bundle from the Plugins page even when installed or active. */
+  hidden?: boolean
   /**
    * Selected in the profile manifest; a selected bundle whose layer was skipped carries the load `error`, and none of
    * its `rows` has an `entryId`.

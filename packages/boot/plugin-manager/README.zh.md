@@ -103,6 +103,8 @@ CLI 提供 `dsh plugin --profile <profile> version-exemptions`、`allow-version 
 | `detailImageMaxBytes` | `5242880` | 与组合包详细介绍文档一同提供的图片的最大大小，单位字节。 |
 | `detailFetchTimeoutMs` | `15000` | 为读取当前安装提供、尚未安装的组合包的详细介绍文档而发出的单次 npm 文件 CDN 请求的时限。 |
 | `detailNpmFileSources` | `['jsdelivr', 'unpkg', 'npmmirror']` | 读取当前安装提供、尚未安装的组合包时按顺序使用的 npm 文件 CDN；一次读取的 `npmFileSources` 把其中列出的 CDN 移到最前。 |
+| `protectedPlugins` | `[]` | 额外保护的插件模块名。插件管理器禁止停用这些模块的条目，也禁止停用或移除包含它们的组合包。 |
+| `hiddenBundles` | `[]` | 在插件页列表和详情中隐藏的组合包名称。Host 清单和启用状态独立于此设置。 |
 
 <a id="bundle-detail-documents"></a>
 ### 组合包详细介绍文档

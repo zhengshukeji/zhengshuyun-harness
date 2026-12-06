@@ -1,6 +1,11 @@
 - id: ui-brand-official
   disabled: true
 
+- id: plugin-manager
+  config:
+    protectedPlugins: ['@zhengshuyun/dsh-brand']
+    hiddenBundles: ['@zhengshuyun/dsh-brand']
+
 - id: session-log-deepseek
   disabled: true
 
