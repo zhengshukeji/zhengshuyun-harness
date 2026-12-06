@@ -1,0 +1,69 @@
+name: Package Zhengshuyun Desktop
+run-name: 整数云桌面端试装包 ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+env:
+  DSH_DESKTOP_BRAND: zhengshuyun
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    if: ${{ !github.event.deleted }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: mac-arm64
+            runner: macos-15
+            script: package:desktop:mac:arm64:unsigned
+            extension: dmg
+          - target: mac-x64
+            runner: macos-15-intel
+            script: package:desktop:mac:x64:unsigned
+            extension: dmg
+          - target: win-x64
+            runner: windows-2025
+            script: package:desktop:win:x64:unsigned
+            extension: exe
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # pnpm v11 的 Intel Mac 安装依赖 v5 的 npm 安装路径。
+      - uses: pnpm/action-setup@v5.0.0
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+
+      - name: 准备 Windows 试装包配置
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-Content -LiteralPath apps/desktop/.env.windows -Value 'DSH_DESKTOP_APP_ID=com.zhengshuyun.harness.unsigned' -Encoding utf8
+
+      - name: 安装锁定依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 构建无签名安装包
+        run: pnpm run ${{ matrix.script }}
+
+      - name: 保留试装包到 Actions
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: zhengshuyun-harness-${{ matrix.target }}-unsigned-${{ github.run_attempt }}
+          # .desktop-build 是隐藏目录，限定匹配范围以只上传安装包。
+          path: apps/desktop/.desktop-build/targets/${{ matrix.target }}-zhengshuyun/unsigned-artifacts/zhengshuyun-harness-*-unsigned.${{ matrix.extension }}
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
