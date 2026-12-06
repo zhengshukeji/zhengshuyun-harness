@@ -120,14 +120,6 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
             .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
             .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
-            .zhengshuyun-model-setup {
-              display: flex;
-              flex-wrap: wrap;
-              align-items: center;
-              justify-content: center;
-              gap: 6px;
-              padding-block: 4px;
-            }
             .zhengshuyun-account-balance { min-height: 40px; }
             .zhengshuyun-account-available {
               margin-inline-start: auto;
@@ -197,7 +189,7 @@ window.__ModuleLoader__.load({
         usage: '查询用量', topUp: '充值', retry: '重试',
         signOut: '退出登录', switchAccount: '切换账号', cancelLogin: '取消登录',
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
-        configureKey: '填写 API Key', retryModels: '重试连接', manageKey: '管理 API 密钥',
+        retryModels: '重试连接', manageKey: '管理 API 密钥',
         modelIdle: '模型尚未连接', modelConnecting: '正在连接整数云模型…', modelReady: '整数云模型已连接',
         modelRetry: '整数云模型连接失败', modelKey: '专用 Key 不可用，请检查密钥状态',
         modelBalance: '钱包可用余额不足', modelQuota: 'Key 剩余额度不足', modelNoModels: '当前账号暂无可用模型',
@@ -211,7 +203,7 @@ window.__ModuleLoader__.load({
         usage: 'View usage', topUp: 'Top up', retry: 'Retry',
         signOut: 'Sign out', switchAccount: 'Switch account', cancelLogin: 'Cancel sign-in',
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
-        configureKey: 'Enter API key', retryModels: 'Retry connection', manageKey: 'Manage API keys',
+        retryModels: 'Retry connection', manageKey: 'Manage API keys',
         modelIdle: 'Models are disconnected', modelConnecting: 'Connecting to Integer Cloud models…', modelReady: 'Integer Cloud models connected',
         modelRetry: 'Could not connect to Integer Cloud models', modelKey: 'Check the status of the desktop API key',
         modelBalance: 'Insufficient wallet balance', modelQuota: 'Insufficient API key quota', modelNoModels: 'No models available for this account',
@@ -228,11 +220,10 @@ window.__ModuleLoader__.load({
       return response.json()
     }
 
-    function AccountLauncher({ wide, settingsShortcut, openSettings, bindSettings, refreshSignedIn, useSignedIn, t }) {
+    function AccountLauncher({ wide, settingsShortcut, openSettings, refreshSignedIn, useSignedIn, t }) {
       const signedIn = useSignedIn(value => value)
       const [open, setOpen] = useState(false)
       const trigger = useRef(null)
-      useEffect(() => bindSettings(openSettings), [bindSettings, openSettings])
       const anchor = createElement('button', {
         ref: trigger, type: 'button', className: 'zhengshuyun-account-trigger',
         'data-collapsed': !wide, 'data-signed-in': signedIn,
@@ -261,16 +252,6 @@ window.__ModuleLoader__.load({
           openSettings(id === 'account' ? 'account' : undefined)
         },
       }))
-    }
-
-    function ModelSetup({ t, openSettings, useDirectory, useSignedIn }) {
-      const empty = useDirectory(value => value.status === 'ready' && !value.groups.some(group => group.models.length > 0))
-      const signedIn = useSignedIn(value => value)
-      if (!empty) return null
-      return createElement('div', { className: 'zhengshuyun-model-setup' },
-        createElement(Button, { variant: 'primary', size: 'sm', onClick: () => openSettings('account') }, t(signedIn ? 'nav' : 'signIn')),
-        createElement(Button, { variant: 'outline', size: 'sm', onClick: () => openSettings('models') }, t('configureKey')),
-      )
     }
 
     function AccountSection({ t, setSignedIn, useSignedIn }) {
@@ -500,11 +481,6 @@ window.__ModuleLoader__.load({
         const controller = new AbortController()
         const { signal } = controller
         let revision = 0
-        let openSettings
-        function bindSettings(open) {
-          openSettings = open
-          return () => { if (openSettings === open) openSettings = undefined }
-        }
         function setSignedIn(value) {
           revision += 1
           signedIn.set(value)
@@ -524,20 +500,13 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('settings.launcher', () => ctx.slots.register({
           name: 'settings.launcher', priority: -1, locale: accountLocale,
-          inject: () => ({ bindSettings, refreshSignedIn, hooks: { signedIn } }),
+          inject: () => ({ refreshSignedIn, hooks: { signedIn } }),
         }, AccountLauncher))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: 'account', priority: -1, order: -10,
           label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
           inject: () => ({ setSignedIn, hooks: { signedIn } }),
         }, AccountSection))
-        ctx.inject(['modelDirectories'], scope => {
-          scope.slots.inject('conversation.input.dock', () => scope.slots.register({
-            name: 'conversation.input.dock', id: 'zhengshuyun-model-setup', locale: accountLocale,
-            inject: sessionId => ({ openSettings: section => openSettings?.(section),
-              hooks: { signedIn, directory: scope.modelDirectories.directoryFor(sessionId).store } }),
-          }, ModelSetup))
-        })
       },
     }
   },

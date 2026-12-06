@@ -43,7 +43,7 @@ Set `appDownloadUrl` in `identity.mjs` to the HTTPS download page before buildin
 
 ## Desktop sign-in
 
-The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. If no models are available, the composer links to Integer Cloud sign-in and model settings. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
+The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
 
 Register `http://127.0.0.1/oauth/callback` without a port in the native Logto application. The system allocates a free port for each sign-in. The desktop app sends the same port-bearing redirect URI when requesting authorization and exchanging the code. Set `ZHENGSHUYUN_LOGTO_CLIENT_ID` in `dev:desktop` to use another public App ID during development.
 

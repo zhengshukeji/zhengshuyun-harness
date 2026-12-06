@@ -4,7 +4,7 @@ import { logtoClientId, platformOrigin, readLogtoAccount, refreshLogtoSession, s
 import { defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
-const connectMessage = '请在输入区登录整数云或填写 API Key，也可选择已配置的模型。'
+const connectMessage = '请在「账号与余额」登录整数云，在「设置 → 模型」填写 API Key，或选择已配置的模型。'
 const defaultProviders = new Set(['deepseek-official', 'deepseek-account'])
 
 function refreshTokenOf(record) {
