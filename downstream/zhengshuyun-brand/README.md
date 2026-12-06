@@ -72,6 +72,8 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and Account and balance share the sign-in state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. Account and balance also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
+Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. This works while signed out of the desktop app and the browser.
+
 The sidebar menu and Account and balance both offer Sign out, which removes the local authorization and its desktop key after confirmation. Account and balance also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out. Manually entered API keys are stored separately and stay available.
 
 Models hides the upstream account and API cards. The connected Integer Cloud gateway appears as a read-only provider. The model picker identifies the signed-in account and API key routes separately. Users can add other model providers.

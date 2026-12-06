@@ -169,7 +169,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
-    const { Button, Menu, Modal, Toast, ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Menu, Modal, Toast, ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium, IconUsersOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = {
       zh: { name: '整数云', homeTitle: '今天想做什么？' },
@@ -179,7 +179,7 @@ window.__ModuleLoader__.load({
     const accountPath = '/api/zhengshuyun/account'
     const accountMessages = {
       zh: {
-        menu: '账号菜单', more: '更多', settings: '设置', close: '关闭', cancel: '取消',
+        menu: '账号菜单', more: '更多', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
         nav: '账号与余额', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
@@ -194,7 +194,7 @@ window.__ModuleLoader__.load({
         modelRetry: '整数云模型连接失败',
       },
       en: {
-        menu: 'Account menu', more: 'More', settings: 'Settings', close: 'Close', cancel: 'Cancel',
+        menu: 'Account menu', more: 'More', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
         nav: 'Account and balance', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
@@ -364,6 +364,7 @@ window.__ModuleLoader__.load({
           items: [
             { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
               ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+            { id: 'contact-support', label: t('contactSupport'), icon: createElement(IconUsersOutlineRegular, { size: 14 }) },
             ...(signedIn
               ? [{ id: 'signout', label: t('signOut'), icon: createElement(LogoutIcon), danger: true, disabled: !!action.busy }]
               : [{ id: 'signin', label: t('signIn'), icon: createElement(IconUserOutlineRegular, { size: 14 }), disabled: !!action.busy }]),
@@ -373,6 +374,7 @@ window.__ModuleLoader__.load({
             setOpen(false)
             trigger.current?.focus()
             if (id === 'settings') openSettings()
+            else if (id === 'contact-support') openExternal('https://zhengshuyun.com/contact')
             else if (id === 'signin') void operations.signIn()
             else operations.requestConfirmation('logout')
           },
