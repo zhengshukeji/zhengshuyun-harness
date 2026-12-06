@@ -119,6 +119,7 @@ export function createElectronBuilderConfig(
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
       ...(brand === undefined ? {} : { productName }),
+      ...(brand?.downloadUrl === undefined ? {} : { dshZhengshuyunDownloadUrl: brand.downloadUrl }),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },

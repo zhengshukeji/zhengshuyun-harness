@@ -39,6 +39,8 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --d
 
 应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式签名使用整数云自己的应用 ID 和签名配置，在相同环境变量下运行对应架构的 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`。整数云安装包独立分发，用户通过下载新安装包更新。安装版默认将 Harness 数据保存在应用自己的用户数据目录中，启动时也可通过 `DSH_HOME` 指定已有数据目录。
 
+打包前在 `identity.mjs` 的 `appDownloadUrl` 中填写 HTTPS 下载页，应用菜单即显示「查看整数云下载页」。没有下载地址时，菜单隐藏更新入口。
+
 ## 桌面登录
 
 欢迎页和「账号与余额」使用整数云 Logto，账号、钱包和模型请求发往 `https://zhengshuyun.com`。欢迎页选择「稍后配置」可直接进入工作区，再到「设置 → 模型」添加整数云 API Key。整数云登录服务未启动时，安装版会显示启动错误。

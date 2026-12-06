@@ -73,6 +73,7 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 const packagedZhengshuyun = app.isPackaged && app.name === '整数云'
+const brandedZhengshuyun = packagedZhengshuyun || (!app.isPackaged && process.platform === 'darwin' && process.env.DSH_DESKTOP_DEV_APP === '1')
 if (packagedZhengshuyun && !process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('userData'), 'harness')
 
 let focusPrimaryWindow = (): void => {}
@@ -100,8 +101,7 @@ app.setAppLogsPath()
 function applicationLocale(locale: DesktopLocale): DesktopLocale {
   const { messages } = locale
   const { aboutProduct, welcomeBrand } = messages
-  const branded = app.isPackaged ? packagedZhengshuyun : process.platform === 'darwin' && process.env.DSH_DESKTOP_DEV_APP === '1'
-  if (!branded) return locale
+  if (!brandedZhengshuyun) return locale
   return { ...locale, messages: {
     ...messages,
     aboutProduct: welcomeBrand,
@@ -760,6 +760,8 @@ async function main(): Promise<void> {
   }
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
+  const brandDownloadUrl = manifest !== null && typeof manifest === 'object' && 'dshZhengshuyunDownloadUrl' in manifest
+    && typeof manifest.dshZhengshuyunDownloadUrl === 'string' ? manifest.dshZhengshuyunDownloadUrl : undefined
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'))
   const initialChannel = await channelSettings.load()
   let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
@@ -1306,6 +1308,13 @@ async function main(): Promise<void> {
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
     : []
+  const updateMenuItems = (): MenuItemConstructorOptions[] => {
+    const current = currentDesktopLocale()
+    if (!brandedZhengshuyun) return [{ label: current.messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } }]
+    if (brandDownloadUrl === undefined) return []
+    return [{ label: current.id === 'zh-CN' ? '查看整数云下载页' : 'Integer Cloud downloads',
+      click: () => { void shell.openExternal(brandDownloadUrl).catch((error: unknown) => { console.error(error) }) } }]
+  }
   const applicationItems = (): MenuItemConstructorOptions[] => [
     // Windows has no system About panel; Electron's fallback is a plain
     // message box, so the shell shows its own dimmed dialog instead.
@@ -1317,7 +1326,7 @@ async function main(): Promise<void> {
     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
     { type: 'separator' },
-    { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
+    ...updateMenuItems(),
     ...process.platform === 'darwin' || process.platform === 'win32'
       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],
     { type: 'separator' },

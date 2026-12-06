@@ -2,12 +2,13 @@
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { appName, appProtocol } from './identity.mjs'
+import { appDownloadUrl, appName, appProtocol } from './identity.mjs'
 
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
   name: appName,
   protocol: appProtocol,
+  downloadUrl: appDownloadUrl,
   packageName: '@zhengshuyun/dsh-brand',
   directory: fileURLToPath(new URL('./', import.meta.url)),
   icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
@@ -18,6 +19,10 @@ export function resolveDesktopBrand(env) {
   const name = env.DSH_DESKTOP_BRAND
   if (name === undefined) return undefined
   if (name !== desktopBrand.id) throw new Error(`desktop package: unknown DSH_DESKTOP_BRAND ${name}`)
+  if (desktopBrand.downloadUrl !== undefined) {
+    const url = URL.parse(desktopBrand.downloadUrl)
+    if (url?.protocol !== 'https:' || url.username || url.password) throw new Error('desktop package: 整数云下载页必须是 HTTPS URL')
+  }
   return desktopBrand
 }
 

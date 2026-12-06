@@ -3,6 +3,7 @@ export const desktopBrand: Readonly<{
   id: string
   name: string
   protocol: string
+  downloadUrl: string | undefined
   packageName: string
   directory: string
   icon: string

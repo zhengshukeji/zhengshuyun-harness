@@ -70,6 +70,7 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let brandDownloadUrl: string | undefined
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -278,6 +279,8 @@ const harness = await vi.hoisted(async () => {
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get brandDownloadUrl() { return brandDownloadUrl },
+    set brandDownloadUrl(value: string | undefined) { brandDownloadUrl = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -311,6 +314,7 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      brandDownloadUrl = undefined
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -362,7 +366,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+        dshZhengshuyunDownloadUrl: harness.brandDownloadUrl }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -1534,6 +1539,7 @@ describe('desktop main startup', () => {
     expect(brandedCommands()).toEqual([
       { role: 'about', label: '关于 整数云' }, { role: 'hide', label: '隐藏 整数云' }, { role: 'quit', label: '退出 整数云' },
     ])
+    expect(applicationMenuItems().map(item => item.label)).not.toContain(zh.checkUpdatesMenu)
     expect(harness.app.setAboutPanelOptions).toHaveBeenCalledWith(expect.objectContaining({ applicationName: '整数云' }))
     host.inspectQuit.mockResolvedValueOnce({ activeTasks: true, scheduledTasks: false })
     harness.app.quit()
@@ -1547,6 +1553,26 @@ describe('desktop main startup', () => {
     expect(brandedCommands()).toEqual([
       { role: 'about', label: 'About 整数云' }, { role: 'hide', label: 'Hide 整数云' }, { role: 'quit', label: 'Quit 整数云' },
     ])
+  })
+
+  it('opens the Integer Cloud download page from the packaged application menu', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.stubEnv('DSH_HOME', harness.app.getPath('userData'))
+    vi.spyOn(harness.app, 'getLocale').mockReturnValue('zh-CN')
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['zh-CN'])
+    harness.brandDownloadUrl = 'https://zhengshuyun.com/desktop-downloads'
+    const originalName = harness.app.name
+    harness.app.name = '整数云'
+    try {
+      await import('../src/main.ts')
+      await harness.preparing.promise
+      const items = applicationMenuItems()
+      expect(items.map(item => item.label)).not.toContain(zh.checkUpdatesMenu)
+      const open = items.find(item => item.label === '查看整数云下载页')?.click as (() => void) | undefined
+      expect(open).toBeDefined()
+      open?.()
+      expect(harness.openExternal).toHaveBeenCalledWith(harness.brandDownloadUrl)
+    } finally { harness.app.name = originalName }
   })
 
   it.each([
