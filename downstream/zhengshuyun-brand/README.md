@@ -76,17 +76,15 @@ The sidebar account menu and Account and balance share the sign-in state. Sign i
 
 Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. This works while signed out of the desktop app and the browser.
 
-The sidebar menu and Account and balance both offer Sign out, which removes the local authorization and its desktop key after confirmation. Account and balance also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out. Manually entered API keys are stored separately and stay available.
+The sidebar menu and Account and balance both offer Sign out, which removes the local authorization and its desktop key after confirmation. Account and balance also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 
-Models hides the upstream account and API cards. The connected Integer Cloud gateway appears as a read-only provider. The model picker identifies the signed-in account and API key routes separately. Users can add other model providers.
+Models hides the upstream account and API cards. Sign in to connect Integer Cloud as a read-only provider. Use Add model provider to configure third-party providers.
 
 On sign-in or session restore, the Host provisions a desktop key at `/api/v1/me/desktop-api-keys/provision` and stores it in the Harness credential store. Every ten minutes the Host reads `/v1/models` with the stored key. A rejected key triggers one provisioning attempt. If synchronization fails, the Host retains the last successful catalog and the local key. A new key must pass the catalog request before it can replace the current key. The balance card offers retry or key management when a connection or key failure needs attention. Chat errors display the HTTP status and gateway message.
 
 The signed-in model picker shows `整数云`, `整数云 [Responses 协议]`, `整数云 [Anthropic 协议]`, and `整数云 [Gemini 协议]` in that order. The first group uses Chat Completions. The groups share the desktop key. A model joins each group whose endpoint appears in `supported_endpoints`. The Gemini group requires the native streaming endpoint `/v1beta/models/{model}:streamGenerateContent`. If `supported_endpoints` is absent, the model joins `整数云`. An empty array gives the model no group. The picker omits empty groups. An existing upstream DeepSeek Flash default switches to a model in the first available group, preferring DeepSeek Flash within that group.
 
 The session's reasoning settings follow the Integer Cloud catalog. Each model uses and displays its highest supported effort by default, and explicit selections keep their settings. If capability data is missing, the catalog can include `deepseek-flash`, which Harness already supports. Integer Cloud handles inference and billing.
-
-To use your own API key, open Settings, Models, Add model provider, then select Integer Cloud, the first item in the list. After entering the key, Get available models queries `https://zhengshuyun.com/v1/models` by default. If you select no model, the provider uses `deepseek-flash`. Models with declared reasoning efforts default to their highest effort on the default gateway. An explicit provider or session choice takes priority. The credential store keeps the manual key and the key provisioned at sign-in separately.
 
 With approval to use a local Integer Cloud backend, set `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022` in the IDEA `dev:desktop` configuration. Logto still uses the production authorization endpoint and audience.
 

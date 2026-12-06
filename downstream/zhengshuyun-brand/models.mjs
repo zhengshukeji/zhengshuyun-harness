@@ -4,6 +4,9 @@ import { readPlatform } from './logto.mjs'
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
 export const defaultModelId = 'deepseek-flash'
 
+/** 旧版内置手填 Key 路由的 ID，用于识别已保存的配置和默认模型。 */
+export const retiredManualProvider = 'zhengshuyun-manual'
+
 const desktopRoutes = [
   { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
   { provider: 'zhengshuyun-responses', displayName: '整数云 [Responses 协议]', api: 'openai-responses', endpoint: '/v1/responses' },
@@ -27,7 +30,7 @@ export function isDesktopProvider(provider) {
  * @returns 整数云线上路由的 User-Agent，其余路由保留原值。
  */
 export function gatewayUserAgent(provider, url) {
-  if (!isDesktopProvider(provider) && provider !== 'zhengshuyun-manual') return undefined
+  if (!isDesktopProvider(provider)) return undefined
   const target = URL.parse(url)
   if (target?.origin !== 'https://zhengshuyun.com'
     || (target.pathname !== '/v1' && !target.pathname.startsWith('/v1/'))) return undefined

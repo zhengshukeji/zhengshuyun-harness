@@ -1,10 +1,10 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
-import { defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
+import { defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, provisionDesktopKey, readDesktopModels, retiredManualProvider, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
-const connectMessage = '请先登录整数云或配置 API Key。'
+const connectMessage = '请先登录整数云。'
 const defaultProviders = new Set(['deepseek-official', 'deepseek-account'])
 
 function refreshTokenOf(record) {
@@ -277,9 +277,9 @@ export function apply(ctx) {
       if (modelStatus !== 'balance' && modelStatus !== 'quota') modelStatus = 'ready'
       if (!changed) return
       const selected = modelContext.agentDefaultModel.currentSelection()
-      if (defaultProviders.has(selected.provider) && selected.model === defaultModelId) {
+      if (selected.provider === retiredManualProvider || (defaultProviders.has(selected.provider) && selected.model === defaultModelId)) {
         const preferred = catalog[0]
-        const model = preferred.models.find(model => model.id === defaultModelId) ?? preferred.models[0]
+        const model = preferred.models.find(model => model.id === selected.model) ?? preferred.models[0]
         try { await modelContext.agentDefaultModel.saveSelection({ provider: preferred.provider, model: model.id }) }
         catch (error) { report(`整数云默认模型保存失败：${error instanceof Error ? error.message : '未知错误'}`) }
       }

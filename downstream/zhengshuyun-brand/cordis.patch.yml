@@ -27,7 +27,6 @@
       zhengshuyun-responses: managed
       zhengshuyun-messages: managed
       zhengshuyun-gemini: managed
-      zhengshuyun-manual: pinned
 
 - id: session-telemetry-otel
   disabled: true
@@ -45,10 +44,10 @@
   disabled: true
 
 - id: llm-pi-ai
-  inject: [zhengshuyunManualProvider]
+  inject: [zhengshuyunProviderPolicy]
 
 - insert:
-    - id: zhengshuyun-manual-provider
-      name: '@zhengshuyun/dsh-brand/manual-provider'
+    - id: zhengshuyun-provider-policy
+      name: '@zhengshuyun/dsh-brand/provider-policy'
     - id: zhengshuyun-brand
       name: '@zhengshuyun/dsh-brand'

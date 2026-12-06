@@ -166,10 +166,13 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
   expect((await app.llm.listModels('zhengshuyun-gemini')).map(model => model.id)).toEqual(['gemini-both'])
   expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['deepseek-flash', 'gemini-both'])
 
-  const chunks = await Array.fromAsync(app.llm.stream({
+  const chunks = []
+  for await (const chunk of app.llm.stream({
     provider: 'zhengshuyun-gemini', model: 'gemini-both',
     messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
-  }))
+  })) {
+    chunks.push(chunk)
+  }
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
 })
 
