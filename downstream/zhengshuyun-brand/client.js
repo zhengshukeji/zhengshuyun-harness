@@ -181,6 +181,7 @@ window.__ModuleLoader__.load({
       zh: {
         menu: '账号菜单', more: '更多', settings: '设置', close: '关闭', cancel: '取消',
         nav: '账号与余额', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
+        signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
         available: '可用余额',
@@ -195,6 +196,7 @@ window.__ModuleLoader__.load({
       en: {
         menu: 'Account menu', more: 'More', settings: 'Settings', close: 'Close', cancel: 'Cancel',
         nav: 'Account and balance', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
+        signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
         available: 'Available balance',
@@ -423,27 +425,31 @@ window.__ModuleLoader__.load({
       const actions = (...children) => createElement('div', { className: 'zhengshuyun-account-actions' }, ...children)
       const button = (label, onClick, props) => createElement(Button, { variant: 'outline', onClick, ...props }, t(label))
       const error = label => row(createElement('span', { role: 'status' }, t(label)), button('retry', retry))
-      if (view.status !== 'credential-stored' || snapshot?.status === 'signed-out') {
-        return section(card(row(view.status === 'loading'
-          ? createElement('span', { role: 'status' }, t('loading'))
-          : button('signIn', operations.signIn, { variant: 'primary', disabled: !!action.busy }))))
+      if (view.status === 'loading') {
+        return section(card(row(createElement('span', { role: 'status' }, t('loading')))))
       }
 
-      const account = snapshot?.account ?? view.account
+      const signedOut = view.status !== 'credential-stored' || snapshot?.status === 'signed-out'
+      const account = signedOut ? undefined : snapshot?.account ?? view.account
+      const name = signedOut ? t('signedOut') : account?.name
+      const detail = signedOut ? t('signInHint') : account?.contact
       const identity = card(row(
         createElement('div', { className: 'zhengshuyun-account-identity' },
           createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true },
             createElement(AccountAvatar, { account, size: 16 })),
           createElement('div', null,
-            createElement('div', { className: 'zhengshuyun-account-name' }, account?.name),
-            account?.contact && createElement('div', { className: 'zhengshuyun-account-contact' }, account.contact),
+            createElement('div', { className: 'zhengshuyun-account-name' }, name),
+            detail && createElement('div', { className: 'zhengshuyun-account-contact' }, detail),
           ),
         ),
-        actions(
-          button('switchAccount', () => operations.requestConfirmation('switch'), { disabled: !!action.busy }),
-          button('signOut', () => operations.requestConfirmation('logout'), { disabled: !!action.busy, className: 'zhengshuyun-account-danger' }),
-        ),
+        signedOut
+          ? actions(button('signIn', operations.signIn, { variant: 'primary', disabled: !!action.busy }))
+          : actions(
+            button('switchAccount', () => operations.requestConfirmation('switch'), { disabled: !!action.busy }),
+            button('signOut', () => operations.requestConfirmation('logout'), { disabled: !!action.busy, className: 'zhengshuyun-account-danger' }),
+          ),
       ))
+      if (signedOut) return section(identity)
       if (failed) return section(identity, card(error('accountUnavailable')))
       if (snapshot === undefined) return section(identity, card(createElement('span', { role: 'status' }, t('loading'))))
 
