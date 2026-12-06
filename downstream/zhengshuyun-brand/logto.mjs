@@ -49,11 +49,12 @@ export async function refreshLogtoSession(clientId, refreshToken, signal) {
 function reply(response, status, title, detail) {
   const success = status === 200
   const protocol = process.env.DSH_ZHENGSHUYUN_PACKAGED === '1' ? appProtocol : 'dsh'
+  const nonce = success ? randomBytes(16).toString('base64') : undefined
   response.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
     'Connection': 'close',
-    'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'${nonce === undefined ? '' : `; script-src 'nonce-${nonce}'`}`,
     'Referrer-Policy': 'no-referrer',
   }).end(`<!doctype html>
 <html lang="zh-CN">
@@ -121,7 +122,8 @@ function reply(response, status, title, detail) {
     <h1>${title}</h1>
   </div>
   <p class="detail">${detail}</p>
-  ${success ? `<a class="action" href="${protocol}://open">打开应用</a>` : ''}
+  ${nonce === undefined ? '' : `<a id="open-app" class="action" href="${protocol}://open">打开应用</a>
+  <script nonce="${nonce}">window.location.assign(document.getElementById('open-app').href)</script>`}
 </main>
 </html>`)
 }
@@ -150,6 +152,15 @@ function accountIdentity(data) {
     ...(phone.length >= 7 ? { contact: `${phone.slice(0, 3)}****${phone.slice(-2)}` } : {}),
     ...(avatar?.protocol === 'https:' && !avatar.username && !avatar.password ? { avatarUrl: avatar.href } : {}),
   }
+}
+
+/** 读取左下角所需的账号资料，不请求钱包。 */
+export async function readLogtoProfile(session, signal) {
+  const { data, expired } = await readPlatform('/api/v1/me/detail', session.token, AbortSignal.any([signal, AbortSignal.timeout(15_000)]))
+  if (expired) return { status: 'signed-out' }
+  const account = accountIdentity(data)
+  if (account === undefined) throw new Error('Integer Cloud account profile is unavailable')
+  return { status: 'signed-in', account }
 }
 
 /** 并行读取本人账号与钱包。余额查询失败时保留已经确认的账号。 */
@@ -232,13 +243,12 @@ export async function signInWithLogto({ clientId, signal, reauthenticate, onBrow
     })
     if (!tokenResponse.ok) throw new Error(`Logto token request failed (${tokenResponse.status})`)
     const grant = tokenGrant(await tokenResponse.json())
-    const { data } = await readPlatform('/api/v1/me/detail', grant.token, AbortSignal.any([lifetime, AbortSignal.timeout(15_000)]))
-    const account = accountIdentity(data)
-    if (account === undefined) throw new Error('Integer Cloud did not confirm the account')
+    const profile = await readLogtoProfile(grant, lifetime)
+    if (profile.status !== 'signed-in') throw new Error('Integer Cloud did not confirm the account')
     lifetime.throwIfAborted()
     await saveGrant(grant.refreshToken, lifetime)
     reply(accepted, 200, '登录成功', '你可以关闭此页，回到整数云桌面端继续工作。')
-    return { ...grant, account }
+    return { ...grant, account: profile.account }
   } catch (error) {
     if (accepted !== undefined) reply(accepted, 400, '登录未完成', '请返回整数云桌面端重试')
     if (deadline.aborted && !signal.aborted) throw deadline.reason

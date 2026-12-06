@@ -49,11 +49,11 @@ Register `http://127.0.0.1/oauth/callback` without a port in the native Logto ap
 
 After the browser grants `offline_access`, the plugin stores the refresh token in the local Harness credential store. The Host detects saved authorization on restart and refreshes it when Integer Cloud access is needed. The access token stays in Host memory. Sign in again if authorization expires.
 
-Successful sign-in from the welcome screen brings the workspace to the front. The Open app button on the local callback page uses `zhengshuyun-harness://open` for the installed app. The development app uses `dsh://open`.
+Successful sign-in from the welcome screen brings the workspace to the front. The success page attempts to open the desktop app with `zhengshuyun-harness://open`, or `dsh://open` in development. The browser may show a confirmation or block the attempt. The page provides an Open app button as a fallback.
 
-The sidebar account menu and Account and balance share the sign-in state. The expanded sidebar displays More or Signed in. The collapsed sidebar retains the icon. The menu opens Settings and Account and balance. Settings remains available if the account request fails, and Account and balance offers a retry. The settings page reads the account and wallet from `/api/v1/me/detail` and `/api/v1/me/wallet/detail`. If loading the balance fails, the page still shows the account. The Host returns only the data the page displays.
+The sidebar account menu and Account and balance share the sign-in state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. Account and balance also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
-Sign out removes the local authorization and its desktop key. Switch account signs out first and asks Logto to authenticate the user again. Cancelling the switch leaves the desktop app signed out. Manually entered API keys are stored separately and stay available.
+The sidebar menu and Account and balance both offer Sign out, which removes the local authorization and its desktop key after confirmation. Account and balance also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out. Manually entered API keys are stored separately and stay available.
 
 Models hides the upstream account and API cards. The connected Integer Cloud gateway appears as a read-only provider. The model picker identifies the signed-in account and API key routes separately. Users can add other model providers.
 

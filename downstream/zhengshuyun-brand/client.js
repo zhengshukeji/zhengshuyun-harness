@@ -52,8 +52,9 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-trigger > svg { flex: none; }
             .zhengshuyun-account-trigger-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
             .zhengshuyun-account-trigger-avatar {
-              display: grid;
-              place-items: center;
+              display: flex;
+              align-items: center;
+              justify-content: center;
               flex: none;
               width: 24px;
               height: 24px;
@@ -65,6 +66,7 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-signed-out-menu[role='menu'] {
               min-width: min(124px, calc(100vw - 24px));
               max-width: min(280px, calc(100vw - 24px));
+              padding: 4px;
             }
             .zhengshuyun-account-signed-out-menu [role='menuitem'] {
               min-height: 40px;
@@ -117,7 +119,14 @@ window.__ModuleLoader__.load({
               background: var(--dsw-alias-bg-skeleton);
               color: var(--dsw-alias-label-tertiary);
             }
-            .zhengshuyun-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+            .zhengshuyun-account-avatar img, .zhengshuyun-account-trigger-avatar img {
+              display: block;
+              width: 100%;
+              height: 100%;
+              border-radius: 50%;
+              corner-shape: round;
+              object-fit: cover;
+            }
             .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
             .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
             .zhengshuyun-account-balance { min-height: 40px; }
@@ -128,44 +137,14 @@ window.__ModuleLoader__.load({
               font-weight: 500;
               font-variant-numeric: tabular-nums;
             }
-            .zhengshuyun-account-footer {
+            .zhengshuyun-account-actions {
               display: flex;
               justify-content: flex-end;
               flex-wrap: wrap;
-              gap: 10px;
-              border-top: 0.5px solid var(--dsw-alias-border-l2);
-              padding-top: 12px;
-              margin-top: 4px;
+              gap: 8px;
+              margin-inline-start: auto;
             }
-            .zhengshuyun-account-action {
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              box-sizing: border-box;
-              min-height: 36px;
-              min-width: 58px;
-              padding: 0 14px;
-              border: 0.5px solid var(--dsw-alias-border-l3);
-              border-radius: var(--dsw-radius-md);
-              color: var(--dsw-alias-label-primary);
-              font-size: 14px;
-              text-decoration: none;
-              white-space: nowrap;
-            }
-            .zhengshuyun-account-action-primary {
-              border-color: transparent;
-              background: var(--dsw-alias-button-primary-fill);
-              color: var(--dsw-alias-label-primary-foreground);
-              font-weight: 500;
-            }
-            @media (hover: hover) {
-              .zhengshuyun-account-action:hover { background: var(--dsw-alias-interactive-bg-hover); }
-              .zhengshuyun-account-action-primary:hover { background: var(--dsw-alias-button-primary-hover); }
-            }
-            .zhengshuyun-account-card a:focus-visible {
-              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-              outline-offset: 2px;
-            }
+            button.zhengshuyun-account-danger { color: var(--dsw-alias-state-error-primary); }
           `,
         },
       },
@@ -174,54 +153,174 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
-    const { Button, Menu, Tooltip, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const { Button, Menu, Modal, Toast, ICON_REGULAR_STROKE, IconEllipsisOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = { name: '整数云' }
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
     const accountMessages = {
       zh: {
-        menu: '账号菜单', more: '更多', settings: '设置', signedIn: '已登录',
-        nav: '账号与余额', signIn: '登录整数云', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
+        menu: '账号菜单', more: '更多', settings: '设置', close: '关闭', cancel: '取消',
+        nav: '账号与余额', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
         available: '可用余额',
         usage: '查询用量', topUp: '充值', retry: '重试',
         signOut: '退出登录', switchAccount: '切换账号', cancelLogin: '取消登录',
+        confirmSignOut: '退出后，使用当前账号的整数云模型需要重新登录',
+        confirmSwitch: '将先退出当前账号，再打开浏览器登录另一个账号',
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
         retryModels: '重试连接', manageKey: '管理 API 密钥',
-        modelIdle: '模型尚未连接', modelConnecting: '正在连接整数云模型…', modelReady: '整数云模型已连接',
-        modelRetry: '整数云模型连接失败', modelKey: '专用 Key 不可用，请检查密钥状态',
-        modelBalance: '钱包可用余额不足', modelQuota: 'Key 剩余额度不足', modelNoModels: '当前账号暂无可用模型',
+        modelRetry: '整数云模型连接失败',
       },
       en: {
-        menu: 'Account menu', more: 'More', settings: 'Settings', signedIn: 'Signed in',
-        nav: 'Account and balance', signIn: 'Sign in to Integer Cloud', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
+        menu: 'Account menu', more: 'More', settings: 'Settings', close: 'Close', cancel: 'Cancel',
+        nav: 'Account and balance', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
         available: 'Available balance',
         usage: 'View usage', topUp: 'Top up', retry: 'Retry',
         signOut: 'Sign out', switchAccount: 'Switch account', cancelLogin: 'Cancel sign-in',
+        confirmSignOut: 'Sign back in to use this account’s Integer Cloud models again.',
+        confirmSwitch: 'The app signs out of this account, then opens the browser to sign in to another account.',
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
         retryModels: 'Retry connection', manageKey: 'Manage API keys',
-        modelIdle: 'Models are disconnected', modelConnecting: 'Connecting to Integer Cloud models…', modelReady: 'Integer Cloud models connected',
-        modelRetry: 'Could not connect to Integer Cloud models', modelKey: 'Check the status of the desktop API key',
-        modelBalance: 'Insufficient wallet balance', modelQuota: 'Insufficient API key quota', modelNoModels: 'No models available for this account',
+        modelRetry: 'Could not connect to Integer Cloud models',
       },
     }
-    const modelLabels = {
-      idle: 'modelIdle', connecting: 'modelConnecting', ready: 'modelReady', retry: 'modelRetry',
-      key: 'modelKey', balance: 'modelBalance', quota: 'modelQuota', 'no-models': 'modelNoModels',
-    }
-
     async function requestAccount(query, init) {
       const response = await fetch(`${accountPath}${query}`, { ...init, redirect: 'error' })
       if (!response.ok) throw new Error(`整数云账号请求失败（${response.status}）`)
       return response.json()
     }
 
-    function AccountLauncher({ wide, settingsShortcut, openSettings, refreshSignedIn, useSignedIn, t }) {
-      const signedIn = useSignedIn(value => value)
+    /** 左下角和账号页共用同一份登录状态及操作。 */
+    function createAccountOperations(accountView, action, signal) {
+      let revision = 0
+      let cancelling = false
+
+      function publish({ status, account }) {
+        const current = accountView.getSnapshot()
+        if (current.status === status && current.account?.name === account?.name
+          && current.account?.contact === account?.contact && current.account?.avatarUrl === account?.avatarUrl) return
+        accountView.set({ status, account })
+      }
+
+      async function refreshAccount() {
+        if (action.getSnapshot().busy) return
+        const current = ++revision
+        try {
+          const state = await requestAccount('', { signal })
+          if (signal.aborted || current !== revision) return
+          publish(state)
+          if (state.status !== 'credential-stored' || state.account !== undefined) return
+          const profile = await requestAccount('?profile', { signal })
+          if (!signal.aborted && current === revision) publish(profile)
+        } catch (error) {
+          if (!signal.aborted && current === revision) console.warn('整数云账号资料加载失败', error)
+        }
+      }
+
+      async function run(busy, query, failure, confirmation) {
+        if (signal.aborted || action.getSnapshot().busy) return
+        revision += 1
+        action.set({ busy, confirmation })
+        try {
+          const start = await requestAccount(query, { method: 'POST', signal })
+          if (signal.aborted) return
+          publish(start)
+          if (busy === 'login') {
+            const { attempt } = start
+            if (attempt?.phase === 'waiting-browser' || attempt?.phase === 'exchanging') {
+              action.set({ busy, attempt })
+              if (attempt.phase === 'waiting-browser' && attempt.authorizeUrl) openExternal(attempt.authorizeUrl)
+              const result = await requestAccount(`?wait=${encodeURIComponent(attempt.id)}`, { signal })
+              if (signal.aborted) return
+              publish(result)
+              if (result.attempt?.phase !== 'cancelled' && result.status !== 'credential-stored') throw new Error('Integer Cloud sign-in did not complete')
+            } else if (start.status !== 'credential-stored') throw new Error('Integer Cloud sign-in did not start')
+          }
+          action.set({})
+        } catch (_error) {
+          if (!signal.aborted) action.set({ error: failure, confirmation })
+        }
+      }
+
+      return {
+        refreshAccount,
+        signIn: () => run('login', '', 'signInFailed'),
+        retryModels: () => run('retry', '?retry', 'modelRetry'),
+        requestConfirmation: confirmation => {
+          if (!action.getSnapshot().busy) action.set({ confirmation })
+        },
+        dismiss: () => {
+          if (!action.getSnapshot().busy) action.set({})
+        },
+        confirm: () => {
+          const { confirmation } = action.getSnapshot()
+          if (confirmation === 'switch') return run('login', '?switch', 'signInFailed')
+          if (confirmation === 'logout') return run('logout', '?logout', 'signOutFailed', confirmation)
+        },
+        async cancel() {
+          const current = action.getSnapshot()
+          if (current.busy !== 'login' || !current.attempt?.id || cancelling) return
+          cancelling = true
+          try {
+            await requestAccount(`?cancel=${encodeURIComponent(current.attempt.id)}`, { method: 'POST', signal })
+          } catch (_error) {
+            if (!signal.aborted && action.getSnapshot().attempt === current.attempt) action.set({ ...current, error: 'cancelFailed' })
+          } finally {
+            cancelling = false
+          }
+        },
+      }
+    }
+
+    function AccountAvatar({ account, size }) {
+      const [failedUrl, setFailedUrl] = useState()
+      const url = account?.avatarUrl
+      return url && url !== failedUrl
+        ? createElement('img', { src: url, alt: '', referrerPolicy: 'no-referrer', onError: () => setFailedUrl(url) })
+        : createElement(IconUserOutlineMedium, { size })
+    }
+
+    function AccountDialogs({ action, operations, t }) {
+      const { confirmation, busy, attempt, error } = action
+      if (confirmation !== undefined) {
+        const switching = confirmation === 'switch'
+        const label = switching ? 'switchAccount' : 'signOut'
+        return createElement(Modal, {
+          open: true, title: t(label), closeLabel: t('close'), onClose: operations.dismiss,
+          description: t(switching ? 'confirmSwitch' : 'confirmSignOut'),
+          footer: createElement('div', { className: 'zhengshuyun-account-actions' },
+            createElement(Button, { variant: 'outline', disabled: busy, 'data-modal-autofocus': true, onClick: operations.dismiss }, t('cancel')),
+            createElement(Button, {
+              variant: 'outline', className: switching ? undefined : 'zhengshuyun-account-danger',
+              disabled: busy, onClick: operations.confirm,
+            }, t(label)),
+          ),
+        }, error && createElement('span', { role: 'alert' }, t(error)))
+      }
+      if (busy === 'login') {
+        return createElement(Modal, {
+          open: true, title: t('signingIn'), closeLabel: t('close'), onClose: operations.cancel,
+          footer: createElement('div', { className: 'zhengshuyun-account-actions' },
+            attempt?.authorizeUrl && createElement(Button, { variant: 'outline', onClick: () => openExternal(attempt.authorizeUrl) }, t('openLogin')),
+            createElement(Button, { variant: 'outline', disabled: !attempt?.id, onClick: operations.cancel }, t('cancelLogin')),
+          ),
+        }, error && createElement('span', { role: 'alert' }, t(error)))
+      }
+      return error ? createElement(Toast, { text: t(error), onDone: operations.dismiss }) : null
+    }
+
+    function openExternal(url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
+
+    function AccountLauncher({ wide, settingsShortcut, openSettings, operations, useAccount, useAction, t }) {
+      const view = useAccount(value => value)
+      const action = useAction(value => value)
+      const signedIn = view.status === 'credential-stored'
       const [open, setOpen] = useState(false)
       const trigger = useRef(null)
       const anchor = createElement('button', {
@@ -229,214 +328,123 @@ window.__ModuleLoader__.load({
         'data-collapsed': !wide, 'data-signed-in': signedIn,
         'aria-label': t('menu'), 'aria-haspopup': 'menu', 'aria-expanded': open,
         onClick: () => {
-          if (!open) void refreshSignedIn()
+          if (!open) void operations.refreshAccount()
           setOpen(value => !value)
         },
       }, signedIn
-        ? createElement('span', { className: 'zhengshuyun-account-trigger-avatar' }, createElement(IconUserOutlineRegular, { size: 14 }))
+        ? createElement('span', { className: 'zhengshuyun-account-trigger-avatar' }, createElement(AccountAvatar, { account: view.account, size: 16 }))
         : createElement(IconEllipsisOutlineMedium, { size: 14 }),
-      wide && createElement('span', { className: 'zhengshuyun-account-trigger-label' }, t(signedIn ? 'signedIn' : 'more')))
-      return createElement('div', { className: 'zhengshuyun-account-launcher', 'data-inset': signedIn && wide }, createElement(Menu, {
-        open, side: 'top', portal: true, autoFocus: true, className: 'zhengshuyun-account-menu-anchor',
-        listClassName: signedIn ? undefined : 'zhengshuyun-account-signed-out-menu',
-        anchor: createElement(Tooltip, { label: t('menu'), disabled: wide || open }, anchor),
-        items: [
-          { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
-            ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-          { id: 'account', label: t(signedIn ? 'nav' : 'signIn'), icon: createElement(IconUserOutlineRegular, { size: 14 }) },
-        ],
-        onClose: () => setOpen(false),
-        onSelect: id => {
-          setOpen(false)
-          trigger.current?.focus()
-          openSettings(id === 'account' ? 'account' : undefined)
-        },
+      wide && createElement('span', { className: 'zhengshuyun-account-trigger-label' }, signedIn ? view.account?.name : t('more')))
+      return createElement('div', { className: 'zhengshuyun-account-launcher', 'data-inset': signedIn && wide },
+        createElement(Menu, {
+          open, side: 'top', portal: true, autoFocus: true, className: 'zhengshuyun-account-menu-anchor',
+          listClassName: signedIn ? undefined : 'zhengshuyun-account-signed-out-menu',
+          anchor,
+          items: [
+            { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
+              ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+            ...(signedIn
+              ? [{ id: 'signout', label: t('signOut'), icon: createElement(LogoutIcon), danger: true, disabled: !!action.busy }]
+              : [{ id: 'signin', label: t('signIn'), icon: createElement(IconUserOutlineRegular, { size: 14 }), disabled: !!action.busy }]),
+          ],
+          onClose: () => setOpen(false),
+          onSelect: id => {
+            setOpen(false)
+            trigger.current?.focus()
+            if (id === 'settings') openSettings()
+            else if (id === 'signin') void operations.signIn()
+            else operations.requestConfirmation('logout')
+          },
+        }),
+        createElement(AccountDialogs, { action, operations, t }),
+      )
+    }
+
+    function LogoutIcon() {
+      return createElement('svg', {
+        width: 14, height: 14, viewBox: '-.5 -.5 17 17', fill: 'none',
+        'aria-hidden': true, strokeWidth: ICON_REGULAR_STROKE,
+      }, createElement('path', {
+        vectorEffect: 'non-scaling-stroke', stroke: 'currentColor', strokeLinejoin: 'round',
+        d: 'M5.5 1.5H3C2.17 1.5 1.5 2.17 1.5 3V13C1.5 13.83 2.17 14.5 3 14.5H5.5M5 8H14.5M10.5 4L14.5 8L10.5 12',
       }))
     }
 
-    function AccountSection({ t, setSignedIn, useSignedIn }) {
-      const signedIn = useSignedIn(value => value)
+    function AccountSection({ t, operations, useAccount, useAction }) {
+      const view = useAccount(value => value)
+      const action = useAction(value => value)
       const [snapshot, setSnapshot] = useState()
       const [failed, setFailed] = useState(false)
       const [revision, setRevision] = useState(0)
-      const [action, setAction] = useState()
-      const [actionError, setActionError] = useState()
-      const [attempt, setAttempt] = useState()
-      const [failedAvatar, setFailedAvatar] = useState()
-      const actionRequest = useRef()
-      const profileRequest = useRef()
       const retry = () => setRevision(value => value + 1)
 
-      useEffect(() => () => { actionRequest.current?.abort() }, [])
-
       useEffect(() => {
+        if (view.status !== 'credential-stored' || action.busy === 'login' || action.busy === 'logout') return
         const controller = new AbortController()
-        profileRequest.current = controller
         const { signal } = controller
         setFailed(false)
+        setSnapshot(undefined)
         requestAccount('?wallet', { signal }).then(value => {
           if (signal.aborted) return
-          setSignedIn(value.status === 'signed-in')
           setSnapshot(value)
           if (value.modelStatus === 'connecting') {
-            requestAccount('?models', { signal }).then(result => {
-              if (signal.aborted) return
-              if (result.status === 'signed-out') showSignedOut()
-              else setSnapshot({ ...value, modelStatus: result.modelStatus })
-            }).catch(() => {
-              if (!signal.aborted) setSnapshot({ ...value, modelStatus: 'retry' })
+            return requestAccount('?models', { signal }).then(result => {
+              if (!signal.aborted) setSnapshot({ ...value, modelStatus: result.modelStatus })
             })
           }
         }).catch(() => {
           if (!signal.aborted) setFailed(true)
         })
         return () => { controller.abort() }
-      }, [revision, setSignedIn])
-
-      async function perform(kind, failure, run) {
-        if (actionRequest.current !== undefined) return
-        const controller = new AbortController()
-        const { signal } = controller
-        profileRequest.current?.abort()
-        actionRequest.current = controller
-        setAction(kind)
-        setActionError(undefined)
-        try {
-          await run(signal)
-        } catch (_error) {
-          if (!signal.aborted) setActionError(failure)
-        } finally {
-          actionRequest.current = undefined
-          if (!signal.aborted) {
-            setAttempt(undefined)
-            setAction(undefined)
-          }
-        }
-      }
-
-      function showSignedOut() {
-        setFailed(false)
-        setSnapshot({ status: 'signed-out' })
-        setSignedIn(false)
-      }
-
-      function signIn(reauthenticate) {
-        return perform('login', 'signInFailed', async signal => {
-          const start = await requestAccount(reauthenticate ? '?switch' : '', { method: 'POST', signal })
-          if (signal.aborted) return
-          if (start.status === 'signed-out') showSignedOut()
-          if (start.attempt?.phase === 'waiting-browser' || start.attempt?.phase === 'exchanging') {
-            setAttempt(start.attempt)
-            if (start.attempt.phase === 'waiting-browser') window.open(start.attempt.authorizeUrl, '_blank', 'noopener,noreferrer')
-            const result = await requestAccount(`?wait=${encodeURIComponent(start.attempt.id)}`, { signal })
-            if (signal.aborted) return
-            if (result.attempt?.phase === 'cancelled') return
-            if (result.attempt?.phase !== 'succeeded' || result.status !== 'credential-stored') {
-              setActionError('signInFailed')
-              return
-            }
-          } else if (start.status !== 'credential-stored') {
-            setActionError('signInFailed')
-            return
-          }
-          setSignedIn(true)
-          setSnapshot(undefined)
-          retry()
-        })
-      }
-
-      function signOut() {
-        return perform('logout', 'signOutFailed', async signal => {
-          await requestAccount('?logout', { method: 'POST', signal })
-          if (!signal.aborted) showSignedOut()
-        })
-      }
-
-      function retryModels() {
-        return perform('retry', 'modelRetry', async signal => {
-          const result = await requestAccount('?retry', { method: 'POST', signal })
-          if (signal.aborted) return
-          if (result.status === 'signed-out') showSignedOut()
-          else setSnapshot(value => ({ ...value, modelStatus: result.modelStatus }))
-        })
-      }
-
-      async function cancelLogin() {
-        const signal = actionRequest.current?.signal
-        if (signal === undefined || attempt === undefined) return
-        try {
-          await requestAccount(`?cancel=${encodeURIComponent(attempt.id)}`, { method: 'POST', signal })
-        } catch (_error) {
-          if (!signal.aborted) setActionError('cancelFailed')
-        }
-      }
+      }, [view.status, view.account, revision, action.busy])
 
       const card = (...children) => createElement('div', { className: 'zhengshuyun-account-card' }, ...children)
       const section = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
-      const link = (label, href, className) => createElement('a',
-        { href, className, target: '_blank', rel: 'noopener noreferrer' }, t(label))
       const row = (...children) => createElement('div', { className: 'zhengshuyun-account-row' }, ...children)
-      const error = (label) => row(createElement('span', { role: 'status' }, t(label)),
-        createElement(Button, { variant: 'outline', onClick: retry }, t('retry')))
-      const actionNotice = actionError === undefined ? null : createElement('span', { role: 'status' }, t(actionError))
-      const accountActions = () => row(
-        createElement(Button, { variant: 'outline', size: 'sm', onClick: () => signIn(true), disabled: action !== undefined }, t('switchAccount')),
-        createElement(Button, { variant: 'outline', size: 'sm', onClick: signOut, disabled: action !== undefined }, t('signOut')),
-      )
-
-      if (failed) return section(card(error('accountUnavailable'), signedIn && accountActions(), actionNotice))
-      if (snapshot === undefined) return section(card(createElement('span', { role: 'status' }, t('loading'))))
-      if (snapshot.status === 'signed-out') {
-        return section(card(row(
-          createElement(Button, { variant: 'primary', onClick: () => signIn(false), disabled: action !== undefined }, t(action === 'login' ? 'signingIn' : 'signIn')),
-          attempt?.authorizeUrl && link('openLogin', attempt.authorizeUrl),
-          attempt && createElement(Button, { variant: 'outline', onClick: cancelLogin }, t('cancelLogin')),
-        ), actionNotice))
+      const actions = (...children) => createElement('div', { className: 'zhengshuyun-account-actions' }, ...children)
+      const button = (label, onClick, props) => createElement(Button, { variant: 'outline', onClick, ...props }, t(label))
+      const error = label => row(createElement('span', { role: 'status' }, t(label)), button('retry', retry))
+      if (view.status !== 'credential-stored' || snapshot?.status === 'signed-out') {
+        return section(card(row(view.status === 'loading'
+          ? createElement('span', { role: 'status' }, t('loading'))
+          : button('signIn', operations.signIn, { variant: 'primary', disabled: !!action.busy }))))
       }
 
-      const { account, wallet } = snapshot
-      const avatar = createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true },
-        account.avatarUrl && account.avatarUrl !== failedAvatar
-          ? createElement('img', {
-            src: account.avatarUrl, alt: '', referrerPolicy: 'no-referrer',
-            onError: () => setFailedAvatar(account.avatarUrl),
-          })
-          : createElement(IconUserOutlineMedium, { size: 16 }),
-      )
-      const identity = card(createElement('div', { className: 'zhengshuyun-account-identity' }, avatar,
-        createElement('div', null,
-          createElement('div', { className: 'zhengshuyun-account-name' }, account.name),
-          account.contact ? createElement('div', { className: 'zhengshuyun-account-contact' }, account.contact) : null,
+      const account = snapshot?.account ?? view.account
+      const identity = card(row(
+        createElement('div', { className: 'zhengshuyun-account-identity' },
+          createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true },
+            createElement(AccountAvatar, { account, size: 16 })),
+          createElement('div', null,
+            createElement('div', { className: 'zhengshuyun-account-name' }, account?.name),
+            account?.contact && createElement('div', { className: 'zhengshuyun-account-contact' }, account.contact),
+          ),
         ),
-      ), accountActions(), actionNotice)
-      const { links } = snapshot
-      const modelStatus = action === 'retry' ? 'connecting' : snapshot.modelStatus
-      const canRetryModels = modelStatus === 'retry' || modelStatus === 'idle' || modelStatus === 'no-models' || modelStatus === 'key'
-      const connection = card(row(
-        createElement('span', { role: 'status' }, t(modelLabels[modelStatus])),
-        (modelStatus === 'key' || modelStatus === 'quota') && link('manageKey', links.keyUrl, 'zhengshuyun-account-action'),
-        modelStatus === 'balance' && link('topUp', links.topUpUrl, 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
-        canRetryModels && createElement(Button,
-          { variant: 'outline', size: 'sm', onClick: retryModels, disabled: action !== undefined }, t('retryModels')),
+        actions(
+          button('switchAccount', () => operations.requestConfirmation('switch'), { disabled: !!action.busy }),
+          button('signOut', () => operations.requestConfirmation('logout'), { disabled: !!action.busy, className: 'zhengshuyun-account-danger' }),
+        ),
       ))
-      const actions = createElement('div', { className: 'zhengshuyun-account-footer' },
-        link('usage', links.usageUrl, 'zhengshuyun-account-action'),
-        modelStatus !== 'balance' && link('topUp', links.topUpUrl, 'zhengshuyun-account-action zhengshuyun-account-action-primary'),
+      if (failed) return section(identity, card(error('accountUnavailable')))
+      if (snapshot === undefined) return section(identity, card(createElement('span', { role: 'status' }, t('loading'))))
+
+      const { links, wallet, modelStatus } = snapshot
+      const walletActions = actions(
+        modelStatus === 'retry' && button('retryModels', () => { void operations.retryModels() }, { disabled: !!action.busy }),
+        (modelStatus === 'key' || modelStatus === 'quota') && button('manageKey', () => openExternal(links.keyUrl)),
+        button('usage', () => openExternal(links.usageUrl)),
+        button('topUp', () => openExternal(links.topUpUrl), { variant: 'primary' }),
       )
-      if (wallet === null) return section(identity, connection, card(error('walletUnavailable'), actions))
+      if (wallet === null) return section(identity, card(error('walletUnavailable'), walletActions))
 
       const currency = new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', { style: 'currency', currency: wallet.currency })
-      return section(
-        identity,
-        connection,
-        card(
-          createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
-            createElement('span', null, t('available')),
-            createElement('span', { className: 'zhengshuyun-account-available' }, currency.format(wallet.availableAmount)),
-          ),
-          actions,
+      return section(identity, card(
+        createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
+          createElement('span', null, t('available')),
+          createElement('span', { className: 'zhengshuyun-account-available' }, currency.format(wallet.availableAmount)),
         ),
-      )
+        walletActions,
+      ))
     }
 
     function BrandText({ t }) {
@@ -477,35 +485,22 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, BrandText))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
-        const signedIn = createSnapshotStore(false)
+        const account = createSnapshotStore({ status: 'loading' })
+        const action = createSnapshotStore({})
         const controller = new AbortController()
-        const { signal } = controller
-        let revision = 0
-        function setSignedIn(value) {
-          revision += 1
-          signedIn.set(value)
-        }
-        async function refreshSignedIn() {
-          const current = ++revision
-          try {
-            const state = await requestAccount('', { signal })
-            if (!signal.aborted && current === revision) setSignedIn(state.status === 'credential-stored')
-          } catch (error) {
-            if (!signal.aborted) console.warn('整数云登录状态加载失败', error)
-          }
-        }
+        const operations = createAccountOperations(account, action, controller.signal)
         ctx.effect(() => {
-          void refreshSignedIn()
+          void operations.refreshAccount()
           return () => { controller.abort() }
         })
         ctx.slots.inject('settings.launcher', () => ctx.slots.register({
           name: 'settings.launcher', priority: -1, locale: accountLocale,
-          inject: () => ({ refreshSignedIn, hooks: { signedIn } }),
+          inject: () => ({ operations, hooks: { account, action } }),
         }, AccountLauncher))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: 'account', priority: -1, order: -10,
           label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
-          inject: () => ({ setSignedIn, hooks: { signedIn } }),
+          inject: () => ({ operations, hooks: { account, action } }),
         }, AccountSection))
       },
     }

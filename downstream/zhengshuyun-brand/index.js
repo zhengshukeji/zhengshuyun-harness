@@ -1,6 +1,6 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
-import { logtoClientId, platformOrigin, readLogtoAccount, refreshLogtoSession, signInWithLogto } from './logto.mjs'
+import { logtoClientId, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import { defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, provisionDesktopKey, readDesktopModels, withGatewayMessages } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
@@ -70,6 +70,7 @@ export function apply(ctx) {
     const stored = refreshTokenOf(await credentials.readRecord(credentialKey)) !== undefined
     return {
       status: stored ? 'credential-stored' : 'signed-out',
+      ...(stored && session?.account !== undefined ? { account: session.account } : {}),
       links,
       modelStatus,
       attempt: !stored && attempt?.phase === 'succeeded' ? null : attempt,
@@ -191,6 +192,23 @@ export function apply(ctx) {
     if (snapshot.status === 'signed-out') throw new Error('Integer Cloud rejected the renewed access token')
     current.account = snapshot.account
     return { ...snapshot, modelStatus, links }
+  }
+
+  async function readProfile(request) {
+    const signal = AbortSignal.any([request.signal, lifetime.signal, account.signal])
+    let current = await accessSession()
+    if (current === undefined || current.account !== undefined) return state()
+    let profile = await readLogtoProfile(current, signal)
+    if (profile.status === 'signed-out') {
+      signal.throwIfAborted()
+      current = await accessSession(current)
+      if (current === undefined) return state()
+      profile = await readLogtoProfile(current, signal)
+    }
+    signal.throwIfAborted()
+    if (session !== current || profile.status !== 'signed-in') throw new Error('Integer Cloud account profile is unavailable')
+    current.account = profile.account
+    return state()
   }
 
   const json = value => Response.json(value, { headers: { 'cache-control': 'no-store' } })
@@ -389,6 +407,7 @@ export function apply(ctx) {
         return json(await state())
       }
       if (params.has('wallet')) return json(await readWallet(request))
+      if (params.has('profile')) return json(await readProfile(request))
       if (params.has('models')) await models?.drain()
       const wait = params.get('wait')
       if (wait === null) return json(await state())
