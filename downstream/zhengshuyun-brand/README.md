@@ -74,7 +74,7 @@ After the browser grants `offline_access`, the plugin stores the refresh token i
 
 Successful sign-in from the welcome screen brings the workspace to the front. The success page attempts to open the desktop app with `zhengshuyun-harness://open`, or `dsh://open` in development. The browser may show a confirmation or block the attempt. The page provides an Open app button as a fallback.
 
-The sidebar account menu and Account and balance share the sign-in state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. Account and balance also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
+The sidebar account menu and Account and balance share the sign-in state. Opening the sidebar account menu refreshes that state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. Account and balance also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
 Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. This works while signed out of the desktop app and the browser.
 

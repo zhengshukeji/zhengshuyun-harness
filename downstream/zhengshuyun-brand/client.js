@@ -395,9 +395,7 @@ window.__ModuleLoader__.load({
         'data-collapsed': !wide, 'data-signed-in': signedIn,
         'aria-label': triggerLabel || t('menu'), 'aria-haspopup': 'menu', 'aria-expanded': open,
         onClick: () => {
-          if (!open && (view.status === 'loading' || (signedIn && view.account === undefined))) {
-            void operations.refreshAccount()
-          }
+          if (!open) void operations.refreshAccount()
           setOpen(value => !value)
         },
       }, createElement('span', { className: 'zhengshuyun-account-trigger-avatar', 'aria-hidden': true },
