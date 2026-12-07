@@ -139,6 +139,8 @@ A profile's `models` list replaces the route's installed catalog rather than ext
 
 Exact-model metadata lists `reasoning.efforts` from least to greatest selectable effort. Set `reasoning: highest` on a route to default each reasoning model to its highest supported level. A request can still select any supported level explicitly. Models without reasoning keep the effort unset. A configuration function can select from the model's levels before `prepareCall()` validates the concrete effort. The adapter receives only the resolved controls. Selecting `off` does not guarantee disabled reasoning: a protocol that expresses it by omitting the reasoning field leaves the gateway's default in effect. Reasoning tokens at any selected level count toward the request's output cap.
 
+A plugin that registers a route through `ctx.piAiProviders.register()` can pass `reasoningPriority` in the profile. When the profile omits `reasoning`, the first supported level in that list becomes the model's default. An explicit request effort takes precedence.
+
 For self-hosted Chat Completions endpoints, `thinkingTokenBudgetField` selects the reasoning-budget parameter, and `vllmPriority` sets an integer scheduler priority when the server enables priority scheduling. Template arguments accept `$var: thinking.budget`. `openai-responses` gateways can set `supportsMaxOutputTokens: false` to omit `max_output_tokens`; Azure and Codex transports ignore this shared compatibility field. These controls are opt-in; catalog-owned Anthropic effort and fallback capabilities are not configurable switches.
 
 ### Change configuration at runtime

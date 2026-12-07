@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentDefaultModel from '@deepseek-ai/dsh-agent-default-model'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
-import { LlmRuntime } from '@deepseek-ai/dsh-llm'
+import { LlmRuntime, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import * as PiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { apply } from '../../../downstream/zhengshuyun-brand/index.js'
@@ -188,6 +189,48 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
     chunks.push(chunk)
   }
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+})
+
+it('uses the highest-priority supported reasoning level and keeps explicit session choices', async () => {
+  const cases = [
+    ['with-high-and-max', ['low', 'medium', 'high', 'xhigh', 'max'], 'high'],
+    ['with-high', ['low', 'medium', 'high'], 'high'],
+    ['with-xhigh', ['medium', 'xhigh', 'max'], 'xhigh'],
+    ['with-max', ['none', 'medium', 'max'], 'max'],
+    ['with-medium', ['low', 'medium'], 'medium'],
+    ['with-low', ['none', 'minimal', 'low'], 'low'],
+    ['with-minimal', ['minimal'], 'minimal'],
+    ['without-reasoning', [], undefined],
+  ] as const
+  const effortsSent: string[] = []
+  const app = await boot((url, _signal, _headers, init) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname === '/v1/models') {
+      return Response.json({ data: cases.map(([model, reasoningEfforts]) => ({
+        id: model, capabilities: { supportsToolCall: true, reasoningEfforts },
+      })) })
+    }
+    expect(url.pathname).toBe('/v1/chat/completions')
+    effortsSent.push(JSON.parse(String(init.body)).reasoning_effort)
+    return Response.json({ error: { message: '请求结束' } }, { status: 400 })
+  })
+  await app.request('?models')
+  const provider = 'zhengshuyun'
+  for (const [model, , expected] of cases) {
+    expect((await app.llm.resolveModelInfo(provider, model)).reasoning?.defaultEffort).toBe(expected)
+  }
+  const model = 'with-high-and-max'
+  await modelFinish(app.llm, model)
+  const manual = await app.llm.prepareCall({ provider, model, reasoningEffort: brandString<ReasoningEffortId>('low') })
+  for await (const chunk of manual.stream({ ...manual.config, messages: [] })) {
+    if (chunk.type === 'finish') break
+  }
+  expect(effortsSent).toEqual(['high', 'low'])
+  const disabled = await app.llm.prepareCall({
+    provider, model: 'with-max', reasoningEffort: brandString<ReasoningEffortId>('off'),
+  })
+  expect(disabled.config.reasoningEffort).toBe('off')
 })
 
 it('keeps the last model catalog and key until a new catalog loads successfully', async () => {

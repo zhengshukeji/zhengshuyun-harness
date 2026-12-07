@@ -10,6 +10,7 @@ export const inject = ['connection', 'credentials']
 const connectMessage = '请先登录整数云。'
 const unavailableModelMessage = '当前 API Key 无法使用此模型，请重新选择模型'
 const defaultProviders = new Set(['deepseek-official', 'deepseek-account'])
+const reasoningPriority = ['high', 'xhigh', 'max', 'medium', 'low', 'minimal']
 
 function refreshTokenOf(record) {
   const value = record?.kind === 'grant' ? record.payload?.refreshToken : undefined
@@ -371,7 +372,7 @@ export function apply(ctx) {
       const next = new Map()
       try {
         for (const { provider, ...route } of catalog) {
-          const profile = { ...route, apiKeyEnv: ref, reasoning: 'highest' }
+          const profile = { ...route, apiKeyEnv: ref, reasoningPriority }
           next.set(provider, modelContext.piAiProviders.register(provider, profile))
         }
       } catch (error) {

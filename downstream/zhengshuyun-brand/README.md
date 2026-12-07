@@ -88,7 +88,7 @@ The Host obtains the default key from `/api/v1/me/desktop-api-keys/provision` an
 
 The signed-in model picker shows `整数云`, `整数云 [Responses 协议]`, `整数云 [Anthropic 协议]`, and `整数云 [Gemini 协议]` in that order. The first group uses Chat Completions. The groups share the selected key. A model joins each group whose endpoint appears in `supported_endpoints`. The Gemini group requires the native streaming endpoint `/v1beta/models/{model}:streamGenerateContent`. If `supported_endpoints` is absent, the model joins `整数云`. An empty array gives the model no group. The picker omits empty groups. An existing upstream DeepSeek Flash default switches to a model in the first available group, preferring DeepSeek Flash within that group.
 
-The session's reasoning settings follow the Integer Cloud catalog. Each model uses and displays its highest supported effort by default, and explicit selections keep their settings. If capability data is missing, the catalog can include `deepseek-flash`, which Harness already supports. Integer Cloud handles inference and billing.
+The session's reasoning settings follow the Integer Cloud catalog. Each model uses and displays the first supported effort in this order: `high`, `xhigh`, `max`, `medium`, `low`, `minimal`. Explicit selections, including `off` where offered, take precedence. If capability data is missing, the catalog can include `deepseek-flash`, which Harness already supports. Integer Cloud handles inference and billing.
 
 With approval to use a local Integer Cloud backend, set `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022` in the IDEA `dev:desktop` configuration. Logto still uses the production authorization endpoint and audience.
 

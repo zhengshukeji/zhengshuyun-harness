@@ -169,14 +169,16 @@ function profileOptions(
   }
 }
 
-/** 解析当前模型的配置档位。固定档位保留原值，由调用方校验是否受支持。 */
+/** 解析当前模型的默认档位。固定档位由调用方校验，自动档位只从模型支持的档位中选择。 */
 function configuredReasoningLevel(
   model: Model<Api>,
-  reasoning: ResolvedPiAiProviderProfile['reasoning'],
+  { reasoning, reasoningPriority }: Pick<ResolvedPiAiProviderProfile, 'reasoning' | 'reasoningPriority'>,
 ): ModelThinkingLevel | undefined {
-  if (reasoning !== 'highest') return reasoning
-  if (!model.reasoning) return undefined
-  return getSupportedThinkingLevels(model).findLast(level => level !== 'off')
+  if (reasoning !== undefined && reasoning !== 'highest') return reasoning
+  if (!model.reasoning || (reasoning === undefined && reasoningPriority === undefined)) return undefined
+  const supported = getSupportedThinkingLevels(model)
+  if (reasoning === 'highest') return supported.findLast(level => level !== 'off')
+  return reasoningPriority?.find(level => supported.includes(level))
 }
 
 /**
@@ -390,7 +392,7 @@ export class PiAiAdapter extends LlmAdapter {
   private modelInfo(snapshot: PiAiSnapshot, provider: string, model: string): LlmResolvedModelInfo {
     const profile = this.profileOf(snapshot, provider)
     const resolvedModel = this.modelOf(snapshot, provider, model)
-    const defaultLevel = describableReasoningLevel(resolvedModel, configuredReasoningLevel(resolvedModel, profile.reasoning))
+    const defaultLevel = describableReasoningLevel(resolvedModel, configuredReasoningLevel(resolvedModel, profile))
     // Only a cap the deployment configured is a request default; the
     // catalog's `maxTokens` sizes the model and stops there.
     const configuredMaxTokens = profile.configuredMaxTokens.get(model)
@@ -444,7 +446,7 @@ export class PiAiAdapter extends LlmAdapter {
       : options
     const reasoning = resolveReasoningLevel(
       model,
-      options.reasoningEffort ?? configuredReasoningLevel(model, profile.reasoning),
+      options.reasoningEffort ?? configuredReasoningLevel(model, profile),
     )
     const apiKey = await this.config.resolveApiKey(options.provider, profile)
 

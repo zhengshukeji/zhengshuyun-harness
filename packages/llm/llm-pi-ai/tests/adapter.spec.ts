@@ -678,6 +678,27 @@ describe('provider profile lifecycle', () => {
       .resolves.toMatchObject({ reasoning: { defaultEffort: brandString<ReasoningEffortId>('off') } })
   })
 
+  it('respects explicit route reasoning ahead of the registered priority list', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmPiAi, { providers: {} })
+    const provider = 'priority-gateway'
+    const profile = {
+      api: 'openai-completions',
+      baseURL: 'https://example.test/v1',
+      models: [{ id: 'test-model', reasoningEfforts: { off: 'none', low: 'low', max: 'max' } }],
+      reasoningPriority: ['high', 'max', 'low'],
+    } as const
+    const registration = ctx.piAiProviders.register(provider, {
+      ...profile, models: [...profile.models], reasoning: 'low',
+    })
+    const model = 'test-model'
+    expect((await ctx.llm.resolveModelInfo(provider, model)).reasoning?.defaultEffort).toBe('low')
+    registration.replace({ ...profile, models: [...profile.models], reasoningPriority: ['high'] })
+    expect((await ctx.llm.resolveModelInfo(provider, model)).reasoning?.defaultEffort).toBeUndefined()
+  })
+
   it('serves declared reasoning efforts to selectors and honours the profile default', async () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)

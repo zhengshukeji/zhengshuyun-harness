@@ -139,6 +139,8 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 确切模型元数据将 `reasoning.efforts` 按可选强度从低到高排列。路由配置 `reasoning: highest` 后，每个推理模型默认使用自己支持的最高档。请求仍可显式选择支持的任意档位。不支持推理的模型不设置档位。配置函数可从模型的档位中选择，再由 `prepareCall()` 校验具体强度。适配器只接收解析后的控制项。选择 `off` 不保证禁用推理：以省略推理字段表达该值的协议会沿用网关默认行为。所选等级下产生的推理 token 都计入该请求的输出上限。
 
+插件通过 `ctx.piAiProviders.register()` 注册路由时，可以在配置中传入 `reasoningPriority`。省略 `reasoning` 时，模型默认使用列表中第一个受支持的档位。请求中显式指定的档位优先。
+
 对于自托管 Chat Completions 端点，`thinkingTokenBudgetField` 选择推理预算参数，`vllmPriority` 在服务端启用优先级调度时设置整数调度优先级。模板参数接受 `$var: thinking.budget`。`openai-responses` 网关可设置 `supportsMaxOutputTokens: false` 来省略 `max_output_tokens`；Azure 与 Codex 传输会忽略这个共享兼容字段。这些控制均需显式启用；目录拥有的 Anthropic effort 和回退能力不是可配置开关。
 
 ### 运行时更改配置
