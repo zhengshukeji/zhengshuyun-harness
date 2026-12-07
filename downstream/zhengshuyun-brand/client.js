@@ -182,12 +182,13 @@ window.__ModuleLoader__.load({
             }
             .zhengshuyun-account-key-error-title { font-weight: 500; }
             .zhengshuyun-account-balance { min-height: 40px; }
-            .zhengshuyun-account-available {
+            .zhengshuyun-account-amount {
               margin-inline-start: auto;
               font-size: 18px;
               line-height: 28px;
               font-weight: 500;
               font-variant-numeric: tabular-nums;
+              overflow-wrap: anywhere;
             }
             .zhengshuyun-account-actions {
               display: flex;
@@ -220,7 +221,7 @@ window.__ModuleLoader__.load({
         signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
-        available: '可用余额',
+        accountBalance: '账户余额',
         usage: '查询用量', topUp: '充值', retry: '重试',
         signOut: '退出登录', switchAccount: '切换账号', cancelLogin: '取消登录',
         confirmSignOut: '退出后，使用当前账号的整数云模型需要重新登录',
@@ -228,10 +229,11 @@ window.__ModuleLoader__.load({
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
         retryModels: '重试连接', manageKey: '管理 API 密钥',
         modelRetry: '整数云模型连接失败',
-        apiKey: 'API Key', switchKey: '选择密钥', switchingKey: '正在切换…',
+        apiKey: 'API 密钥', keyBalance: '密钥余额', unlimitedKey: '不限额', keyBalanceUnavailable: '暂不可用',
+        switchKey: '选择密钥', switchingKey: '正在切换…',
         defaultKey: '默认密钥', ownedKeys: '我的密钥', assignedKeys: '他人分配',
-        disabledKey: '已停用', expiredKey: '已过期', unknownKey: '已选 Key',
-        keyListFailed: 'API Key 列表加载失败', selectedKeyUnavailable: '当前 API Key 不可用，请切换 Key',
+        disabledKey: '已停用', expiredKey: '已过期', unknownKey: '已选密钥',
+        keyListFailed: 'API 密钥列表加载失败', selectedKeyUnavailable: '当前 API 密钥不可用，请切换密钥',
         switchKeyFailed: '切换失败：', switchKeyRetry: '请重试',
         reauthenticate: '重新登录', reauthenticateKeySwitch: '重新登录会先退出当前账号，并打开浏览器',
         switchKeyUnavailable: '密钥不可用',
@@ -244,7 +246,7 @@ window.__ModuleLoader__.load({
         signedIn: 'Signed in', signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',
-        available: 'Available balance',
+        accountBalance: 'Account balance',
         usage: 'View usage', topUp: 'Top up', retry: 'Retry',
         signOut: 'Sign out', switchAccount: 'Switch account', cancelLogin: 'Cancel sign-in',
         confirmSignOut: 'Sign back in to use this account’s Integer Cloud models again.',
@@ -252,7 +254,8 @@ window.__ModuleLoader__.load({
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
         retryModels: 'Retry connection', manageKey: 'Manage API keys',
         modelRetry: 'Could not connect to Integer Cloud models',
-        apiKey: 'API key', switchKey: 'Choose key', switchingKey: 'Switching…',
+        apiKey: 'API key', keyBalance: 'Key balance', unlimitedKey: 'Unlimited', keyBalanceUnavailable: 'Unavailable',
+        switchKey: 'Choose key', switchingKey: 'Switching…',
         defaultKey: 'Default key', ownedKeys: 'My keys', assignedKeys: 'Assigned by others',
         disabledKey: 'Disabled', expiredKey: 'Expired', unknownKey: 'Selected key',
         keyListFailed: 'Could not load API keys', selectedKeyUnavailable: 'The current API key is unavailable. Switch keys to continue.',
@@ -625,6 +628,13 @@ window.__ModuleLoader__.load({
 
       const keyUnavailable = view?.modelStatus === 'key' || walletModelStatus === 'key'
       const keyLoading = view === undefined && loading
+      const quotaBalance = selected?.id === current?.id ? selected?.quotaBalance : undefined
+      const limited = typeof quotaBalance === 'string'
+      const balance = limited
+        ? new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', {
+          style: 'currency', currency: 'CNY', maximumFractionDigits: 10,
+        }).format(quotaBalance)
+        : t(quotaBalance === null ? 'unlimitedKey' : loading ? 'loading' : 'keyBalanceUnavailable')
       const switchErrorText = switchError
         && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
       const dismissSwitchError = () => setSwitchError(undefined)
@@ -652,6 +662,10 @@ window.__ModuleLoader__.load({
               onClose: () => setOpen(false), onSelect: id => { if (!busy && !loading) void select(id) },
             }),
           ),
+        ),
+        current !== undefined && createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
+          createElement('span', null, t('keyBalance')),
+          createElement('span', { className: limited ? 'zhengshuyun-account-amount' : undefined }, balance),
         ),
         switchError && !needsSignIn && createElement('div', {
           className: 'zhengshuyun-account-key-feedback',
@@ -766,8 +780,8 @@ window.__ModuleLoader__.load({
       const currency = new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', { style: 'currency', currency: wallet.currency })
       return section(identity, keyCard, card(
         createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
-          createElement('span', null, t('available')),
-          createElement('span', { className: 'zhengshuyun-account-available' }, currency.format(wallet.availableAmount)),
+          createElement('span', null, t('accountBalance')),
+          createElement('span', { className: 'zhengshuyun-account-amount' }, currency.format(wallet.availableAmount)),
         ),
         walletActions,
       ))

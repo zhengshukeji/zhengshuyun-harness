@@ -25,7 +25,7 @@ function keySecret(data) {
   return { status: 'ready', id: data.id, key: data.plaintextApiKey }
 }
 
-/** 以用途区分两个平台分页接口，返回可向界面公开的元数据。 */
+/** 读取可向界面公开的密钥元数据。余额为 null 时不限额，缺失时未知。 */
 export async function readKeyOptions(source, token, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const now = Date.now()
@@ -39,11 +39,14 @@ export async function readKeyOptions(source, token, signal) {
     for (const row of page.records) {
       if (!isKeyChoice({ source, id: row?.id }) || row.groupMode === 'NONE' || typeof row.name !== 'string') continue
       const status = row.enabled !== true ? 'disabled' : Date.parse(row.expiresAt) <= now ? 'expired' : 'ready'
+      const { quotaBalance } = row
       keys.push({
         source: source === 'owned' && row.name === desktopKeyName ? 'default' : source,
         id: row.id, name: row.name, status,
         masked: row.maskedApiKey === 'sk-xxxxxx' ? row.maskedApiKey : undefined,
         ownerName: source === 'assigned' && typeof row.ownerName === 'string' ? row.ownerName : undefined,
+        quotaBalance: quotaBalance === null || (typeof quotaBalance === 'string' && /^-?\d+(?:\.\d+)?$/u.test(quotaBalance))
+          ? quotaBalance : undefined,
       })
     }
     if (pageNumber >= page.totalPage) return { status: 'ready', keys }
