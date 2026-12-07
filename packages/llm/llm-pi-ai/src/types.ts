@@ -10,12 +10,12 @@ export interface PiAiRequestHeaderContext extends Readonly<Pick<GenerateOptions<
 }
 
 /**
- * 为 HTTP 请求选择专用的应用标识。
+ * 按提供商和目标地址决定是否拒绝 HTTP 重定向。
  * @param provider - 提供商路由，未命名的模型发现草稿可能没有路由。
  * @param url - 提供商基地址或实际 HTTP 请求地址。
- * @returns 专用应用标识，或 undefined 以保留默认标识。
+ * @returns true 表示拒绝重定向，undefined 表示沿用默认行为。
  */
-export type PiAiUserAgentResolver = (
+export type PiAiRedirectGuard = (
   provider: string | undefined,
   url: string,
-) => string | undefined
+) => true | undefined

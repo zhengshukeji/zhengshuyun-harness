@@ -1,4 +1,5 @@
 /** 在 Host 读取可选 Key、绑定授权和支持工具调用的文本模型。 */
+import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { readPlatform } from './logto.mjs'
 
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
@@ -94,19 +95,17 @@ export function isDesktopProvider(provider) {
 }
 
 /**
- * 使用桌面应用传给 Host 的版本标识整数云线上模型请求。
+ * 拒绝整数云线上模型网关的重定向，避免随重定向转发模型请求。
  * @param provider - 提供商路由。
  * @param url - 网关基地址或实际请求地址。
- * @returns 整数云线上路由的 User-Agent，其余路由保留原值。
+ * @returns {true | undefined} 匹配整数云线上模型路由时返回 true。
  */
-export function gatewayUserAgent(provider, url) {
+export function rejectGatewayRedirects(provider, url) {
   if (!isDesktopProvider(provider)) return undefined
   const target = URL.parse(url)
   if (target?.origin !== 'https://zhengshuyun.com'
     || (target.pathname !== '/v1' && !target.pathname.startsWith('/v1/'))) return undefined
-  const version = process.env.DSH_CLIENT_VERSION
-  if (version === undefined || version === '') throw new Error('整数云桌面应用缺少 DSH_CLIENT_VERSION')
-  return `zhengshuyun-harness/${version}`
+  return true
 }
 
 const reasoningLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -203,11 +202,10 @@ export class DesktopKeyRejected extends DesktopModelRequestError {}
 export async function readDesktopModels(key, baseURL, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const url = `${baseURL}/models`
-  const userAgent = gatewayUserAgent('zhengshuyun', url)
   const response = await fetch(url, {
     headers: {
       Authorization: `Bearer ${key}`,
-      ...(userAgent === undefined ? {} : { 'User-Agent': userAgent }),
+      ...attributionHeaders(),
     },
     redirect: 'error',
     signal: deadline,

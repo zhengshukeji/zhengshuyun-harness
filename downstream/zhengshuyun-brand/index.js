@@ -2,8 +2,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
-  checkAssignedKey, defaultModelId, DesktopKeyRejected, DesktopModelRequestError, gatewayUserAgent, isDesktopProvider, isKeyChoice,
-  provisionDesktopKey, readDesktopModels, readKeyOptions, retiredManualProvider, revealSelectedKey, withGatewayMessages,
+  checkAssignedKey, defaultModelId, DesktopKeyRejected, DesktopModelRequestError, isDesktopProvider, isKeyChoice,
+  provisionDesktopKey, readDesktopModels, readKeyOptions, rejectGatewayRedirects, retiredManualProvider, revealSelectedKey, withGatewayMessages,
 } from './models.mjs'
 
 export const inject = ['connection', 'credentials']
@@ -66,7 +66,7 @@ export function apply(ctx) {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
   })
   if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
-  ctx.on('llm-pi-ai/request-user-agent', gatewayUserAgent)
+  ctx.on('llm-pi-ai/reject-redirects', rejectGatewayRedirects)
   const clientId = process.env.DSH_DESKTOP_DEV_APP === '1'
     ? process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId
     : logtoClientId

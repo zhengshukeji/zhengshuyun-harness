@@ -9,7 +9,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
-import { LlmRuntime, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { LlmRuntime, userAgent, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import * as PiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { apply } from '../../../downstream/zhengshuyun-brand/index.js'
@@ -40,7 +40,6 @@ async function boot(
   vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
   vi.stubEnv('ZHENGSHUYUN_LOGTO_CLIENT_ID', id)
   vi.stubEnv('ZHENGSHUYUN_API_ORIGIN', undefined)
-  vi.stubEnv('DSH_CLIENT_VERSION', 'test')
   vi.stubGlobal('fetch', (url: URL | string, init: RequestInit) => fetch(new URL(url), init.signal!, new Headers(init.headers), init))
   const directory = await mkdtemp(join(tmpdir(), 'dsh-zhengshuyun-account-'))
   const ctx = new Context()
@@ -159,6 +158,28 @@ it('links a disabled desktop key to key management and recovers after retry', as
   expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({ modelStatus: 'ready' })
   expect(app.connected()).toBe(true)
   expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云')
+})
+
+it('uses the shared User-Agent and rejects redirects for Integer Cloud model requests', async () => {
+  const requests: { path: string; userAgent: string | null; redirect: RequestRedirect | undefined }[] = []
+  const app = await boot((url, _signal, headers, init) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    requests.push({ path: url.pathname, userAgent: headers.get('user-agent'), redirect: init.redirect })
+    if (url.pathname === '/v1/models') return catalog()
+    expect(url.pathname).toBe('/v1/chat/completions')
+    return Response.json({ error: { message: '模型暂不可用' } }, { status: 400 })
+  })
+
+  expect(await (await app.request('?models')).json()).toMatchObject({ modelStatus: 'ready' })
+  const discovered = await app.llm.discoverModels('llm-pi-ai', {
+    provider: 'zhengshuyun', api: 'openai-completions', baseURL: 'https://zhengshuyun.com/v1', apiKey: 'sk-probe',
+  })
+  expect(discovered).toMatchObject([{ id: 'deepseek-flash' }])
+  expect(await modelFinish(app.llm)).toMatchObject({ type: 'finish', reason: { kind: 'error' } })
+  expect(requests).toEqual(['/v1/models', '/v1/models', '/v1/chat/completions'].map(path => ({
+    path, userAgent: userAgent(), redirect: 'error',
+  })))
 })
 
 it('groups Gemini streaming models and sends native requests with the desktop key', async () => {

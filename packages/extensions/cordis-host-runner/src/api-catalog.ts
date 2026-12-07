@@ -6778,20 +6778,20 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'message', description: 'the stored record with its per-chat sequence number.' }],
   },
   {
+    name: 'llm-pi-ai/reject-redirects',
+    mode: 'bail',
+    signature: '\'llm-pi-ai/reject-redirects\'(provider: string | undefined, url: string): true | undefined',
+    summary: '为 OpenAI 兼容推理或模型发现请求拒绝重定向。',
+    description: '为 OpenAI 兼容推理或模型发现请求拒绝重定向。',
+    parameters: [{ name: 'provider', description: '已知的提供商路由，模型发现草稿可能未命名。' }, { name: 'url', description: '提供商基地址或实际 HTTP 请求地址。' }],
+  },
+  {
     name: 'llm-pi-ai/request-headers',
     mode: 'waterfall',
     signature: '\'llm-pi-ai/request-headers\'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers',
     summary: 'Prepare headers for one pi-ai inference call, excluding model discovery.',
     description: 'Prepare headers for one pi-ai inference call, excluding model discovery. Listeners run synchronously and must call next(); they may edit only the request-owned headers and must not retain them. Throws fail the call with REQUEST_HEADERS before inference I/O. Harness attribution wins afterward. Non-TypeError messages are user-visible and must exclude secrets. TypeError details and non-Error values are replaced with safe guidance.',
     parameters: [{ name: 'request', description: 'immutable routing metadata from the exact prepared call.' }, { name: 'headers', description: 'fresh profile headers, shared only within this dispatch.' }, { name: 'next', description: 'continue header preparation through the remaining listeners.' }],
-  },
-  {
-    name: 'llm-pi-ai/request-user-agent',
-    mode: 'bail',
-    signature: '\'llm-pi-ai/request-user-agent\'(provider: string | undefined, url: string): string | undefined',
-    summary: '为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。',
-    description: '为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。',
-    parameters: [{ name: 'provider', description: '已知的提供商路由，模型发现草稿可能未命名。' }, { name: 'url', description: '提供商基地址或实际 HTTP 请求地址。' }],
   },
   {
     name: 'llm/adapters-updated',

@@ -114,7 +114,7 @@ kind: "package-reference"
 
 ### 设计理念
 
-后端负责反馈授权、身份和关闭。共享 OTel 服务负责通道创建、字节和条数调度、记录构造、JSON 传输、压缩与重试。Resource 身份携带 `APP_IDENTITY` 中的 `service.name` / `service.version` 以及匿名 `user.id`；scope 保留本包的名称和版本。
+后端负责反馈授权、身份和关闭。共享 OTel 服务负责通道创建、字节和条数调度、记录构造、JSON 传输、压缩与重试。Resource 身份携带 `service.name: deepseek-harness`、取自 `APP_IDENTITY` 的 `service.version` 和匿名 `user.id`；scope 保留本包的名称和版本。
 
 ### 源码地图
 

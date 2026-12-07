@@ -114,7 +114,7 @@ This section explains the backend's composition; the observable behavior is full
 
 ### Design concept
 
-The backend owns feedback authorization, identity, and shutdown. The shared OTel service owns channel creation, byte/count scheduling, record construction, JSON transport, compression, and retries. Resource identity carries `service.name`/`service.version` from `APP_IDENTITY` and anonymous `user.id`; the scope retains this package’s name and version.
+The backend owns feedback authorization, identity, and shutdown. The shared OTel service owns channel creation, byte/count scheduling, record construction, JSON transport, compression, and retries. Resource identity carries `service.name: deepseek-harness`, the package version from `APP_IDENTITY` as `service.version`, and anonymous `user.id`; the scope retains this package’s name and version.
 
 ### Source map
 

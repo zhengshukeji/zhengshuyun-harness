@@ -184,7 +184,7 @@ Config 更新严格验证发生变化的 provider。初始加载将已存储的�
 
 该事件覆盖有无 Session id 的推理调用及辅助调用，不用于模型发现。贡献器异常或无效 HTTP 标头会在推理发送前以 `REQUEST_HEADERS` 使调用失败，不发送部分准备好的请求。失败信息包含 provider 和贡献器的顶层错误消息，该消息必须排除凭据与标头值。原生标头校验可能在 `TypeError` 中回显值，因此 TypeError 详情与非 Error 抛出值改用安全的排查提示；嵌套 cause 仍附在抛出的错误上，但不会复制到公开失败信息中。贡献不会改变消息、工具 schema 或 Session 日志。直接使用 `PiAiAdapter` 的调用方可提供等效的 `prepareHeaders` 回调。
 
-同步的 `llm-pi-ai/request-user-agent` 事件可以为 OpenAI 兼容推理或联网模型查询选择 `product/version` 标识。监听器按提供商和目标地址匹配，可能分别收到基地址和实际 HTTP 地址。返回 `undefined` 保留默认标识。使用专用标识的请求拒绝重定向。
+插件可通过同步的 `llm-pi-ai/reject-redirects` 事件拒绝指定 OpenAI 兼容推理或联网模型查询的重定向。按提供商和目标地址匹配，返回 `true` 拒绝重定向，返回 `undefined` 沿用请求的默认行为。推理请求会检查基地址和实际 HTTP 地址。
 
 ### 源码地图
 

@@ -66,8 +66,8 @@ import { conversationUpdates, createModels, getSupportedThinkingLevels } from '.
 import { toStreamChunks } from './stream.ts'
 import { bindThinkingToPrefix } from './prefix-binding.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
-import type { PiAiRequestHeaderContext, PiAiUserAgentResolver } from './types.ts'
-import { fetchWithUserAgent } from './request-attribution.ts'
+import type { PiAiRedirectGuard, PiAiRequestHeaderContext } from './types.ts'
+import { fetchWithRedirectGuard } from './request-redirect.ts'
 
 /**
  * Initially active declaration added to an Anthropic request whose projected
@@ -122,8 +122,8 @@ export interface PiAiAdapterOptions {
    * @returns headers to pass to pi-ai after applying Harness attribution.
    */
   prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers
-  /** 在实际 HTTP 发送前按目标选择专用 User-Agent。 */
-  resolveUserAgent?: PiAiUserAgentResolver
+  /** 为选定的 OpenAI 兼容请求拒绝重定向。 */
+  rejectRedirects?: PiAiRedirectGuard
   /** Resolve the optional durable attachment service at request time. */
   resolveAttachments?: () => AttachmentStore | undefined
   /** Bridge one attachment reference into the current model-tool execution world. */
@@ -502,7 +502,7 @@ export class PiAiAdapter extends LlmAdapter {
         this.config.onThinkingOmitted?.({ provider: options.provider, model: options.model, count })
       })
       const providerFetch = model.api === 'openai-completions' || model.api === 'openai-responses'
-        ? fetchWithUserAgent(options.provider, model.baseUrl, this.config.resolveUserAgent)
+        ? fetchWithRedirectGuard(options.provider, model.baseUrl, this.config.rejectRedirects)
         : undefined
       // The last response decides: pi-ai reports each one, and a call it
       // resends ends on the response to the request it sent last.

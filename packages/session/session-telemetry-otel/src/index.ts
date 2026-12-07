@@ -331,7 +331,7 @@ export class OpenTelemetrySessionBackend extends SessionTelemetryBackend {
       ...(config.processor === undefined ? {} : { processor: config.processor }),
       ...(config.maxRequestBytes === undefined ? {} : { maxRequestBytes: config.maxRequestBytes }),
       resourceAttributes: {
-        'service.name': APP_IDENTITY.product,
+        'service.name': 'deepseek-harness',
         'service.version': APP_IDENTITY.version,
         'user.id': getOrCreateAnonymousUserId(),
       },

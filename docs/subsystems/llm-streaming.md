@@ -315,7 +315,7 @@ Retry configuration resolves before route registration into an immutable discrim
 
 ## `AppIdentity` — app attribution
 
-The static public application identity every adapter sends to providers ([`packages/llm/llm/src/attribution.ts`](../../packages/llm/llm/src/attribution.ts)). `attributionHeaders(identity?)` maps it to the standard `User-Agent` header only; OpenRouter-specific app attribution headers are intentionally not supported by this contract. The default `APP_IDENTITY` sources its version from the package manifest; every field is a public product fact - no secrets, paths, session ids, or per-user identifiers, and nothing per-request may influence the values. `APP_IDENTITY.suffix` reads `DSH_USER_AGENT_SUFFIX` on each use, and `userAgent()` appends it after the comment; a value that is not an RFC 9110 product token fails the request. The `dsh` launcher sets it to `dsh-profile/<profile>` before any plugin loads, percent-encoding profile-name bytes outside `tchar` and `%` itself, so Desktop sends `deepseek-harness/<version> (+<url>) dsh-profile/desktop` and a profile named `my web` sends `dsh-profile/my%20web`. A dsh subagent child reports its own profile, because child processes do not inherit `DSH_*` variables.
+The static public application identity every adapter sends to providers ([`packages/llm/llm/src/attribution.ts`](../../packages/llm/llm/src/attribution.ts)). `attributionHeaders(identity?)` maps it to the standard `User-Agent` header only; OpenRouter-specific app attribution headers are intentionally not supported by this contract. The default `APP_IDENTITY` sources its version from the package manifest; every field is a public product fact - no secrets, paths, session ids, or per-user identifiers, and nothing per-request may influence the values. `APP_IDENTITY.suffix` reads `DSH_USER_AGENT_SUFFIX` on each use, and `userAgent()` appends it after the comment; a value that is not an RFC 9110 product token fails the request. The `dsh` launcher sets it to `dsh-profile/<profile>` before any plugin loads, percent-encoding profile-name bytes outside `tchar` and `%` itself, so Desktop sends `zhengshuyun-harness/<version> (+<url>) dsh-profile/desktop` and a profile named `my web` sends `dsh-profile/my%20web`. A dsh subagent child reports its own profile, because child processes do not inherit `DSH_*` variables.
 
 ```ts type-equiv
 /**
@@ -1323,6 +1323,25 @@ Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
 
 ### `llm-pi-ai/*` events
 
+<a id="llm-pi-aireject-redirects--bail"></a>
+
+#### `llm-pi-ai/reject-redirects` — bail
+
+为 OpenAI 兼容推理或模型发现请求拒绝重定向。
+
+```ts cordis-catalog
+/**
+ * 为 OpenAI 兼容推理或模型发现请求拒绝重定向。
+ * @mode bail
+ * @param provider - 已知的提供商路由，模型发现草稿可能未命名。
+ * @param url - 提供商基地址或实际 HTTP 请求地址。
+ * @returns true 表示拒绝重定向，undefined 表示沿用默认行为。
+ */
+'llm-pi-ai/reject-redirects'(provider: string | undefined, url: string): true | undefined
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
+
 <a id="llm-pi-airequest-headers--waterfall"></a>
 
 #### `llm-pi-ai/request-headers` — waterfall
@@ -1344,25 +1363,6 @@ Prepare headers for one pi-ai inference call, excluding model discovery. Listene
  * @returns headers passed to pi-ai after Harness attribution is applied.
  */
 'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers
-```
-
-Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
-
-<a id="llm-pi-airequest-user-agent--bail"></a>
-
-#### `llm-pi-ai/request-user-agent` — bail
-
-为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。
-
-```ts cordis-catalog
-/**
- * 为 OpenAI 兼容推理或模型发现提供专用 User-Agent。使用专用标识的请求拒绝重定向。
- * @mode bail
- * @param provider - 已知的提供商路由，模型发现草稿可能未命名。
- * @param url - 提供商基地址或实际 HTTP 请求地址。
- * @returns 非空 product/version，或 undefined 以保留默认标识。
- */
-'llm-pi-ai/request-user-agent'(provider: string | undefined, url: string): string | undefined
 ```
 
 Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)

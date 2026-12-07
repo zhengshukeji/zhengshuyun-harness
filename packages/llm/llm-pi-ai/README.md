@@ -184,7 +184,7 @@ Plugins can contribute model-hidden transport metadata through the synchronous `
 
 This event covers inference calls with or without a Session id, including auxiliary calls, but excludes model discovery. A contributor exception or invalid HTTP header fails the call with `REQUEST_HEADERS` before inference dispatch; no partially prepared request is sent. The failure identifies the provider and includes the contributor's top-level error message, which must exclude credentials and header values. Native header validation can echo values in a `TypeError`, so TypeError details and non-Error throws receive safe guidance instead; nested causes remain attached to the thrown error but are not copied into the public failure. Contributions do not change messages, tool schemas, or the Session log. Direct `PiAiAdapter` consumers can supply the equivalent `prepareHeaders` callback.
 
-The synchronous `llm-pi-ai/request-user-agent` event selects a `product/version` token for an OpenAI-compatible inference call or a live model listing. Match the provider and its destination. The resolver may be called for the base URL and again for the actual HTTP URL. Returning `undefined` preserves the normal attribution. Requests carrying a custom token reject redirects.
+The synchronous `llm-pi-ai/reject-redirects` event lets a plugin reject redirects for a selected OpenAI-compatible inference call or live model listing. Match the provider and destination, then return `true` to reject redirects or `undefined` to leave the request policy unchanged. Inference checks the base URL and the actual HTTP URL.
 
 ### Source map
 
