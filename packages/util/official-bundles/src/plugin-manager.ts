@@ -1,8 +1,8 @@
 /** The package names the plugin manager protects, hides, orders, or marks experimental. */
 
 /**
- * Plugin packages the plugin manager refuses to disable or remove. A bundle that contains one is read-only as well.
- * Removing a name drops only this `management-required` refusal. The manager's own
+ * Plugin packages the plugin manager refuses to disable or remove, because management itself needs them; a bundle that
+ * contains one is read-only as well. Removing a name drops only this `management-required` refusal; the manager's own
  * entry, installation-carried bundles, and unaddressable rows stay protected by their own rules.
  */
 export const PROTECTED_PLUGINS: ReadonlySet<string> = new Set([
