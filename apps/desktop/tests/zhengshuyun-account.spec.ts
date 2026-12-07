@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -202,7 +203,7 @@ it('uses the highest-priority supported reasoning level and keeps explicit sessi
     ['with-minimal', ['minimal'], 'minimal'],
     ['without-reasoning', [], undefined],
   ] as const
-  const effortsSent: string[] = []
+  const completionBodies: unknown[] = []
   const app = await boot((url, _signal, _headers, init) => {
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
@@ -212,7 +213,8 @@ it('uses the highest-priority supported reasoning level and keeps explicit sessi
       })) })
     }
     expect(url.pathname).toBe('/v1/chat/completions')
-    effortsSent.push(JSON.parse(String(init.body)).reasoning_effort)
+    assert(typeof init.body === 'string')
+    completionBodies.push(JSON.parse(init.body))
     return Response.json({ error: { message: '请求结束' } }, { status: 400 })
   })
   await app.request('?models')
@@ -226,7 +228,7 @@ it('uses the highest-priority supported reasoning level and keeps explicit sessi
   for await (const chunk of manual.stream({ ...manual.config, messages: [] })) {
     if (chunk.type === 'finish') break
   }
-  expect(effortsSent).toEqual(['high', 'low'])
+  expect(completionBodies).toMatchObject([{ reasoning_effort: 'high' }, { reasoning_effort: 'low' }])
   const disabled = await app.llm.prepareCall({
     provider, model: 'with-max', reasoningEffort: brandString<ReasoningEffortId>('off'),
   })
@@ -289,7 +291,11 @@ it('lists only safe model Key metadata across both pages', async () => {
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     if (url.pathname === '/v1/models') return catalog()
-    const { page } = JSON.parse(String(init.body))
+    assert(typeof init.body === 'string')
+    const body: unknown = JSON.parse(init.body)
+    assert(body !== null && typeof body === 'object' && 'page' in body)
+    const { page } = body
+    assert(page !== null && typeof page === 'object' && 'pageSize' in page && 'pageNumber' in page)
     expect(page.pageSize).toBe(100)
     if (url.pathname.endsWith('/assigned-api-keys/page')) {
       return platform({ pageNumber: 1, totalPage: 1, records: [
@@ -304,7 +310,9 @@ it('lists only safe model Key metadata across both pages', async () => {
       { id: 11, name: 'Personal', maskedApiKey: 'sk-xxxxxx', plaintextApiKey: 'sk-owned', enabled: false, groupMode: 'CUSTOM' },
     ] })
   })
-  const { activeKey, keys, keyOptionsStatus } = await (await app.request('?keys')).json()
+  const result: unknown = await (await app.request('?keys')).json()
+  assert(result !== null && typeof result === 'object' && 'activeKey' in result && 'keys' in result && 'keyOptionsStatus' in result)
+  const { activeKey, keys, keyOptionsStatus } = result
   expect({ activeKey, keys, keyOptionsStatus }).toMatchInlineSnapshot(`
     {
       "activeKey": {
