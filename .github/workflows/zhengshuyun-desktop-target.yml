@@ -34,10 +34,6 @@ jobs:
           node-version: '^24.22.3'
           cache: pnpm
 
-      - name: 检查 Rosetta 能否运行 Intel 程序
-        if: inputs.target == 'mac-x64'
-        run: arch -x86_64 /usr/bin/true
-
       - name: 准备 Windows 试装包配置
         if: runner.os == 'Windows'
         shell: pwsh

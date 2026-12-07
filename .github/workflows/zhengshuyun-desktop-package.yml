@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [mac-arm64, mac-x64, win-x64]
+        target: [mac-arm64, win-x64]
     permissions:
       contents: read
       id-token: write

@@ -37,7 +37,7 @@ Run `dev:desktop` from the root `package.json` in IDEA with Node `24.22.3` or an
 
 The welcome screen and Dock use the Integer Cloud images in `macos/`. The macOS development app loads the bundle from this directory, so a fresh development profile can open the welcome screen directly.
 
-## Package the macOS desktop app
+## Package the Apple silicon Mac desktop app
 
 Build an unpacked application for local installation checks from the repository root.
 
@@ -45,11 +45,11 @@ Build an unpacked application for local installation checks from the repository 
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable and pass the Integer Cloud release version with `--build-version`. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
+The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` with the same environment variable and pass the Integer Cloud release version with `--build-version`. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
 
 The signed and notarized release provides **Check for updates** in the application menu. Users confirm the download and installation separately. Unsigned or unnotarized packages can check the version manually and open the [Integer Cloud desktop download page](https://zhengshuyun.com/harness) when a newer version is available.
 
-Find the versioned DMG, ZIP, ZIP blockmap, and `stable-mac.yml` in `apps/desktop/.desktop-build/targets/mac-<arch>-zhengshuyun/artifacts/`. Upload these files to the matching `zhengshuyun-harness/mac-arm64/` or `zhengshuyun-harness/mac-x64/` directory on `assets.zhengshuyun.com`. Preserve the generated filenames. Update `latest.dmg` in that directory with the new DMG for the website. Publish `stable-mac.yml` after the versioned files are reachable, then refresh the CDN entries for `stable-mac.yml` and `latest.dmg`. Keep prior versions under their versioned filenames.
+Find the versioned DMG, ZIP, ZIP blockmap, and `stable-mac.yml` in `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/artifacts/`. Upload these files to the `zhengshuyun-harness/mac-arm64/` directory on `assets.zhengshuyun.com`. Preserve the generated filenames. Update `latest.dmg` in that directory with the new DMG for the website. Publish `stable-mac.yml` after the versioned files are reachable, then refresh the CDN entries for `stable-mac.yml` and `latest.dmg`. Keep prior versions under their versioned filenames.
 
 ## Package the Windows x64 desktop app
 
@@ -68,7 +68,7 @@ The installed application and shortcut are named 整数云. The Windows installe
 
 After packaging an installer, its output directory includes `version.json` with the installer version. Run the corresponding `package:desktop:*:unsigned` command for an unsigned installer. Its output is under `unsigned-artifacts/`. Upload the installer and update `latest.dmg` or `latest.exe` for the matching architecture. Once the download is reachable, upload `version.json` to the same OSS directory and refresh its CDN entry. In-app updates for signed releases continue to use `stable-mac.yml` or `stable.yml`.
 
-Update the [changelog](../../CHANGELOG.md) before tagging a release. The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package.yml) takes the desktop app version from the `v<version>` tag. The bundled Harness uses the workspace package version. When packaging an installer manually, pass the release version with `--build-version`. Apple Silicon Mac, Intel Mac and Windows x64 build and publish independently. Both Mac installers build on Apple Silicon, with Rosetta running the Intel executables. Once a target passes its packaging checks, its [publish job](../../.github/workflows/zhengshuyun-desktop-target.yml) uses temporary credentials to upload that target’s latest installer and then its `version.json`. The browser saves the versioned filename from the `Content-Disposition` header. The `ALIYUN_OIDC_PROVIDER_ARN` and `ALIYUN_OSS_ROLE_ARN` repository variables select the provider and role for uploads.
+Update the [changelog](../../CHANGELOG.md) before tagging a release. The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package.yml) takes the desktop app version from the `v<version>` tag. The bundled Harness uses the workspace package version. When packaging an installer manually, pass the release version with `--build-version`. Apple silicon Mac and Windows x64 build and publish independently. Once a target passes its packaging checks, its [publish job](../../.github/workflows/zhengshuyun-desktop-target.yml) uses temporary credentials to upload that target’s latest installer and then its `version.json`. The browser saves the versioned filename from the `Content-Disposition` header. The `ALIYUN_OIDC_PROVIDER_ARN` and `ALIYUN_OSS_ROLE_ARN` repository variables select the provider and role for uploads.
 
 ## Desktop sign-in
 
