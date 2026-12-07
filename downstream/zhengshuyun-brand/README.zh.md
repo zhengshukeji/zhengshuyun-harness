@@ -82,7 +82,7 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 左下角菜单和「账号」页共用整数云登录状态。从欢迎页或账号菜单登录后，侧栏会自动显示头像和昵称，折叠时只显示头像。打开菜单会刷新账号，选择「登录」会打开浏览器。账号资料来自 `/api/v1/me/detail`。「账号」页同时读取 `/api/v1/me/wallet/detail`，余额加载失败时仍显示账号。
 
-左下角菜单和「设置 → 通用设置 → 更新」的「检查更新」调用桌面外壳的更新检查；左下角菜单的「邀请奖励」「帮助文档」「联系客服」「关于我们」分别在系统浏览器打开[邀请奖励页](https://zhengshuyun.com/console/referral)、[帮助文档](https://zhengshuyun.com/docs)、[整数云客服页](https://zhengshuyun.com/contact)和[关于我们](https://zhengshuyun.com/about)。桌面端未登录时也可使用。
+「设置 → 通用设置 → 版本与更新」显示已安装的整数云桌面端版本，与更新弹窗中的当前版本一致。左下角菜单和通用设置中的「检查更新」调用桌面外壳的更新检查。左下角菜单的「邀请奖励」「帮助文档」「联系客服」「关于我们」分别在系统浏览器打开[邀请奖励页](https://zhengshuyun.com/console/referral)、[帮助文档](https://zhengshuyun.com/docs)、[整数云客服页](https://zhengshuyun.com/contact)和[关于我们](https://zhengshuyun.com/about)。桌面端未登录时也可使用。
 
 左下角菜单和「账号」页都提供退出登录，确认后清除本机授权、Key 选择和已存储的整数云 Key。「账号」页也可切换账号，确认后先退出，再通过 Logto 重新登录。取消新账号登录后，桌面端处于未登录状态。
 

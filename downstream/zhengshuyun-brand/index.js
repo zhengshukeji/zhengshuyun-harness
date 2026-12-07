@@ -62,11 +62,19 @@ export function apply(ctx) {
     return { ...config, transcriptView: config?.transcriptView ?? 'detailed' }
   })
   ctx.provide('zhengshuyunChatDefaults', true)
+  const isDesktopHost = process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected
+  // 打包版的桌面外壳通过 DSH_CLIENT_VERSION 将安装版本传给 Host。
+  const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'
+    ? process.env.DSH_CLIENT_VERSION
+    : undefined
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
     table.push({ kind: 'global', name: '__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__', value: true })
+    if (desktopVersion !== undefined) {
+      table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_VERSION__', value: desktopVersion })
+    }
   })
-  if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
+  if (!isDesktopHost) return
   ctx.on('llm-pi-ai/reject-redirects', rejectGatewayRedirects)
   const clientId = process.env.DSH_DESKTOP_DEV_APP === '1'
     ? process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId

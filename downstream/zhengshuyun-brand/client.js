@@ -470,6 +470,10 @@ window.__ModuleLoader__.load({
               margin-inline-start: auto;
             }
             button.zhengshuyun-account-danger { color: var(--dsw-alias-state-error-primary); }
+            .zhengshuyun-current-version {
+              padding: 16px 0;
+              overflow-wrap: anywhere;
+            }
             .zhengshuyun-update-row {
               display: flex;
               align-items: center;
@@ -841,6 +845,11 @@ window.__ModuleLoader__.load({
     function resolveDesktopUpdates() {
       const updates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates : undefined
       return typeof updates?.open === 'function' ? updates : undefined
+    }
+
+    function DesktopVersionRow({ t, version }) {
+      return createElement('div', { className: 'zhengshuyun-current-version zhengshuyun-update-row-title' },
+        t('general.currentVersion', { version }))
     }
 
     function DesktopUpdateRow({ t }) {
@@ -1414,6 +1423,13 @@ window.__ModuleLoader__.load({
             }),
           }, SidebarMoreActions))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
+        const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__
+        if (typeof desktopVersion === 'string') {
+          ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+            name: 'settings.general.group.updates.item', id: 'current-version', priority: -1, order: 101, locale: 'settings',
+            inject: () => ({ version: desktopVersion }),
+          }, DesktopVersionRow))
+        }
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
         const account = createSnapshotStore({ status: 'loading' })
         const action = createSnapshotStore({})
