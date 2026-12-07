@@ -1,12 +1,6 @@
 # AGENTS.md
 
-DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
-
-## 整数云下游开发
-
-优先使用下游插件、配置和现有扩展点。确实无法实现时，先评估改动 DeepSeek 官方代码的必要性和影响，向用户说明，经明确同意后再改。
-
-开发、联调和验证涉及整数云时，全程使用线上服务 `https://zhengshuyun.com`。只有用户明确允许本机调试时，才可使用本机整数云服务。
+DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.<br>**整数云下游开发**。优先用下游插件、配置和现有扩展点。现有扩展点无法满足需求时，先说明修改官方源码的必要性和影响，经用户明确同意后再改。整数云开发、联调和验证使用线上服务`https://zhengshuyun.com`。本机调试须经用户明确同意。
 
 ## Coding standards
 
