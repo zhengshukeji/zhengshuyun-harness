@@ -55,20 +55,21 @@ jobs:
       - name: 安装锁定依赖
         run: pnpm install --frozen-lockfile
 
-      - name: 构建无签名安装包
-        shell: bash
-        env:
-          PACKAGE_SCRIPT: ${{ matrix.script }}
+      - name: 读取桌面端版本
+        id: version
         run: |
-          version="$(node --input-type=module <<'JS'
+          node --input-type=module -e "
+          import { appendFileSync } from 'node:fs'
           import { valid } from 'semver'
           const tag = process.env.GITHUB_REF_NAME
           const version = valid(tag?.slice(1))
-          if (version === null || tag !== `v${version}`) throw new Error('标签必须为 v<版本号>')
-          process.stdout.write(version)
-          JS
-          )"
-          pnpm run "$PACKAGE_SCRIPT" -- --build-version "$version"
+          if (version === null || tag !== 'v' + version) throw new Error('标签必须为 v<版本号>')
+          appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\n')
+          "
+
+      # Windows 使用默认的 PowerShell，避免 Git Bash 的 tar 把盘符当作远程主机。
+      - name: 构建无签名安装包
+        run: pnpm run "${{ matrix.script }}" -- --build-version "${{ steps.version.outputs.version }}"
 
       - name: 保留试装包到 Actions
         uses: actions/upload-artifact@v7.0.1
