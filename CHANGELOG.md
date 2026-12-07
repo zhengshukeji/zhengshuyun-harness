@@ -1,5 +1,13 @@
 # 变更日志
 
+## v1.2.0
+
+### 2026-12-07
+
+- 内置 DeepSeek Harness 更新到 `0.2.3-alpha.4`，整数云桌面端继续单独编号。
+- 模型请求统一使用 `zhengshuyun-harness` 作为 User-Agent 的产品名，覆盖整数云和第三方模型服务。
+- Apple 芯片 Mac、Intel Mac 和 Windows x64 的官网最新版下载地址保持固定，下载的安装包文件名带版本号。
+
 ## v1.1.0
 
 ### 2026-12-07
