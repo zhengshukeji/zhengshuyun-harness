@@ -420,7 +420,7 @@ window.__ModuleLoader__.load({
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
     const {
       Button, Menu, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
-      IconChevronsUpDownOutlineRegular, IconSettingsOutlineRegular,
+      IconChevronsUpDownOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
       IconUserOutlineRegular, IconUserOutlineMedium,
       IconUsersOutlineRegular, IconWarningOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -434,7 +434,8 @@ window.__ModuleLoader__.load({
     const contactUrl = 'https://zhengshuyun.com/contact'
     const accountMessages = {
       zh: {
-        menu: '账号菜单', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
+        menu: '账号菜单', settings: '设置', checkUpdates: '检查更新', checkUpdatesFailed: '检查更新失败，请稍后重试',
+        contactSupport: '联系客服', close: '关闭', cancel: '取消',
         nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
@@ -460,7 +461,9 @@ window.__ModuleLoader__.load({
         switchKeySignedOut: '登录已失效', switchKeyTimeout: '请求超时',
       },
       en: {
-        menu: 'Account menu', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
+        menu: 'Account menu', settings: 'Settings', checkUpdates: 'Check for updates',
+        checkUpdatesFailed: 'Could not check for updates. Try again.',
+        contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
         nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         signedIn: 'Signed in', signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
@@ -669,7 +672,10 @@ window.__ModuleLoader__.load({
       const action = useAction(value => value)
       const signedIn = view.status === 'credential-stored'
       const [open, setOpen] = useState(false)
+      const [updateCheckError, setUpdateCheckError] = useState(0)
       const trigger = useRef(null)
+      const desktopUpdates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates : undefined
+      const canCheckUpdates = typeof desktopUpdates?.open === 'function'
       const settingsWasOpen = useRef(false)
       useEffect(() => {
         if (settingsOpen && !settingsWasOpen.current) void operations.refreshAccount()
@@ -703,6 +709,9 @@ window.__ModuleLoader__.load({
             { id: 'account', label: t('nav'), icon: createElement(IconUserOutlineRegular, { size: 14 }) },
             { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
               ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+            ...(canCheckUpdates
+              ? [{ id: 'check-updates', label: t('checkUpdates'), icon: createElement(IconRefreshOutlineRegular, { size: 14 }) }]
+              : []),
             { id: 'contact-support', label: t('contactSupport'), icon: createElement(IconUsersOutlineRegular, { size: 14 }) },
             { type: 'separator', id: 'auth-separator' },
             ...(signedIn
@@ -715,12 +724,18 @@ window.__ModuleLoader__.load({
             trigger.current?.focus()
             if (id === 'account') openSettings('account')
             else if (id === 'settings') openSettings('general')
+            else if (id === 'check-updates') {
+              void desktopUpdates?.open().catch(() => { setUpdateCheckError(seq => seq + 1) })
+            }
             else if (id === 'contact-support') openExternal(contactUrl)
             else if (id === 'signin') void operations.signIn()
             else operations.requestConfirmation('logout')
           },
         }),
         createElement(AccountDialogs, { action, operations, t }),
+        updateCheckError > 0 && createElement(Toast, {
+          key: updateCheckError, text: t('checkUpdatesFailed'), onDone: () => setUpdateCheckError(0),
+        }),
       )
     }
 
