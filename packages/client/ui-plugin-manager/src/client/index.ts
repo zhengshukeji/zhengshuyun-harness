@@ -90,12 +90,14 @@ export const PANEL_ID = 'plugins' as MainPanelId
 export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout', 'remoteAccess', 'modules']
 
 /**
- * Contribute the Plugins entry to the sidebar with the management page it
- * opens, and keep it current on the Host's change events, while the current
- * Peer may list the installed bundles.
+ * Register the management page and its Settings link while the current Peer may
+ * list the installed bundles. The deployment can hide the sidebar shortcut.
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: ClientContext): void {
+  const hideSidebarShortcut = (globalThis as typeof globalThis & {
+    __DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__?: boolean
+  }).__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__ === true
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-plugin-manager: dictionaries')
   const t = ctx.locale.bind(NS)
   installPluginReference(ctx, t)
@@ -183,12 +185,14 @@ export function apply(ctx: ClientContext): void {
         inject: (): PluginsSettingsLinkInjected => ({ openPlugins: openList }),
       }, PluginsSettingsLink))
     })
-    yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-      name: 'sidebar.panellist',
-      id: PANEL_ID,
-      order: 0,
-      label: () => t('panel'),
-      locale: NS,
-    }, PluginsPanelIcon))
+    if (!hideSidebarShortcut) {
+      yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+        name: 'sidebar.panellist',
+        id: PANEL_ID,
+        order: 0,
+        label: () => t('panel'),
+        locale: NS,
+      }, PluginsPanelIcon))
+    }
   })
 }

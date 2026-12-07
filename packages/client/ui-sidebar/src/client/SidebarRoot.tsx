@@ -98,7 +98,7 @@ function PanelRow({
         <button type="button" className={css.panelUnpin} aria-label={unpinLabel} onClick={(event) => {
           // Unpin is rendered only while this navigation also renders More.
           const navigation = event.currentTarget.closest('nav') as HTMLElement
-          const more = navigation.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
+          const more = navigation.querySelector(`.${css.moreAnchor} button`) as HTMLButtonElement
           focusWithoutRing(more)
           setPinned(id, false)
         }}>
@@ -409,6 +409,7 @@ export function SidebarRoot({
                   renderFactorySlot={renderFactorySlot}
                 />
               ))}
+              {renderSlot('sidebar.panellist.shortcuts', { wide })}
               {hasEntryActions && (
                 <PanelMoreMenu
                   wide={wide}

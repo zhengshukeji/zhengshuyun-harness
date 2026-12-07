@@ -64,6 +64,7 @@ export function apply(ctx) {
   ctx.provide('zhengshuyunChatDefaults', true)
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
+    table.push({ kind: 'global', name: '__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__', value: true })
   })
   if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
   ctx.on('llm-pi-ai/reject-redirects', rejectGatewayRedirects)

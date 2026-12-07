@@ -1,4 +1,4 @@
-/** 在工作区保留原有布局，只替换品牌所在的插槽。 */
+/** 注册整数云工作区的品牌、工具入口和账号界面。 */
 window.__ModuleLoader__.load({
   id: '@zhengshuyun/dsh-brand',
   meta() {
@@ -8,6 +8,66 @@ window.__ModuleLoader__.load({
           text: () => `
             .zhengshuyun-brand-text { white-space: nowrap; font-weight: 500; }
             .zhengshuyun-brand-mark { display: block; flex: none; }
+            .zhengshuyun-sidebar-shortcuts {
+              display: flex;
+              flex-direction: column;
+            }
+            .zhengshuyun-toolbox-menu-anchor {
+              display: flex;
+              flex-direction: column;
+            }
+            .zhengshuyun-sidebar-shortcut {
+              display: flex;
+              align-items: center;
+              gap: var(--dsh-sidebar-label-gap);
+              box-sizing: border-box;
+              width: 100%;
+              min-height: 32px;
+              margin: 0;
+              padding: 5px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+              border: 0;
+              border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
+              border-radius: var(--dsw-radius-md);
+              background: transparent;
+              background-clip: padding-box;
+              color: var(--dsw-alias-label-primary);
+              font: inherit;
+              line-height: 22px;
+              text-align: left;
+              text-decoration: none;
+              cursor: pointer;
+            }
+            .zhengshuyun-sidebar-shortcuts[data-wide='false'] .zhengshuyun-sidebar-shortcut {
+              justify-content: center;
+              width: 36px;
+              height: 36px;
+              padding: 0;
+              border-inline: 0;
+            }
+            @media (hover: hover) {
+              .zhengshuyun-sidebar-shortcut:hover { background-color: var(--dsw-alias-interactive-bg-hover); }
+            }
+            .zhengshuyun-sidebar-shortcut[aria-expanded='true'] {
+              background-color: var(--dsw-alias-interactive-bg-hover);
+            }
+            .zhengshuyun-sidebar-shortcut:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: -2px;
+            }
+            .zhengshuyun-sidebar-shortcut > svg { flex: none; }
+            .zhengshuyun-sidebar-shortcut-label {
+              flex: 1;
+              min-width: 0;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+            }
+            /* 侧栏「更多」已有定制服务入口时隐藏上游空状态文案，并统一弹窗宽度与工具箱一致。 */
+            [role='menu']:has([data-zhengshuyun-more-action]) [role='status'] { display: none; }
+            [data-anchor-side]:has([data-zhengshuyun-more-action]) {
+              width: max-content;
+              min-width: min(anchor-size(width), calc(100vw - 24px));
+            }
             .zhengshuyun-sidebar-brand {
               display: inline-flex;
               align-items: center;
@@ -451,25 +511,46 @@ window.__ModuleLoader__.load({
     const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
     const {
-      Button, Menu, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
-      IconChevronsUpDownOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
+      Button, Menu, MenuItemButton, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
+      IconChevronsUpDownOutlineRegular, IconDataOutlineRegular, IconEnhanceOutlineRegular, IconHubOutlineRegular,
+      IconInfoOutlineRegular, IconLayersOutlineRegular, IconPluginPinwheelOutlineRegular,
+      IconRefreshOutlineRegular, IconQuestionOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
       IconUserOutlineRegular, IconUserOutlineMedium,
       IconUsersOutlineRegular, IconWarningOutlineRegular,
     } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = {
-      zh: { name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？' },
-      en: { name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?' },
+      zh: {
+        name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
+        skills: '技能库', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
+        plugins: '插件', softwareCustomization: '定制服务',
+      },
+      en: {
+        name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
+        skills: 'Skills library', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
+        plugins: 'Plugins', softwareCustomization: 'Custom services',
+      },
     }
+    const softwareUrl = 'https://zhengshuyun.com/software'
+    const toolboxLinks = [
+      { id: 'skills', url: 'https://zhengshuyun.com/tools/skills', icon: IconSkillOutlineRegular },
+      { id: 'canvas', url: 'https://zhengshuyun.com/tools/canvas', icon: IconLayersOutlineRegular },
+      { id: 'leaderboard', url: 'https://zhengshuyun.com/ai/leaderboard', icon: IconDataOutlineRegular },
+      { id: 'toolboxHome', url: 'https://zhengshuyun.com/tools', icon: IconHubOutlineRegular, separatorBefore: true },
+    ]
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
+    const referralUrl = 'https://zhengshuyun.com/console/referral'
+    const docsUrl = 'https://zhengshuyun.com/docs'
     const contactUrl = 'https://zhengshuyun.com/contact'
+    const aboutUrl = 'https://zhengshuyun.com/about'
     const accountMessages = {
       zh: {
         menu: '账号菜单', settings: '设置', checkUpdates: '检查更新',
         checkUpdatesDescription: '检查并获取整数云桌面端最新版本',
         checkUpdatesFailed: '检查更新失败，请稍后重试',
-        contactSupport: '联系客服', close: '关闭', cancel: '取消',
+        referral: '邀请奖励', helpDocs: '帮助文档',
+        contactSupport: '联系客服', aboutUs: '关于我们', close: '关闭', cancel: '取消',
         nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
@@ -498,7 +579,8 @@ window.__ModuleLoader__.load({
         menu: 'Account menu', settings: 'Settings', checkUpdates: 'Check for updates',
         checkUpdatesDescription: 'Check for the latest Integer Cloud desktop release',
         checkUpdatesFailed: 'Could not check for updates. Try again.',
-        contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
+        referral: 'Referral rewards', helpDocs: 'Documentation',
+        contactSupport: 'Contact support', aboutUs: 'About us', close: 'Close', cancel: 'Cancel',
         nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         signedIn: 'Signed in', signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
@@ -702,6 +784,60 @@ window.__ModuleLoader__.load({
       window.open(url, '_blank', 'noopener,noreferrer')
     }
 
+    function SidebarShortcuts({ wide, t }) {
+      const [open, setOpen] = useState(false)
+      const label = t('toolbox')
+      const items = toolboxLinks.flatMap(entry => [
+        ...(entry.separatorBefore ? [{ type: 'separator', id: `${entry.id}-separator` }] : []),
+        { id: entry.id, icon: createElement(entry.icon, { size: 16 }), label: t(entry.id) },
+      ])
+      const anchor = createElement(Tooltip, { label, disabled: wide || open, delayMs: 500, portal: true },
+        createElement('button', {
+          type: 'button', className: 'zhengshuyun-sidebar-shortcut',
+          'aria-label': label, 'aria-haspopup': 'menu', 'aria-expanded': open,
+          onClick: () => { setOpen(value => !value) },
+        },
+        createElement(IconHubOutlineRegular, { size: wide ? 16 : 18, 'aria-hidden': true }),
+        wide && createElement('span', { className: 'zhengshuyun-sidebar-shortcut-label' }, label)),
+      )
+      return createElement('div', { className: 'zhengshuyun-sidebar-shortcuts', 'data-wide': wide },
+        createElement(Menu, {
+          open, portal: true, autoFocus: true, minWidthFromAnchor: true,
+          className: 'zhengshuyun-toolbox-menu-anchor',
+          anchor, items,
+          onClose: () => { setOpen(false) },
+          onSelect: id => {
+            setOpen(false)
+            const entry = toolboxLinks.find(item => item.id === id)
+            if (entry !== undefined) openExternal(entry.url)
+          },
+        }),
+      )
+    }
+
+    function SidebarMoreActions({ entries, onDismiss, usePluginNavigation, openPlugins, t }) {
+      const hasUnpinned = Array.isArray(entries) && entries.some(entry => !entry.pinned)
+      const canBrowsePlugins = usePluginNavigation(present => present)
+      return createElement(Fragment, null,
+        canBrowsePlugins && createElement(MenuItemButton, {
+          separatorBefore: hasUnpinned,
+          icon: createElement(IconPluginPinwheelOutlineRegular, { size: 16 }),
+          onSelect: () => {
+            onDismiss()
+            openPlugins()
+          },
+        }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('plugins'))),
+        createElement(MenuItemButton, {
+          separatorBefore: !canBrowsePlugins && hasUnpinned,
+          icon: createElement(IconEnhanceOutlineRegular, { size: 16 }),
+          onSelect: () => {
+            onDismiss()
+            openExternal(softwareUrl)
+          },
+        }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('softwareCustomization'))),
+      )
+    }
+
     function resolveDesktopUpdates() {
       const updates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates : undefined
       return typeof updates?.open === 'function' ? updates : undefined
@@ -773,7 +909,11 @@ window.__ModuleLoader__.load({
             ...(canCheckUpdates
               ? [{ id: 'check-updates', label: t('checkUpdates'), icon: createElement(IconRefreshOutlineRegular, { size: 14 }) }]
               : []),
+            { type: 'separator', id: 'links-separator' },
+            { id: 'referral', label: t('referral'), icon: createElement(GiftIcon) },
+            { id: 'help-docs', label: t('helpDocs'), icon: createElement(IconQuestionOutlineRegular, { size: 14 }) },
             { id: 'contact-support', label: t('contactSupport'), icon: createElement(IconUsersOutlineRegular, { size: 14 }) },
+            { id: 'about-us', label: t('aboutUs'), icon: createElement(IconInfoOutlineRegular, { size: 14 }) },
             { type: 'separator', id: 'auth-separator' },
             ...(signedIn
               ? [{ id: 'signout', label: t('signOut'), icon: createElement(LogoutIcon), danger: true, disabled: !!action.busy }]
@@ -788,7 +928,10 @@ window.__ModuleLoader__.load({
             else if (id === 'check-updates') {
               void desktopUpdates?.open().catch(() => { setUpdateCheckError(seq => seq + 1) })
             }
+            else if (id === 'referral') openExternal(referralUrl)
+            else if (id === 'help-docs') openExternal(docsUrl)
             else if (id === 'contact-support') openExternal(contactUrl)
+            else if (id === 'about-us') openExternal(aboutUrl)
             else if (id === 'signin') void operations.signIn()
             else operations.requestConfirmation('logout')
           },
@@ -798,6 +941,16 @@ window.__ModuleLoader__.load({
           key: updateCheckError, text: t('checkUpdatesFailed'), onDone: () => setUpdateCheckError(0),
         }),
       )
+    }
+
+    function GiftIcon() {
+      return createElement('svg', {
+        width: 14, height: 14, viewBox: '-.5 -.5 17 17', fill: 'none',
+        'aria-hidden': true, strokeWidth: ICON_REGULAR_STROKE,
+      }, createElement('path', {
+        vectorEffect: 'non-scaling-stroke', stroke: 'currentColor', strokeLinejoin: 'round',
+        d: 'M2 6.5H14V9H2V6.5ZM3 9V13.5C3 14.05 3.45 14.5 4 14.5H12C12.55 14.5 13 14.05 13 13.5V9M8 6.5V14.5M8 6.5C8 4.4 6.8 2.5 5.2 2.5C4.1 2.5 3.5 3.3 3.5 4.2C3.5 5.6 5.2 6.5 8 6.5ZM8 6.5C8 4.4 9.2 2.5 10.8 2.5C11.9 2.5 12.5 3.3 12.5 4.2C12.5 5.6 10.8 6.5 8 6.5Z',
+      }))
     }
 
     function LoginIcon() {
@@ -1243,6 +1396,23 @@ window.__ModuleLoader__.load({
           }))
         ctx.slots.inject('conversation.hero.brand.mark', () =>
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
+        ctx.slots.inject('sidebar.panellist.shortcuts', () =>
+          ctx.slots.register({ name: 'sidebar.panellist.shortcuts', locale }, SidebarShortcuts))
+        const pluginNavigation = createSnapshotStore(false)
+        ctx.inject(['pluginNavigation'], scope => {
+          scope.effect(() => {
+            pluginNavigation.set(true)
+            return () => { pluginNavigation.set(false) }
+          })
+        })
+        ctx.slots.inject('sidebar.panellist.actions', () =>
+          ctx.slots.register({
+            name: 'sidebar.panellist.actions', id: 'zhengshuyun-more', order: 100, locale,
+            inject: () => ({
+              hooks: { pluginNavigation },
+              openPlugins: () => { ctx.get('pluginNavigation')?.openList() },
+            }),
+          }, SidebarMoreActions))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
         const account = createSnapshotStore({ status: 'loading' })

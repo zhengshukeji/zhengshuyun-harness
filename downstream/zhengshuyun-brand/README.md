@@ -8,11 +8,13 @@ In Settings → General, Work details defaults to Detailed. A previously saved c
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
+The sidebar keeps a **Toolbox** menu entry that links to **Skills library**, **Infinite Canvas**, **Model leaderboard**, and **All tools**, while the **More** menu holds unpinned sidebar panels, **Plugins**, and **Custom services**. The links open in the default browser on desktop and in a new tab on Web.
+
 ## Install
 
 The bundle targets DeepSeek Harness `0.2.3-alpha.3`. Desktop sign-in and model settings use a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
 
-In the Web or desktop workspace, open Plugins, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
+In the Web or desktop workspace, open the plugin manager from Settings, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
 
 ```sh
 dsh plugin --profile web add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
@@ -22,6 +24,8 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 Before installing into the desktop profile, launch the application once and quit it completely. Use Manage dsh command in the application menu to register the bundled `dsh`. Open the workspace again after installation.
 
 ## Plugin protection
+
+Open the plugin manager from Settings. The sidebar's **More** menu restores or opens unpinned sidebar entries.
 
 The Integer Cloud branch treats branding as a built-in component. The Plugins page hides its card and details, and the Host protects its enabled state. The bundle disables Session Log attachments to official DeepSeek model requests and removes the corresponding settings entry.
 
@@ -78,7 +82,7 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and the Account page share the sign-in state. Signing in from the welcome screen or the account menu updates the sidebar avatar and nickname automatically. The collapsed sidebar shows the avatar. Opening the menu refreshes the account, and choosing Sign in opens the browser. The account profile comes from `/api/v1/me/detail`. The Account page also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
-Check for updates in the sidebar menu and in **Settings → General → Updates** triggers the desktop shell update check. Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. Both work while signed out of the desktop app.
+Check for updates in the sidebar menu and in **Settings → General → Updates** triggers the desktop shell update check. **Referral rewards**, **Documentation**, **Contact support**, and **About us** in the sidebar menu open the [referral page](https://zhengshuyun.com/console/referral), [documentation](https://zhengshuyun.com/docs), [Integer Cloud support page](https://zhengshuyun.com/contact), and [about page](https://zhengshuyun.com/about) in the default browser. All work while signed out of the desktop app.
 
 The sidebar menu and the Account page both offer Sign out, which removes the local authorization, key selection, and stored Integer Cloud key after confirmation. The Account page also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 

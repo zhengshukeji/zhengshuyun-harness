@@ -61,6 +61,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'sidebar.panellist.trailing': { kind: 'list'; scope: 'root'; inline: true; owner: SidebarPanelTrailingOwnerProps }
     /** Rows of the panel list's More menu; the sidebar shows More only while this list has registrations. */
     'sidebar.panellist.actions': { kind: 'list'; scope: 'root'; owner: SidebarPanelActionsOwnerProps }
+    /** Deployment shortcuts between the panel rows and the More button. */
+    'sidebar.panellist.shortcuts': { kind: 'single'; scope: 'root'; owner: Pick<SidebarSectionOwnerProps, 'wide'> }
     /**
      * The workspace/session browsing region: section header, search, the
      * grouped/flat session list, and every workspace dialog. Declared by this
@@ -273,6 +275,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
+    | 'sidebar.panellist.shortcuts'
     | 'sidebar.workspaces'
     | 'sidebar.settings'
     | 'sidebar.footer.action'

@@ -7,6 +7,10 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRenderFactories, Pro
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import css from './EntryMenu.module.css'
 
+const hideSidebarPluginShortcuts = (globalThis as typeof globalThis & {
+  __DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__?: boolean
+}).__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__ === true
+
 /** Navigation region whose More menu hosts one registration. */
 export type EntryRegion = 'sidebar' | 'conversation' | 'rightbar'
 
@@ -71,7 +75,7 @@ function EntryMenuRow({ entry, region, onDismiss, onOpen, onPinnedChange, t, ren
 }
 
 /**
- * Render unpinned sidebar entries or folded Conversation Views, followed by discovery and Creator actions.
+ * Render unpinned sidebar entries or folded Conversation Views and the region's available plugin shortcuts.
  * @param props - Owner dismissal callback, injected actions, and localized copy.
  * @returns Menu rows for the region's More menu.
  */
@@ -79,19 +83,25 @@ export function EntryMenuContent({
   entries, onOpen, onPinnedChange, region, onDismiss, usePluginNavigation, browsePlugins, createPlugin, t, renderFactorySlot,
 }: EntryMenuContentProps) {
   const moreEntries = region === 'sidebar' ? entries.filter(entry => !entry.pinned) : region === 'conversation' ? entries : []
+  const showPluginActions = region !== 'sidebar' || !hideSidebarPluginShortcuts
   const browsable = usePluginNavigation(present => present)
   const install = useCallback((): void => { onDismiss(); browsePlugins() }, [browsePlugins, onDismiss])
   const create = useCallback((): void => { onDismiss(); createPlugin() }, [createPlugin, onDismiss])
+  if (!showPluginActions && moreEntries.length === 0) {
+    return <div className={css.emptySidebar} role="status">{t('emptySidebar')}</div>
+  }
   return <>
     {moreEntries.map(entry => <EntryMenuRow key={entry.id} entry={entry} region={region} onDismiss={onDismiss}
       onOpen={onOpen} onPinnedChange={onPinnedChange} t={t} renderFactorySlot={renderFactorySlot} />)}
-    {browsable && <MenuItemButton separatorBefore={moreEntries.length > 0} icon={<IconPluginPinwheelOutlineRegular size={16} />}
+    {showPluginActions && browsable && <MenuItemButton
+      separatorBefore={moreEntries.length > 0}
+      icon={<IconPluginPinwheelOutlineRegular size={16} />}
       onSelect={install}>
       {t('install')}
     </MenuItemButton>}
-    <MenuItemButton icon={<IconPlusOutlineRegular size={16} />} separatorBefore={!browsable && moreEntries.length > 0}
+    {showPluginActions && <MenuItemButton icon={<IconPlusOutlineRegular size={16} />} separatorBefore={!browsable && moreEntries.length > 0}
       onSelect={create}>
       {t('create')}
-    </MenuItemButton>
+    </MenuItemButton>}
   </>
 }
