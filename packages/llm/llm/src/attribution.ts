@@ -80,11 +80,17 @@ export function userAgent(identity: AppIdentity = APP_IDENTITY): string {
  * Build the attribution headers an adapter must send on every provider
  * request. Header names are lowercase (HTTP field names are case-insensitive
  * on the wire).
+ * 整数云安装版使用桌面 Host 提供的应用版本。缺少可用版本时仅发送产品名。
  * @param identity - the identity to send; defaults to {@link APP_IDENTITY} — omission cannot suppress attribution.
  * @returns headers to merge into the provider request (currently just `user-agent`).
  */
 export function attributionHeaders(
   identity: AppIdentity = APP_IDENTITY,
 ): Record<string, string> {
+  if (process.env.DSH_ZHENGSHUYUN_PACKAGED === '1') {
+    const product = 'zhengshuyun-harness'
+    const agent = `${product}/${process.env.DSH_CLIENT_VERSION ?? ''}`
+    return { 'user-agent': PRODUCT.test(agent) ? agent : product }
+  }
   return { 'user-agent': userAgent(identity) }
 }

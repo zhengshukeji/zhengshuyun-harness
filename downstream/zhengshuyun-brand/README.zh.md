@@ -98,4 +98,4 @@ Host 从 `/api/v1/me/desktop-api-keys/provision` 领取默认 Key，将当前使
 
 经确认可使用本机整数云服务时，在 IDEA 的 `dev:desktop` 启动项设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的线上授权地址及受众。
 
-桌面端模型请求和直连模型目录使用上游 Harness 的 `User-Agent`，产品标识为 `deepseek-harness`，版本取自 Harness 包。直连模型目录拒绝重定向。
+整数云桌面安装版在模型请求和直连模型目录的 `User-Agent` 中使用 `zhengshuyun-harness/<已安装版本>`。版本不可用时，产品标识为 `zhengshuyun-harness`。Gemini 请求还会带上 Google SDK 自己的标识。直连模型目录拒绝重定向。

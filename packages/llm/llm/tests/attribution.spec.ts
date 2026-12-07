@@ -66,6 +66,8 @@ describe('DSH_USER_AGENT_SUFFIX', () => {
 })
 
 describe('attributionHeaders', () => {
+  beforeEach(() => { vi.stubEnv('DSH_ZHENGSHUYUN_PACKAGED', undefined) })
+
   it('defaults to the provider-neutral baseline: User-Agent and nothing else', () => {
     expect(attributionHeaders()).toEqual({ 'user-agent': userAgent() })
   })
@@ -74,5 +76,16 @@ describe('attributionHeaders', () => {
     expect(attributionHeaders(forkIdentity)).toEqual({
       'user-agent': 'fork-agent/9.9.9 (+https://example.com/fork-agent)',
     })
+  })
+
+  it.each([
+    ['1.2.2', 'zhengshuyun-harness/1.2.2'],
+    [undefined, 'zhengshuyun-harness'],
+    ['invalid version', 'zhengshuyun-harness'],
+  ])('uses the Integer Cloud installation version %j when available', (version, expected) => {
+    vi.stubEnv('DSH_ZHENGSHUYUN_PACKAGED', '1')
+    vi.stubEnv('DSH_CLIENT_VERSION', version)
+    vi.stubEnv('DSH_USER_AGENT_SUFFIX', 'dsh-profile/desktop')
+    expect(attributionHeaders()).toEqual({ 'user-agent': expected })
   })
 })

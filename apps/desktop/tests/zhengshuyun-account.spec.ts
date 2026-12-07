@@ -9,7 +9,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
-import { LlmRuntime, userAgent, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { LlmRuntime, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import * as PiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { apply } from '../../../downstream/zhengshuyun-brand/index.js'
@@ -160,7 +160,9 @@ it('links a disabled desktop key to key management and recovers after retry', as
   expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云')
 })
 
-it('uses the shared User-Agent and rejects redirects for Integer Cloud model requests', async () => {
+it('sends the installed desktop version and rejects redirects for Integer Cloud model requests', async () => {
+  vi.stubEnv('DSH_ZHENGSHUYUN_PACKAGED', '1')
+  vi.stubEnv('DSH_CLIENT_VERSION', '1.2.2')
   const requests: { path: string; userAgent: string | null; redirect: RequestRedirect | undefined }[] = []
   const app = await boot((url, _signal, headers, init) => {
     if (url.pathname === '/oidc/token') return token()
@@ -178,12 +180,15 @@ it('uses the shared User-Agent and rejects redirects for Integer Cloud model req
   expect(discovered).toMatchObject([{ id: 'deepseek-flash' }])
   expect(await modelFinish(app.llm)).toMatchObject({ type: 'finish', reason: { kind: 'error' } })
   expect(requests).toEqual(['/v1/models', '/v1/models', '/v1/chat/completions'].map(path => ({
-    path, userAgent: userAgent(), redirect: 'error',
+    path, userAgent: 'zhengshuyun-harness/1.2.2', redirect: 'error',
   })))
 })
 
 it('groups Gemini streaming models and sends native requests with the desktop key', async () => {
+  vi.stubEnv('DSH_ZHENGSHUYUN_PACKAGED', '1')
+  vi.stubEnv('DSH_CLIENT_VERSION', '1.2.2')
   const capabilities = { supportsToolCall: true }
+  let requestUserAgent: string | null | undefined
   const app = await boot((url, _signal, headers) => {
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
@@ -194,6 +199,7 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
     ] })
     expect(url.href).toBe('https://zhengshuyun.com/v1beta/models/gemini-both:streamGenerateContent?alt=sse')
     expect(headers.get('x-goog-api-key')).toBe('sk-desktop')
+    requestUserAgent = headers.get('user-agent')
     const chunk = { candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] }, finishReason: 'STOP', index: 0 }] }
     return new Response(`data: ${JSON.stringify(chunk)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
   })
@@ -211,6 +217,7 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
     chunks.push(chunk)
   }
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+  expect(requestUserAgent).toContain('zhengshuyun-harness/1.2.2')
 })
 
 it('uses the highest-priority supported reasoning level and keeps explicit session choices', async () => {
