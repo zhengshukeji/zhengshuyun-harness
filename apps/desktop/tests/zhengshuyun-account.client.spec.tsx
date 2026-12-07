@@ -93,10 +93,9 @@ it('refreshes the key menu on reopening and displays key names without masked va
     throw new Error(`Unexpected account request: ${url}`)
   }))
   const { view } = client.renderSlot('settings.section', { close: vi.fn() }, { only: 'account' })
-  expect(await view.findByText(currentKey.name, { exact: true })).toBeTruthy()
+  const trigger = await view.findByRole('button', { name: currentKey.name })
   expect(view.queryByText(/sk-xxxxxx/)).toBeNull()
 
-  const trigger = view.getByRole('button', { name: '选择密钥' })
   fireEvent.click(trigger)
   const currentOption = await screen.findByRole('menuitem', { name: currentKey.name })
   fireEvent.keyDown(currentOption, { key: 'Escape' })
