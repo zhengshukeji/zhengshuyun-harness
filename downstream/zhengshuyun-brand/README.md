@@ -6,6 +6,8 @@ The Web and desktop workspaces show the Integer Cloud name and logo in the sideb
 
 In Settings → General, Work details defaults to Detailed. A previously saved choice takes priority.
 
+Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
+
 ## Install
 
 The bundle targets DeepSeek Harness `0.2.3-alpha.3`. Desktop sign-in and model settings use a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.

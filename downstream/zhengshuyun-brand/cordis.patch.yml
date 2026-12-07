@@ -21,6 +21,11 @@
 - id: ui-chat
   inject: [zhengshuyunChatDefaults]
 
+- id: agent-team
+  config:
+    maxTasks: 256
+    defaultEnabled: true
+
 - id: ui-settings-models
   config:
     providerCards:
