@@ -70,7 +70,7 @@ export async function* withGatewayMessages(stream, onIssue) {
       continue
     }
     const { failure } = chunk.reason
-    // pi-ai 把标准错误体放在 HTTP 状态后面，保留这个状态及响应里的 message。
+    // SDK 可能在错误正文前加 HTTP 状态；Gemini 也会在正文中给出数字状态码。
     const frame = /^(?:([45]\d\d)[^{}\r\n]*)?(\{[\s\S]*\})$/u.exec(failure.message)
     let error
     if (frame !== null) {
@@ -80,20 +80,24 @@ export async function* withGatewayMessages(stream, onIssue) {
         // 无标准错误体时保留适配器原来的诊断。
       }
     }
-    const status = Number(failure.status ?? frame?.[1])
-    const message = formatBackendMessage(error?.message, failure.status ?? frame?.[1])
+    const httpStatus = failure.status ?? frame?.[1] ?? (typeof error?.code === 'number' ? error.code : undefined)
+    const message = formatBackendMessage(error?.message, httpStatus)
     if (message === undefined) {
       yield chunk
       continue
     }
-    if (status === 401 && error.code === 'invalid_api_key') onIssue?.('key')
-    if (status === 402 && error.code === 'insufficient_quota') {
+    const status = Number(httpStatus)
+    let gatewayCode = error.code
+    if (status === 401 && gatewayCode === 401 && error.status === 'UNAUTHENTICATED') gatewayCode = 'invalid_api_key'
+    if (status === 402 && gatewayCode === 402 && error.status === 'RESOURCE_EXHAUSTED') gatewayCode = 'insufficient_quota'
+    if (status === 401 && gatewayCode === 'invalid_api_key') onIssue?.('key')
+    if (status === 402 && gatewayCode === 'insufficient_quota') {
       // 钱包和 Key 额度用同一个网关错误码，只有钱包错误适用充值入口。
       onIssue?.(error.message.startsWith('钱包可用余额不足') ? 'balance' : 'quota')
     }
     const translated = failure.code === 'AUTH' || failure.code === 'QUOTA'
-    const code = translated && typeof error.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/u.test(error.code)
-      ? `zhengshuyun/${error.code}` : failure.code
+    const code = translated && typeof gatewayCode === 'string' && /^[a-z][a-z0-9_]{0,63}$/u.test(gatewayCode)
+      ? `zhengshuyun/${gatewayCode}` : failure.code
     yield { ...chunk, reason: { ...chunk.reason, failure: { ...failure, message, code } } }
   }
 }
