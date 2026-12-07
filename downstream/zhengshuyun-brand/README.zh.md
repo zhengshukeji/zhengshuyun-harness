@@ -62,7 +62,7 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 各架构完成安装包打包后，产物目录会生成 `version.json`，内容为本次安装包的版本号。未签名的安装包通过对应的 `package:desktop:*:unsigned` 命令生成，产物位于 `unsigned-artifacts/`。先把对应架构的安装包上传并更新 `latest.dmg` 或 `latest.exe`，确认下载可用后再把 `version.json` 上传到同一 OSS 目录并刷新 CDN 缓存。签名版的应用内更新继续使用 `stable-mac.yml` 或 `stable.yml`。
 
-打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)从 `v<版本号>` 标签读取桌面端版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。OSS 任务从 Actions 取三个平台的无签名安装包，先按带版本号的文件名上传，再更新各平台下载入口，最后写入版本清单。它读取仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN`，用指定的身份提供商和角色获取临时上传凭据。
+打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)从 `v<版本号>` 标签读取桌面端版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。OSS 任务从 Actions 取三个平台的无签名安装包，各自上传到对应的最新版下载入口，并通过 `Content-Disposition` 响应头让浏览器用带版本号的文件名保存。三份安装包都上传成功后，任务再写入版本清单。它读取仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN`，用指定的身份提供商和角色获取临时上传凭据。
 
 ## 桌面登录
 

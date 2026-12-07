@@ -50,21 +50,19 @@ for (const item of packages) {
  * 上传单个对象。ossutil 从环境变量读取本次任务的临时凭据。
  * @param {string} file 本地文件路径。
  * @param {string} key OSS 对象路径。
- * @param {string} cacheControl 公网响应的缓存策略。
+ * @param {string} [downloadName] 浏览器保存安装包时使用的文件名。
  */
-function put(file, key, cacheControl) {
+function put(file, key, downloadName) {
   execFileSync('ossutil', [
     'api', 'put-object', '--region', 'cn-hangzhou', '--bucket', 'zhengshuyun-assets',
-    '--key', key, '--body', `file://${file}`, '--cache-control', cacheControl,
+    '--key', key, '--body', `file://${file}`, '--cache-control', 'no-cache',
+    ...(downloadName === undefined ? [] : ['--content-disposition', `attachment; filename="${downloadName}"`]),
   ], { stdio: 'inherit' })
 }
 
 for (const item of packages) {
-  put(item.file, item.prefix + basename(item.file), 'public, max-age=31536000')
+  put(item.file, `${item.prefix}latest.${item.extension}`, basename(item.file))
 }
 for (const item of packages) {
-  put(item.file, `${item.prefix}latest.${item.extension}`, 'no-cache')
-}
-for (const item of packages) {
-  put(item.manifest, item.prefix + desktopVersionMetadataFilename, 'no-cache')
+  put(item.manifest, item.prefix + desktopVersionMetadataFilename)
 }
