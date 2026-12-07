@@ -495,7 +495,7 @@ export async function packageTarget(
         { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
     })
   }
-  const build = brand !== undefined ? ['run', 'build']
+  const build = brand !== undefined ? ['run', 'build:artifacts', '--stage-dsh-docs']
     : invocation.unsigned ? ['run', 'build', '--profile', 'local'] : ['run', 'build:official']
   await execute(build, buildEnv, REPOSITORY_ROOT)
   if (target.platform === 'darwin' || target.platform === 'win32') await execute(['run', 'build:native', '--arch', target.arch], buildEnv)
@@ -555,7 +555,9 @@ export async function packageTarget(
   }
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime'], electronBuilderEnv)
   await execute(['run', 'prepare:packages'], targetEnv)
-  await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
+  // 整数云试装包在最终应用上验证完整运行时，包含 Office 转换和归档完整性。
+  const deferRuntimeSmoke = signPrimaryRuntime || (brand !== undefined && invocation.unsigned)
+  await execute(['run', 'prepare:dsh', ...(deferRuntimeSmoke ? ['--defer-runtime-smoke'] : [])], downloadEnv)
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
   if (invocation.prepareOnly) return
   const buildMacArtifact = (artifact: DesktopPrepackagedArtifact) => execute(
