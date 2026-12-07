@@ -128,9 +128,11 @@ function reply(response, status, title, detail) {
 </html>`)
 }
 
-export async function readPlatform(path, token, signal) {
+export async function readPlatform(path, token, signal, payload) {
   const response = await fetch(new URL(path, platformOrigin()), {
-    method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${token}` }, signal,
+    method: 'POST', redirect: 'error', signal,
+    headers: { Authorization: `Bearer ${token}`, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
   })
   const body = await response.json().catch(error => {
     if (response.ok) throw error

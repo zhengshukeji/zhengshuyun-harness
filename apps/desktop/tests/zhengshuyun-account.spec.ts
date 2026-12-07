@@ -20,8 +20,8 @@ const platform = (data: object): Response => Response.json({ code: 'SUCCESS', da
 const token = (): Response => Response.json({ access_token: 'access', refresh_token: 'rotated', expires_in: 3600 })
 const catalog = (): Response => Response.json({ data: [{ id: 'deepseek-flash', display_name: 'DeepSeek Flash' }] })
 
-async function modelFinish(llm: LlmRuntime) {
-  for await (const chunk of llm.stream({ provider: 'zhengshuyun', model: 'deepseek-flash', messages: [] })) {
+async function modelFinish(llm: LlmRuntime, model = 'deepseek-flash') {
+  for await (const chunk of llm.stream({ provider: 'zhengshuyun', model, messages: [] })) {
     if (chunk.type === 'finish') return chunk
   }
 }
@@ -31,13 +31,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function boot(fetch: (url: URL, signal: AbortSignal, headers: Headers) => Promise<Response> | Response) {
+async function boot(
+  fetch: (url: URL, signal: AbortSignal, headers: Headers, init: RequestInit) => Promise<Response> | Response,
+) {
   vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
   vi.stubEnv('DSH_DESKTOP_DEV_APP', '1')
   vi.stubEnv('ZHENGSHUYUN_LOGTO_CLIENT_ID', id)
   vi.stubEnv('ZHENGSHUYUN_API_ORIGIN', undefined)
   vi.stubEnv('DSH_CLIENT_VERSION', 'test')
-  vi.stubGlobal('fetch', (url: URL | string, init: RequestInit) => fetch(new URL(url), init.signal!, new Headers(init.headers)))
+  vi.stubGlobal('fetch', (url: URL | string, init: RequestInit) => fetch(new URL(url), init.signal!, new Headers(init.headers), init))
   const directory = await mkdtemp(join(tmpdir(), 'dsh-zhengshuyun-account-'))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -56,16 +58,28 @@ async function boot(fetch: (url: URL, signal: AbortSignal, headers: Headers) => 
   await credentials.modifyRecord(grantKey, async () => ({ kind: 'grant', payload: { refreshToken: 'previous', managedKeyId: 7 } }))
   await credentials.set(managedKey, 'sk-desktop')
   await credentials.set(manualKey, 'sk-user')
-  const plugin = ctx.plugin({ inject: ['connection', 'credentials'], apply })
+  const start = () => ctx.plugin({ inject: ['connection', 'credentials'], apply })
+  let plugin = start()
   onTestFinished(() => plugin.dispose())
   await plugin
   const connection = ctx.get('connection') as HostConnectionService
   const handler = connection.createSharedFetchHandler('/api')
-  const request = (query = '', method = 'GET'): Promise<Response> => handler.fetch(
-    new Request(`http://test/api/zhengshuyun/account${query}`, { method }), connection.browserPeer,
+  const request = (query = '', method = 'GET', body?: object): Promise<Response> => handler.fetch(
+    new Request(`http://test/api/zhengshuyun/account${query}`, {
+      method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    }), connection.browserPeer,
   )
   const llm = ctx.get('llm')!
-  return { credentials, llm, request, connected: () => llm.listProviders().some(provider => provider.id === 'zhengshuyun') }
+  return {
+    credentials, llm, request,
+    connected: () => llm.listProviders().some(provider => provider.id === 'zhengshuyun'),
+    async restart() {
+      await plugin.dispose()
+      plugin = start()
+      await plugin
+      await request('?models')
+    },
+  }
 }
 
 it('clears the managed key even when a Logto refresh settles during sign-out', async () => {
@@ -225,4 +239,164 @@ it('offers wallet top-up only for the wallet form of a gateway quota error', asy
   expect(await (await app.request()).json()).toMatchObject({
     modelStatus: 'quota', links: { keyUrl: 'https://zhengshuyun.com/console/api-keys' },
   })
+})
+
+it('lists only safe model Key metadata across both pages', async () => {
+  const app = await boot((url, _signal, _headers, init) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname === '/v1/models') return catalog()
+    const { page } = JSON.parse(String(init.body))
+    expect(page.pageSize).toBe(100)
+    if (url.pathname.endsWith('/assigned-api-keys/page')) {
+      return platform({ pageNumber: 1, totalPage: 1, records: [
+        { id: 42, name: 'Team', maskedApiKey: 'sk-xxxxxx', ownerName: 'Team owner', enabled: true, expiresAt: '2000-01-01T00:00:00Z', groupMode: 'AUTO' },
+      ] })
+    }
+    expect(url.pathname).toBe('/api/v1/me/api-keys/page')
+    return platform({ pageNumber: page.pageNumber, totalPage: 2, records: page.pageNumber === 1 ? [
+      { id: 7, name: '整数云客户端', maskedApiKey: 'sk-xxxxxx', enabled: true, groupMode: 'AUTO' },
+      { id: 99, name: 'Other service', enabled: true, groupMode: 'NONE' },
+    ] : [
+      { id: 11, name: 'Personal', maskedApiKey: 'sk-xxxxxx', plaintextApiKey: 'sk-owned', enabled: false, groupMode: 'CUSTOM' },
+    ] })
+  })
+  const { activeKey, keys, keyOptionsStatus } = await (await app.request('?keys')).json()
+  expect({ activeKey, keys, keyOptionsStatus }).toMatchInlineSnapshot(`
+    {
+      "activeKey": {
+        "id": 7,
+        "source": "default",
+      },
+      "keyOptionsStatus": "ready",
+      "keys": [
+        {
+          "id": 7,
+          "masked": "sk-xxxxxx",
+          "name": "整数云客户端",
+          "source": "default",
+          "status": "ready",
+        },
+        {
+          "id": 11,
+          "masked": "sk-xxxxxx",
+          "name": "Personal",
+          "source": "owned",
+          "status": "disabled",
+        },
+        {
+          "id": 42,
+          "masked": "sk-xxxxxx",
+          "name": "Team",
+          "ownerName": "Team owner",
+          "source": "assigned",
+          "status": "expired",
+        },
+      ],
+    }
+  `)
+})
+
+it('uses the selected Key and catalog after restart, and preserves them when a candidate has no models', async () => {
+  const calls: string[] = []
+  const app = await boot((url, _signal, headers) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname.endsWith('/api-keys/reveal/11')) return platform({ id: 11, plaintextApiKey: 'sk-owned' })
+    if (url.pathname.endsWith('/api-keys/reveal/12')) return platform({ id: 12, plaintextApiKey: 'sk-empty' })
+    const authorization = headers.get('authorization')
+    if (url.pathname === '/v1/models') {
+      if (authorization === 'Bearer sk-empty') return Response.json({ data: [] })
+      if (authorization === 'Bearer sk-owned') return Response.json({ data: [
+        { id: 'owned-model', capabilities: { supportsToolCall: true } },
+      ] })
+      expect(authorization).toBe('Bearer sk-desktop')
+      return catalog()
+    }
+    expect(url.pathname).toBe('/v1/chat/completions')
+    calls.push(authorization ?? '')
+    return Response.json({ error: { message: '请求结束' } }, { status: 400 })
+  })
+  await app.request('?models')
+  expect(await (await app.request('?key', 'POST', { source: 'owned', id: 11 })).json()).toMatchObject({
+    activeKey: { source: 'owned', id: 11 }, switchStatus: 'ready',
+  })
+  expect(await app.credentials.resolve(managedKey)).toBeUndefined()
+  expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['owned-model'])
+  expect(await modelFinish(app.llm)).toMatchObject({ reason: { failure: { code: 'UNKNOWN_MODEL' } } })
+  await modelFinish(app.llm, 'owned-model')
+  expect(await (await app.request('?key', 'POST', { source: 'owned', id: 12 })).json()).toMatchObject({
+    activeKey: { source: 'owned', id: 11 }, switchStatus: 'no-models',
+  })
+  await app.restart()
+  expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['owned-model'])
+  await modelFinish(app.llm, 'owned-model')
+  expect(await (await app.request('?key', 'POST', { source: 'default' })).json()).toMatchObject({
+    activeKey: { source: 'default', id: 7 }, switchStatus: 'ready',
+  })
+  await modelFinish(app.llm)
+  expect(calls).toEqual(['Bearer sk-owned', 'Bearer sk-owned', 'Bearer sk-desktop'])
+})
+
+it('checks assignment before every model call and blocks a still-valid Key after the owner unassigns it', async () => {
+  let assigned = true
+  const calls: string[] = []
+  const unassigned = () => Response.json({ code: 'COMMON_ERROR', message: '密钥不存在或已解除分配' })
+  const app = await boot((url, _signal, headers) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname.endsWith('/assigned-api-keys/reveal/42')) {
+      return assigned ? platform({ id: 42, plaintextApiKey: 'sk-team' }) : unassigned()
+    }
+    if (url.pathname === '/v1/models') return catalog()
+    if (url.pathname.endsWith('/assigned-api-keys/models/list/42')) {
+      expect(headers.get('authorization')).toBe('Bearer access')
+      calls.push('check')
+      return assigned ? Response.json({ code: 'SUCCESS', data: [{ id: 'deepseek-flash' }] }) : unassigned()
+    }
+    expect(url.pathname).toBe('/v1/chat/completions')
+    expect(headers.get('authorization')).toBe('Bearer sk-team')
+    calls.push('chat')
+    return Response.json({ error: { message: '请求结束' } }, { status: 400 })
+  })
+  expect(await (await app.request('?key', 'POST', { source: 'assigned', id: 42 })).json()).toMatchObject({
+    switchStatus: 'ready',
+  })
+  await modelFinish(app.llm)
+  assigned = false
+  expect(await modelFinish(app.llm)).toMatchObject({ reason: { failure: { code: 'AUTH' } } })
+  expect(calls).toEqual(['check', 'chat', 'check'])
+  expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({
+    activeKey: { source: 'assigned', id: 42 }, modelStatus: 'key',
+  })
+})
+
+it('discards a Key switch that is validating its candidate when sign-out starts', async () => {
+  const validationStarted = Promise.withResolvers<undefined>()
+  const validationAborted = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<Response>()
+  const app = await boot((url, signal, headers) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    if (url.pathname.endsWith('/api-keys/reveal/11')) return platform({ id: 11, plaintextApiKey: 'sk-owned' })
+    expect(url.pathname).toBe('/v1/models')
+    if (headers.get('authorization') === 'Bearer sk-owned') {
+      signal.addEventListener('abort', () => { validationAborted.resolve(undefined) }, { once: true })
+      validationStarted.resolve(undefined)
+      return release.promise
+    }
+    return catalog()
+  })
+  onTestFinished(() => { release.resolve(catalog()) })
+  const selection = app.request('?key', 'POST', { source: 'owned', id: 11 })
+  await validationStarted.promise
+  const signOut = app.request('?logout', 'POST')
+  await validationAborted.promise
+  release.resolve(catalog())
+  expect(await (await signOut).json()).toMatchObject({ status: 'signed-out', modelStatus: 'idle' })
+  expect(await (await selection).json()).toMatchObject({ switchStatus: 'cancelled' })
+  expect(await app.credentials.readRecord(grantKey)).toBeUndefined()
+  expect(await app.credentials.resolve(managedKey)).toBeUndefined()
+  expect(await app.credentials.resolve(credentialRef(managedKey.replace(/_7$/u, '_11')))).toBeUndefined()
+  expect(app.connected()).toBe(false)
 })

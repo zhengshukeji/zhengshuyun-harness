@@ -1,4 +1,4 @@
-/** 读取专用 Key 和支持工具调用的文本模型，Key 只交给 Host。 */
+/** 在 Host 读取可选 Key、绑定授权和支持工具调用的文本模型。 */
 import { readPlatform } from './logto.mjs'
 
 /** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
@@ -6,6 +6,70 @@ export const defaultModelId = 'deepseek-flash'
 
 /** 旧版内置手填 Key 路由的 ID，用于识别已保存的配置和默认模型。 */
 export const retiredManualProvider = 'zhengshuyun-manual'
+
+const keyPaths = { owned: '/api/v1/me/api-keys', assigned: '/api/v1/me/assigned-api-keys' }
+const desktopKeyName = '整数云客户端'
+
+/** 校验选择器或本地登录记录中的 Key 标识。 */
+export function isKeyChoice(choice) {
+  return (choice?.source === 'owned' || choice?.source === 'assigned')
+    && Number.isSafeInteger(choice.id) && choice.id > 0
+}
+
+/** 提取有效 Key 响应中的明文，仅由 Host 使用。 */
+function keySecret(data) {
+  if (!Number.isSafeInteger(data?.id) || data.id <= 0
+    || typeof data.plaintextApiKey !== 'string' || !/^sk-[A-Za-z0-9_-]+$/u.test(data.plaintextApiKey)) {
+    throw new Error('无法从整数云获取密钥，请重试')
+  }
+  return { status: 'ready', id: data.id, key: data.plaintextApiKey }
+}
+
+/** 以用途区分两个平台分页接口，返回可向界面公开的元数据。 */
+export async function readKeyOptions(source, token, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  const now = Date.now()
+  const keys = []
+  for (let pageNumber = 1; ; pageNumber += 1) {
+    const result = await readPlatform(`${keyPaths[source]}/page`, token, deadline, { page: { pageNumber, pageSize: 100 } })
+    if (result.expired) return { status: 'signed-out' }
+    const page = result.data
+    if (!Array.isArray(page?.records) || page.pageNumber !== pageNumber
+      || !Number.isSafeInteger(page.totalPage) || page.totalPage < 0) return { status: 'retry' }
+    for (const row of page.records) {
+      if (!isKeyChoice({ source, id: row?.id }) || row.groupMode === 'NONE' || typeof row.name !== 'string') continue
+      const status = row.enabled !== true ? 'disabled' : Date.parse(row.expiresAt) <= now ? 'expired' : 'ready'
+      keys.push({
+        source: source === 'owned' && row.name === desktopKeyName ? 'default' : source,
+        id: row.id, name: row.name, status,
+        masked: row.maskedApiKey === 'sk-xxxxxx' ? row.maskedApiKey : undefined,
+        ownerName: source === 'assigned' && typeof row.ownerName === 'string' ? row.ownerName : undefined,
+      })
+    }
+    if (pageNumber >= page.totalPage) return { status: 'ready', keys }
+  }
+}
+
+function keyAccessFailure(result) {
+  if (result.expired) return { status: 'signed-out' }
+  return { status: result.httpStatus === 200 || result.httpStatus === 403 || result.httpStatus === 404 ? 'key' : 'retry' }
+}
+
+/** 通过登录授权读取指定 Key 的明文。 */
+export async function revealSelectedKey(choice, token, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  const result = await readPlatform(`${keyPaths[choice.source]}/reveal/${choice.id}`, token, deadline)
+  if (result.data === undefined) return keyAccessFailure(result)
+  const key = keySecret(result.data)
+  return key.id === choice.id ? key : { status: 'key' }
+}
+
+/** 每次调用前确认账号仍获分配该 Key，无需读取明文。 */
+export async function checkAssignedKey(id, token, signal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+  const result = await readPlatform(`${keyPaths.assigned}/models/list/${id}`, token, deadline)
+  return Array.isArray(result.data) ? { status: 'ready' } : keyAccessFailure(result)
+}
 
 const desktopRoutes = [
   { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
@@ -113,11 +177,7 @@ export async function provisionDesktopKey(token, signal) {
       message: formatBackendMessage(data?.message ?? message, httpStatus),
     }
   }
-  if (!Number.isSafeInteger(data.id) || data.id <= 0
-    || typeof data.plaintextApiKey !== 'string' || !/^sk-[A-Za-z0-9_-]+$/u.test(data.plaintextApiKey)) {
-    throw new Error('无法从整数云获取桌面端密钥，请检查后端接口后重试')
-  }
-  return { status: 'ready', id: data.id, key: data.plaintextApiKey }
+  return keySecret(data)
 }
 
 /** 网关拒绝本机 Key，Host 可以重新领取专用 Key。 */
