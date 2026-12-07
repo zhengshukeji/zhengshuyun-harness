@@ -130,10 +130,14 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-profile {
               display: flex;
               align-items: center;
-              gap: 14px;
+              flex-wrap: wrap;
+              gap: 12px 14px;
               min-width: 0;
             }
-            .zhengshuyun-account-profile > button {
+            .zhengshuyun-account-profile-actions {
+              display: flex;
+              align-items: center;
+              gap: 8px;
               flex: none;
               margin-inline-start: auto;
             }
@@ -356,51 +360,13 @@ window.__ModuleLoader__.load({
                 background: var(--dsw-alias-bg-module-platform);
               }
             }
-            .zhengshuyun-account-footer {
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              gap: 12px;
-              margin-top: auto;
-              padding-top: 16px;
-              border-top: 0.5px solid var(--dsw-alias-border-l1);
-            }
-            .zhengshuyun-account-footer-action {
-              display: inline-flex;
-              align-items: center;
-              height: 32px;
-              padding: 0 8px;
-              border: 0;
-              border-radius: var(--dsw-radius-sm);
-              background: transparent;
-              color: var(--dsw-alias-label-secondary);
-              font: inherit;
-              font-size: 13px;
-              line-height: 20px;
-              cursor: pointer;
-              transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
-                color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
-            }
-            .zhengshuyun-account-footer-action:first-child { margin-inline-start: -8px; }
-            .zhengshuyun-account-footer-action:last-child:not(:first-child) { margin-inline-end: -8px; }
-            .zhengshuyun-account-footer-action:disabled { cursor: not-allowed; opacity: 0.4; }
-            @media (hover: hover) {
-              .zhengshuyun-account-footer-action:hover:not(:disabled) {
-                background: var(--dsw-alias-interactive-bg-hover);
-                color: var(--dsw-alias-label-primary);
-              }
-            }
-            .zhengshuyun-account-footer-action:focus-visible {
-              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-              outline-offset: 1px;
-            }
-            .zhengshuyun-account-footer-action[data-danger='true'] {
+            button.zhengshuyun-account-danger-outline {
               color: var(--dsw-alias-state-error-primary);
+              --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent);
             }
             @media (hover: hover) {
-              .zhengshuyun-account-footer-action[data-danger='true']:hover:not(:disabled) {
+              button.zhengshuyun-account-danger-outline:hover:not(:disabled) {
                 background: var(--dsw-alias-interactive-bg-hover-danger);
-                color: var(--dsw-alias-state-error-primary);
               }
             }
             .zhengshuyun-account-signed-out {
@@ -1017,11 +983,6 @@ window.__ModuleLoader__.load({
       }, [view.status, revision, authBusy, retryingModels, operations])
 
       const page = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
-      const supportButton = createElement('button', {
-        type: 'button',
-        className: 'zhengshuyun-account-footer-action',
-        onClick: () => openExternal(contactUrl),
-      }, t('contactSupport'))
 
       if (view.status === 'loading') {
         return page(
@@ -1051,7 +1012,6 @@ window.__ModuleLoader__.load({
               onClick: operations.signIn, disabled: !!action.busy,
             }, t('signIn')),
           ),
-          createElement('div', { className: 'zhengshuyun-account-footer' }, supportButton),
         )
       }
 
@@ -1068,11 +1028,19 @@ window.__ModuleLoader__.load({
               : createElement('span', { className: 'zhengshuyun-account-skeleton zhengshuyun-account-skeleton-line', 'aria-label': t('loading') }),
             detail && createElement('div', { className: 'zhengshuyun-account-contact' }, detail),
           ),
-          createElement(Button, {
-            variant: 'outline', size: 'sm',
-            onClick: () => operations.requestConfirmation('switch'),
-            disabled: !!action.busy,
-          }, t('switchAccount')),
+          createElement('div', { className: 'zhengshuyun-account-profile-actions' },
+            createElement(Button, {
+              variant: 'outline',
+              onClick: () => operations.requestConfirmation('switch'),
+              disabled: !!action.busy,
+            }, t('switchAccount')),
+            createElement(Button, {
+              variant: 'outline',
+              className: 'zhengshuyun-account-danger-outline',
+              disabled: !!action.busy,
+              onClick: () => operations.requestConfirmation('logout'),
+            }, t('signOut')),
+          ),
         ),
       )
 
@@ -1124,18 +1092,7 @@ window.__ModuleLoader__.load({
         onKeySwitched: nextModelStatus => setSnapshot(value => value === undefined ? value : { ...value, modelStatus: nextModelStatus }),
       })
 
-      const footer = createElement('div', { className: 'zhengshuyun-account-footer' },
-        supportButton,
-        createElement('button', {
-          type: 'button',
-          className: 'zhengshuyun-account-footer-action',
-          'data-danger': 'true',
-          disabled: !!action.busy,
-          onClick: () => operations.requestConfirmation('logout'),
-        }, t('signOut')),
-      )
-
-      return page(profileCard, walletCard, keyCard, footer)
+      return page(profileCard, walletCard, keyCard)
     }
 
     // 侧栏使用官网同款字标与 HARNESS 徽标，与左侧实心图标保持视觉份量平衡。
