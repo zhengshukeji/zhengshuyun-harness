@@ -105,27 +105,34 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account {
               display: flex;
               flex-direction: column;
-              gap: 14px;
+              gap: 24px;
               min-height: 100%;
               box-sizing: border-box;
-              padding: 10px 0 4px;
+              padding: 10px 0 8px;
               color: var(--dsw-alias-label-primary);
               font-size: 13px;
               line-height: 20px;
             }
+            .zhengshuyun-account-group {
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+              min-width: 0;
+            }
+            .zhengshuyun-account-group-title {
+              margin: 0;
+              color: var(--dsw-alias-label-primary);
+              font-size: 13px;
+              line-height: 22px;
+              font-weight: 500;
+            }
             .zhengshuyun-account-card {
               display: grid;
-              gap: 10px;
-              padding: 18px 20px;
+              gap: 12px;
+              padding: 16px 20px;
               border: 0.5px solid var(--dsw-alias-settings-card-stroke);
               border-radius: var(--dsw-radius-xl);
               background: var(--dsw-alias-settings-card-fill);
-            }
-            .zhengshuyun-account-card-label {
-              color: var(--dsw-alias-label-secondary);
-              font-size: 13px;
-              line-height: 20px;
-              font-weight: 500;
             }
             .zhengshuyun-account-profile {
               display: flex;
@@ -878,76 +885,78 @@ window.__ModuleLoader__.load({
       const dismissSwitchError = () => setSwitchError(undefined)
       const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
       const detail = reason(selected)
-      return createElement('div', { className: 'zhengshuyun-account-card' },
-        createElement('span', { className: 'zhengshuyun-account-card-label' }, t('apiKey')),
-        createElement('div', { className: 'zhengshuyun-account-key-row' },
-          createElement(Menu, {
-            open, portal: true, align: 'start', minWidthFromAnchor: true, autoFocus: !loading,
-            className: 'zhengshuyun-account-key-anchor',
-            listClassName: 'zhengshuyun-account-key-menu',
-            items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
-            selectedId: current && keyId(current),
-            anchor: createElement('button', {
-              type: 'button',
-              ref: keyTrigger,
-              className: 'zhengshuyun-account-key-trigger',
-              'aria-haspopup': 'menu',
-              'aria-expanded': open,
-              'aria-disabled': !!busy || keyLoading,
-              onClick: () => {
-                if (busy || keyLoading) return
-                if (!open) reload()
-                setOpen(!open)
+      return createElement('div', { className: 'zhengshuyun-account-group' },
+        createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('apiKey')),
+        createElement('div', { className: 'zhengshuyun-account-card' },
+          createElement('div', { className: 'zhengshuyun-account-key-row' },
+            createElement(Menu, {
+              open, portal: true, align: 'start', minWidthFromAnchor: true, autoFocus: !loading,
+              className: 'zhengshuyun-account-key-anchor',
+              listClassName: 'zhengshuyun-account-key-menu',
+              items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
+              selectedId: current && keyId(current),
+              anchor: createElement('button', {
+                type: 'button',
+                ref: keyTrigger,
+                className: 'zhengshuyun-account-key-trigger',
+                'aria-haspopup': 'menu',
+                'aria-expanded': open,
+                'aria-disabled': !!busy || keyLoading,
+                onClick: () => {
+                  if (busy || keyLoading) return
+                  if (!open) reload()
+                  setOpen(!open)
+                },
               },
-            },
-              createElement('span', {
-                className: 'zhengshuyun-account-key-name',
-                'data-muted': switching || keyLoading || current === undefined,
-              }, name),
-              detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail),
-              !switching && !keyLoading && limitedBalance !== undefined && createElement('span', {
-                className: 'zhengshuyun-account-key-quota', title: t('keyBalance'),
-              },
-                createElement('span', null, t('keyBalance')),
-                createElement('span', { className: 'zhengshuyun-account-key-amount' }, limitedBalance),
+                createElement('span', {
+                  className: 'zhengshuyun-account-key-name',
+                  'data-muted': switching || keyLoading || current === undefined,
+                }, name),
+                detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail),
+                !switching && !keyLoading && limitedBalance !== undefined && createElement('span', {
+                  className: 'zhengshuyun-account-key-quota', title: t('keyBalance'),
+                },
+                  createElement('span', null, t('keyBalance')),
+                  createElement('span', { className: 'zhengshuyun-account-key-amount' }, limitedBalance),
+                ),
+                !switching && !keyLoading && unlimited && !detail && createElement(Tag, { tone: 'outline' }, t('unlimitedKey')),
+                createElement('span', { className: 'zhengshuyun-account-key-chevron', 'aria-hidden': true },
+                  createElement(IconChevronsUpDownOutlineRegular, { size: 14 })),
               ),
-              !switching && !keyLoading && unlimited && !detail && createElement(Tag, { tone: 'outline' }, t('unlimitedKey')),
-              createElement('span', { className: 'zhengshuyun-account-key-chevron', 'aria-hidden': true },
-                createElement(IconChevronsUpDownOutlineRegular, { size: 14 })),
-            ),
-            onClose: () => setOpen(false),
-            onSelect: id => { if (!busy && !loading) void select(id) },
+              onClose: () => setOpen(false),
+              onSelect: id => { if (!busy && !loading) void select(id) },
+            }),
+            manageKeyUrl && createElement(Button, {
+              variant: 'outline',
+              onClick: () => openExternal(manageKeyUrl),
+            }, t('manageKey')),
+          ),
+          switchError && !needsSignIn && createElement('div', {
+            onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
+          }, createElement(AccountAlert, {
+            message: switchErrorText,
+            action: switchError.status === 'timeout' && createElement(Button, {
+              variant: 'outline', size: 'sm', disabled: !!busy,
+              onClick: () => {
+                keyTrigger.current?.focus()
+                void select(switchError.id)
+              },
+            }, t('retry')),
+          })),
+          loadFailed && createElement(AccountAlert, {
+            message: t('keyListFailed'),
+            action: createElement(Button, { variant: 'outline', size: 'sm', onClick: reload, disabled: !!busy }, t('retry')),
           }),
-          manageKeyUrl && createElement(Button, {
-            variant: 'outline',
-            onClick: () => openExternal(manageKeyUrl),
-          }, t('manageKey')),
+          modelNotice,
+          needsSignIn && createElement(Modal, {
+            open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
+            description: t('reauthenticateKeySwitch'),
+            footer: createElement(Button, {
+              variant: 'primary', 'data-modal-autofocus': true,
+              onClick: () => { dismissSwitchError(); void operations.reauthenticate() },
+            }, t('reauthenticate')),
+          }, createElement('div', { className: 'zhengshuyun-account-key-error' }, switchErrorText)),
         ),
-        switchError && !needsSignIn && createElement('div', {
-          onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
-        }, createElement(AccountAlert, {
-          message: switchErrorText,
-          action: switchError.status === 'timeout' && createElement(Button, {
-            variant: 'outline', size: 'sm', disabled: !!busy,
-            onClick: () => {
-              keyTrigger.current?.focus()
-              void select(switchError.id)
-            },
-          }, t('retry')),
-        })),
-        loadFailed && createElement(AccountAlert, {
-          message: t('keyListFailed'),
-          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: reload, disabled: !!busy }, t('retry')),
-        }),
-        modelNotice,
-        needsSignIn && createElement(Modal, {
-          open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
-          description: t('reauthenticateKeySwitch'),
-          footer: createElement(Button, {
-            variant: 'primary', 'data-modal-autofocus': true,
-            onClick: () => { dismissSwitchError(); void operations.reauthenticate() },
-          }, t('reauthenticate')),
-        }, createElement('div', { className: 'zhengshuyun-account-key-error' }, switchErrorText)),
       )
     }
 
@@ -1061,28 +1070,30 @@ window.__ModuleLoader__.load({
           })
           : undefined
 
-      const walletCard = createElement('div', { className: 'zhengshuyun-account-card' },
-        createElement('span', { className: 'zhengshuyun-account-card-label' }, t('accountBalance')),
-        createElement('div', { className: 'zhengshuyun-account-wallet-row' },
-          !failed && snapshot === undefined
-            ? createElement('span', { className: 'zhengshuyun-account-skeleton', role: 'status', 'aria-label': t('loading') })
-            : failed || wallet == null
-              ? createElement('span', { className: 'zhengshuyun-account-amount', 'data-empty': 'true' }, '—')
-              : createElement('span', { className: 'zhengshuyun-account-amount' },
-                renderHeroAmount(wallet.availableAmount, wallet.currency)),
-          links && createElement('div', { className: 'zhengshuyun-account-wallet-actions' },
-            createElement(Button, { variant: 'outline', onClick: () => openExternal(links.usageUrl) }, t('usage')),
-            createElement(Button, { variant: 'primary', className: 'zhengshuyun-account-topup', onClick: () => openExternal(links.topUpUrl) }, t('topUp')),
+      const walletCard = createElement('div', { className: 'zhengshuyun-account-group' },
+        createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('accountBalance')),
+        createElement('div', { className: 'zhengshuyun-account-card' },
+          createElement('div', { className: 'zhengshuyun-account-wallet-row' },
+            !failed && snapshot === undefined
+              ? createElement('span', { className: 'zhengshuyun-account-skeleton', role: 'status', 'aria-label': t('loading') })
+              : failed || wallet == null
+                ? createElement('span', { className: 'zhengshuyun-account-amount', 'data-empty': 'true' }, '—')
+                : createElement('span', { className: 'zhengshuyun-account-amount' },
+                  renderHeroAmount(wallet.availableAmount, wallet.currency)),
+            links && createElement('div', { className: 'zhengshuyun-account-wallet-actions' },
+              createElement(Button, { variant: 'outline', onClick: () => openExternal(links.usageUrl) }, t('usage')),
+              createElement(Button, { variant: 'primary', className: 'zhengshuyun-account-topup', onClick: () => openExternal(links.topUpUrl) }, t('topUp')),
+            ),
           ),
+          failed && createElement(AccountAlert, {
+            message: t('accountUnavailable'),
+            action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
+          }),
+          !failed && snapshot !== undefined && wallet === null && createElement(AccountAlert, {
+            message: t('walletUnavailable'),
+            action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
+          }),
         ),
-        failed && createElement(AccountAlert, {
-          message: t('accountUnavailable'),
-          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
-        }),
-        !failed && snapshot !== undefined && wallet === null && createElement(AccountAlert, {
-          message: t('walletUnavailable'),
-          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
-        }),
       )
 
       const keyCard = createElement(KeyCard, {
