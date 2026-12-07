@@ -103,46 +103,52 @@ window.__ModuleLoader__.load({
               background: var(--dsw-alias-bg-skeleton);
             }
             .zhengshuyun-account {
-              display: grid;
-              gap: 16px;
-              padding: 8px 0;
+              display: flex;
+              flex-direction: column;
+              gap: 14px;
+              min-height: 100%;
+              box-sizing: border-box;
+              padding: 10px 0 4px;
               color: var(--dsw-alias-label-primary);
               font-size: 13px;
-              line-height: 22px;
+              line-height: 20px;
             }
             .zhengshuyun-account-card {
               display: grid;
-              gap: 8px;
-              padding: 12px 16px;
+              gap: 10px;
+              padding: 18px 20px;
               border: 0.5px solid var(--dsw-alias-settings-card-stroke);
               border-radius: var(--dsw-radius-xl);
               background: var(--dsw-alias-settings-card-fill);
             }
-            .zhengshuyun-account-row {
+            .zhengshuyun-account-card-label {
+              color: var(--dsw-alias-label-secondary);
+              font-size: 13px;
+              line-height: 20px;
+              font-weight: 500;
+            }
+            .zhengshuyun-account-profile {
               display: flex;
               align-items: center;
-              justify-content: space-between;
-              flex-wrap: wrap;
-              gap: 4px 16px;
+              gap: 14px;
               min-width: 0;
             }
-            .zhengshuyun-account-identity {
-              display: flex;
-              align-items: center;
-              gap: 10px;
-              min-width: 0;
-              min-height: 44px;
+            .zhengshuyun-account-profile > button {
+              flex: none;
+              margin-inline-start: auto;
             }
             .zhengshuyun-account-avatar {
               display: grid;
               place-items: center;
               flex: none;
-              width: 32px;
-              height: 32px;
+              box-sizing: border-box;
+              width: 44px;
+              height: 44px;
+              border: 0.5px solid var(--dsw-alias-border-l2);
               border-radius: 50%;
               corner-shape: round;
               overflow: hidden;
-              background: var(--dsw-alias-bg-skeleton);
+              background: var(--dsw-alias-bg-module-platform);
               color: var(--dsw-alias-label-tertiary);
             }
             .zhengshuyun-account-avatar img, .zhengshuyun-account-trigger-avatar img {
@@ -153,43 +159,276 @@ window.__ModuleLoader__.load({
               corner-shape: round;
               object-fit: cover;
             }
-            .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-            .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
-            .zhengshuyun-account-key-detail {
-              flex: 1 1 12rem;
+            .zhengshuyun-account-identity {
+              display: grid;
+              gap: 2px;
               min-width: 0;
-              max-width: 100%;
-              overflow-wrap: anywhere;
-              color: var(--dsw-alias-label-secondary);
             }
-            .zhengshuyun-account-key-detail > .zhengshuyun-account-name { color: var(--dsw-alias-label-primary); }
+            .zhengshuyun-account-title {
+              font-size: 15px;
+              line-height: 22px;
+              font-weight: 500;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-account-contact {
+              color: var(--dsw-alias-label-tertiary);
+              font-size: 13px;
+              line-height: 18px;
+              font-variant-numeric: tabular-nums;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-account-wallet-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 10px 16px;
+              min-height: 36px;
+            }
+            .zhengshuyun-account-amount {
+              display: inline-flex;
+              align-items: baseline;
+              font-size: 28px;
+              line-height: 34px;
+              font-weight: 500;
+              font-variant-numeric: tabular-nums;
+              letter-spacing: -0.02em;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-account-currency {
+              margin-inline-end: 2px;
+              color: var(--dsw-alias-label-secondary);
+              font-size: 18px;
+              line-height: 24px;
+              font-weight: 400;
+              letter-spacing: 0;
+            }
+            .zhengshuyun-account-amount[data-empty='true'] { color: var(--dsw-alias-label-tertiary); }
+            .zhengshuyun-account-skeleton {
+              display: block;
+              width: 112px;
+              height: 30px;
+              margin: 2px 0;
+              border-radius: var(--dsw-radius-sm);
+              background: var(--dsw-alias-bg-skeleton);
+            }
+            .zhengshuyun-account-skeleton-line {
+              width: 120px;
+              height: 18px;
+              margin: 2px 0;
+            }
+            .zhengshuyun-account-wallet-actions {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              flex: none;
+              margin-inline-start: auto;
+            }
+            .zhengshuyun-account-topup { min-width: 72px; font-weight: 500; }
+            .zhengshuyun-account-key-row {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              min-width: 0;
+            }
+            .zhengshuyun-account-key-row > button { flex: none; }
+            .zhengshuyun-account-key-anchor { display: block; flex: 1; min-width: 0; }
+            .zhengshuyun-account-key-trigger {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              box-sizing: border-box;
+              width: 100%;
+              height: 36px;
+              padding: 0 10px 0 12px;
+              border: 0.5px solid var(--dsw-alias-border-l2);
+              border-radius: var(--dsw-radius-md);
+              background: var(--dsw-alias-bg-module-platform);
+              color: var(--dsw-alias-label-primary);
+              font: inherit;
+              text-align: start;
+              cursor: pointer;
+              transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+                border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+            }
+            @media (hover: hover) {
+              .zhengshuyun-account-key-trigger:hover:not([aria-disabled='true']) {
+                background: var(--dsw-alias-interactive-bg-hover);
+                border-color: var(--dsw-alias-border-l3);
+              }
+            }
+            .zhengshuyun-account-key-trigger[aria-expanded='true'] {
+              background: var(--dsw-alias-interactive-bg-hover);
+              border-color: var(--dsw-alias-border-l4);
+            }
+            .zhengshuyun-account-key-trigger:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: 2px;
+            }
+            .zhengshuyun-account-key-trigger[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+            .zhengshuyun-account-key-name {
+              flex: 1;
+              min-width: 0;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+              font-size: 14px;
+              line-height: 20px;
+              font-weight: 500;
+            }
+            .zhengshuyun-account-key-name[data-muted='true'] {
+              color: var(--dsw-alias-label-tertiary);
+              font-weight: 400;
+            }
+            .zhengshuyun-account-key-quota {
+              display: inline-flex;
+              align-items: baseline;
+              gap: 4px;
+              flex: none;
+              color: var(--dsw-alias-label-tertiary);
+              font-size: 12px;
+              line-height: 18px;
+              white-space: nowrap;
+            }
+            .zhengshuyun-account-key-amount {
+              color: var(--dsw-alias-label-secondary);
+              font-weight: 500;
+              font-variant-numeric: tabular-nums;
+            }
+            .zhengshuyun-account-key-chevron {
+              display: inline-flex;
+              flex: none;
+              color: var(--dsw-alias-label-tertiary);
+            }
             .zhengshuyun-account-key-menu { overflow-wrap: anywhere; }
-            .zhengshuyun-account-key-option { display: block; white-space: normal; overflow-wrap: anywhere; }
-            .zhengshuyun-account-key-meta { display: block; color: var(--dsw-alias-label-secondary); }
+            .zhengshuyun-account-key-option {
+              display: flex;
+              align-items: baseline;
+              justify-content: space-between;
+              gap: 12px;
+              min-width: 0;
+            }
+            .zhengshuyun-account-key-option-name {
+              flex: 1;
+              min-width: 0;
+              white-space: normal;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-account-key-meta {
+              flex: none;
+              color: var(--dsw-alias-label-tertiary);
+              font-size: 12px;
+              line-height: 18px;
+              font-variant-numeric: tabular-nums;
+              white-space: nowrap;
+            }
             .zhengshuyun-account-key-error {
               min-width: 0;
               overflow-wrap: anywhere;
             }
-            .zhengshuyun-account-key-feedback {
+            .zhengshuyun-account-alert {
               display: flex;
-              flex-wrap: wrap;
               align-items: center;
-              gap: 4px 8px;
-              min-width: 0;
-              text-align: start;
+              gap: 8px;
+              padding: 9px 12px;
+              border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 22%, transparent);
+              border-radius: var(--dsw-radius-md);
+              background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, transparent);
+              color: var(--dsw-alias-state-error-primary);
               font-size: 12px;
               line-height: 18px;
             }
-            .zhengshuyun-account-key-error-title { font-weight: 500; }
-            .zhengshuyun-account-balance { min-height: 40px; }
-            .zhengshuyun-account-amount {
-              margin-inline-start: auto;
-              font-size: 18px;
-              line-height: 28px;
-              font-weight: 500;
-              font-variant-numeric: tabular-nums;
+            .zhengshuyun-account-alert-icon {
+              display: inline-flex;
+              flex: none;
+            }
+            .zhengshuyun-account-alert-text {
+              flex: 1;
+              min-width: 0;
               overflow-wrap: anywhere;
             }
+            .zhengshuyun-account-alert > button {
+              flex: none;
+              background: var(--dsw-alias-settings-card-fill);
+            }
+            @media (hover: hover) {
+              .zhengshuyun-account-alert > button:hover:not(:disabled) {
+                background: var(--dsw-alias-bg-module-platform);
+              }
+            }
+            .zhengshuyun-account-footer {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 12px;
+              margin-top: auto;
+              padding-top: 16px;
+              border-top: 0.5px solid var(--dsw-alias-border-l1);
+            }
+            .zhengshuyun-account-footer-action {
+              display: inline-flex;
+              align-items: center;
+              height: 32px;
+              padding: 0 8px;
+              border: 0;
+              border-radius: var(--dsw-radius-sm);
+              background: transparent;
+              color: var(--dsw-alias-label-secondary);
+              font: inherit;
+              font-size: 13px;
+              line-height: 20px;
+              cursor: pointer;
+              transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+                color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+            }
+            .zhengshuyun-account-footer-action:first-child { margin-inline-start: -8px; }
+            .zhengshuyun-account-footer-action:last-child:not(:first-child) { margin-inline-end: -8px; }
+            .zhengshuyun-account-footer-action:disabled { cursor: not-allowed; opacity: 0.4; }
+            @media (hover: hover) {
+              .zhengshuyun-account-footer-action:hover:not(:disabled) {
+                background: var(--dsw-alias-interactive-bg-hover);
+                color: var(--dsw-alias-label-primary);
+              }
+            }
+            .zhengshuyun-account-footer-action:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: 1px;
+            }
+            .zhengshuyun-account-footer-action[data-danger='true'] {
+              color: var(--dsw-alias-state-error-primary);
+            }
+            @media (hover: hover) {
+              .zhengshuyun-account-footer-action[data-danger='true']:hover:not(:disabled) {
+                background: var(--dsw-alias-interactive-bg-hover-danger);
+                color: var(--dsw-alias-state-error-primary);
+              }
+            }
+            .zhengshuyun-account-signed-out {
+              flex: 1;
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              gap: 16px;
+              padding: 32px 16px;
+              text-align: center;
+            }
+            .zhengshuyun-account-signed-out-avatar {
+              display: grid;
+              place-items: center;
+              width: 48px;
+              height: 48px;
+              border: 0.5px solid var(--dsw-alias-border-l2);
+              border-radius: 50%;
+              corner-shape: round;
+              background: var(--dsw-alias-bg-module-platform);
+              color: var(--dsw-alias-label-tertiary);
+            }
+            .zhengshuyun-account-signed-out-copy {
+              display: grid;
+              gap: 4px;
+            }
+            .zhengshuyun-account-signed-out-cta { min-width: 96px; font-weight: 500; }
             .zhengshuyun-account-actions {
               display: flex;
               justify-content: flex-end;
@@ -206,7 +445,12 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
-    const { Button, Menu, Modal, Toast, Tooltip, ICON_REGULAR_STROKE, IconSettingsOutlineRegular, IconUserOutlineRegular, IconUserOutlineMedium, IconUsersOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives')
+    const {
+      Button, Menu, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
+      IconChevronsUpDownOutlineRegular, IconSettingsOutlineRegular,
+      IconUserOutlineRegular, IconUserOutlineMedium,
+      IconUsersOutlineRegular, IconWarningOutlineRegular,
+    } = require('@deepseek-ai/dsh-client-ui-primitives')
     const locale = 'zhengshuyunBrand'
     const messages = {
       zh: { name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？' },
@@ -214,6 +458,7 @@ window.__ModuleLoader__.load({
     }
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
+    const contactUrl = 'https://zhengshuyun.com/contact'
     const accountMessages = {
       zh: {
         menu: '账号菜单', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
@@ -227,10 +472,11 @@ window.__ModuleLoader__.load({
         confirmSignOut: '退出后，使用当前账号的整数云模型需要重新登录',
         confirmSwitch: '将先退出当前账号，再打开浏览器登录另一个账号',
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
-        retryModels: '重试连接', manageKey: '管理 API 密钥',
+        retryModels: '重试连接', manageKey: '管理密钥',
         modelRetry: '整数云模型连接失败',
-        apiKey: 'API 密钥', keyBalance: '密钥余额', unlimitedKey: '不限额', keyBalanceUnavailable: '暂不可用',
-        switchKey: '选择密钥', switchingKey: '正在切换…',
+        modelQuota: '整数云模型余额不足',
+        apiKey: 'API 密钥', keyBalance: '密钥余额', unlimitedKey: '不限额',
+        noKey: '未选择密钥', switchingKey: '正在切换…',
         defaultKey: '默认密钥', ownedKeys: '我的密钥', assignedKeys: '他人分配',
         disabledKey: '已停用', expiredKey: '已过期', unknownKey: '已选密钥',
         keyListFailed: 'API 密钥列表加载失败', selectedKeyUnavailable: '当前 API 密钥不可用，请切换密钥',
@@ -252,10 +498,11 @@ window.__ModuleLoader__.load({
         confirmSignOut: 'Sign back in to use this account’s Integer Cloud models again.',
         confirmSwitch: 'The app signs out of this account, then opens the browser to sign in to another account.',
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
-        retryModels: 'Retry connection', manageKey: 'Manage API keys',
+        retryModels: 'Retry connection', manageKey: 'Manage keys',
         modelRetry: 'Could not connect to Integer Cloud models',
-        apiKey: 'API key', keyBalance: 'Key balance', unlimitedKey: 'Unlimited', keyBalanceUnavailable: 'Unavailable',
-        switchKey: 'Choose key', switchingKey: 'Switching…',
+        modelQuota: 'Integer Cloud model balance is insufficient',
+        apiKey: 'API key', keyBalance: 'Key balance', unlimitedKey: 'Unlimited',
+        noKey: 'No key selected', switchingKey: 'Switching…',
         defaultKey: 'Default key', ownedKeys: 'My keys', assignedKeys: 'Assigned by others',
         disabledKey: 'Disabled', expiredKey: 'Expired', unknownKey: 'Selected key',
         keyListFailed: 'Could not load API keys', selectedKeyUnavailable: 'The current API key is unavailable. Switch keys to continue.',
@@ -495,7 +742,7 @@ window.__ModuleLoader__.load({
             trigger.current?.focus()
             if (id === 'account') openSettings('account')
             else if (id === 'settings') openSettings('general')
-            else if (id === 'contact-support') openExternal('https://zhengshuyun.com/contact')
+            else if (id === 'contact-support') openExternal(contactUrl)
             else if (id === 'signin') void operations.signIn()
             else operations.requestConfirmation('logout')
           },
@@ -524,7 +771,31 @@ window.__ModuleLoader__.load({
       }))
     }
 
-    function KeyCard({ t, operations, busy, walletModelStatus, onKeySwitched }) {
+    function AccountAlert({ message, action }) {
+      return createElement('div', { className: 'zhengshuyun-account-alert' },
+        createElement('span', { className: 'zhengshuyun-account-alert-icon', 'aria-hidden': true },
+          createElement(IconWarningOutlineRegular, { size: 14 })),
+        createElement('span', { role: 'status', className: 'zhengshuyun-account-alert-text' }, message),
+        action,
+      )
+    }
+
+    function formatCurrency(value, currency) {
+      return new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', {
+        style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
+      }).format(value)
+    }
+
+    function renderHeroAmount(amount, currency) {
+      return new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', {
+        style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
+      }).formatToParts(amount).map((part, index) =>
+        part.type === 'currency'
+          ? createElement('span', { key: index, className: 'zhengshuyun-account-currency' }, part.value)
+          : createElement(Fragment, { key: index }, part.value))
+    }
+
+    function KeyCard({ t, operations, busy, manageKeyUrl, modelNotice, onKeySwitched }) {
       const [view, setView] = useState()
       const [open, setOpen] = useState(false)
       const [loading, setLoading] = useState(true)
@@ -592,11 +863,14 @@ window.__ModuleLoader__.load({
       ]
       const reason = key => key?.status === 'disabled' ? t('disabledKey') : key?.status === 'expired' ? t('expiredKey') : undefined
       const title = current?.source === 'default' ? defaultKey.name : selected?.name ?? t('unknownKey')
+      const quotaText = key => typeof key?.quotaBalance === 'string'
+        ? formatCurrency(key.quotaBalance, 'CNY')
+        : key?.quotaBalance === null ? t('unlimitedKey') : undefined
       const label = key => {
-        const detail = reason(key)
+        const meta = reason(key) ?? quotaText(key)
         return createElement('span', { className: 'zhengshuyun-account-key-option' },
-          key.name,
-          detail && createElement('span', { className: 'zhengshuyun-account-key-meta' }, detail),
+          createElement('span', { className: 'zhengshuyun-account-key-option-name' }, key.name),
+          meta && createElement('span', { className: 'zhengshuyun-account-key-meta' }, meta),
         )
       }
       const items = []
@@ -626,65 +900,80 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const keyUnavailable = view?.modelStatus === 'key' || walletModelStatus === 'key'
       const keyLoading = view === undefined && loading
+      const switching = busy === 'key'
       const quotaBalance = selected?.id === current?.id ? selected?.quotaBalance : undefined
-      const limited = typeof quotaBalance === 'string'
-      const balance = limited
-        ? new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', {
-          style: 'currency', currency: 'CNY', maximumFractionDigits: 10,
-        }).format(quotaBalance)
-        : t(quotaBalance === null ? 'unlimitedKey' : loading ? 'loading' : 'keyBalanceUnavailable')
+      const limitedBalance = typeof quotaBalance === 'string'
+        ? formatCurrency(quotaBalance, 'CNY')
+        : undefined
+      const unlimited = quotaBalance === null
       const switchErrorText = switchError
         && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
       const dismissSwitchError = () => setSwitchError(undefined)
+      const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
+      const detail = reason(selected)
       return createElement('div', { className: 'zhengshuyun-account-card' },
-        createElement('div', { className: 'zhengshuyun-account-row' },
-          createElement('div', { className: 'zhengshuyun-account-key-detail' },
-            createElement('div', { className: 'zhengshuyun-account-name' }, t('apiKey')),
-            current !== undefined && createElement('div', null, title),
-            reason(selected) && createElement('div', null, reason(selected)),
-          ),
-          createElement('div', { className: 'zhengshuyun-account-actions' },
-            createElement(Menu, {
-              open, portal: true, align: 'end', autoFocus: !loading, listClassName: 'zhengshuyun-account-key-menu',
-              items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
-              selectedId: current && keyId(current),
-              anchor: createElement(Button, {
-                ref: keyTrigger, variant: 'outline', 'aria-haspopup': 'menu', 'aria-expanded': open,
-                'aria-disabled': !!busy || keyLoading,
-                onClick: () => {
-                  if (busy || keyLoading) return
-                  if (!open) reload()
-                  setOpen(!open)
-                },
-              }, t(busy === 'key' ? 'switchingKey' : 'switchKey')),
-              onClose: () => setOpen(false), onSelect: id => { if (!busy && !loading) void select(id) },
-            }),
-          ),
-        ),
-        current !== undefined && createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
-          createElement('span', null, t('keyBalance')),
-          createElement('span', { className: limited ? 'zhengshuyun-account-amount' : undefined }, balance),
+        createElement('span', { className: 'zhengshuyun-account-card-label' }, t('apiKey')),
+        createElement('div', { className: 'zhengshuyun-account-key-row' },
+          createElement(Menu, {
+            open, portal: true, align: 'start', minWidthFromAnchor: true, autoFocus: !loading,
+            className: 'zhengshuyun-account-key-anchor',
+            listClassName: 'zhengshuyun-account-key-menu',
+            items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
+            selectedId: current && keyId(current),
+            anchor: createElement('button', {
+              type: 'button',
+              ref: keyTrigger,
+              className: 'zhengshuyun-account-key-trigger',
+              'aria-haspopup': 'menu',
+              'aria-expanded': open,
+              'aria-disabled': !!busy || keyLoading,
+              onClick: () => {
+                if (busy || keyLoading) return
+                if (!open) reload()
+                setOpen(!open)
+              },
+            },
+              createElement('span', {
+                className: 'zhengshuyun-account-key-name',
+                'data-muted': switching || keyLoading || current === undefined,
+              }, name),
+              detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail),
+              !switching && !keyLoading && limitedBalance !== undefined && createElement('span', {
+                className: 'zhengshuyun-account-key-quota', title: t('keyBalance'),
+              },
+                createElement('span', null, t('keyBalance')),
+                createElement('span', { className: 'zhengshuyun-account-key-amount' }, limitedBalance),
+              ),
+              !switching && !keyLoading && unlimited && !detail && createElement(Tag, { tone: 'outline' }, t('unlimitedKey')),
+              createElement('span', { className: 'zhengshuyun-account-key-chevron', 'aria-hidden': true },
+                createElement(IconChevronsUpDownOutlineRegular, { size: 14 })),
+            ),
+            onClose: () => setOpen(false),
+            onSelect: id => { if (!busy && !loading) void select(id) },
+          }),
+          manageKeyUrl && createElement(Button, {
+            variant: 'outline',
+            onClick: () => openExternal(manageKeyUrl),
+          }, t('manageKey')),
         ),
         switchError && !needsSignIn && createElement('div', {
-          className: 'zhengshuyun-account-key-feedback',
           onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
-        },
-          createElement('div', { role: 'status', className: 'zhengshuyun-account-key-error' }, switchErrorText),
-          switchError.status === 'timeout' && createElement(Button, {
-            size: 'sm', variant: 'outline', disabled: !!busy,
+        }, createElement(AccountAlert, {
+          message: switchErrorText,
+          action: switchError.status === 'timeout' && createElement(Button, {
+            variant: 'outline', size: 'sm', disabled: !!busy,
             onClick: () => {
               keyTrigger.current?.focus()
               void select(switchError.id)
             },
           }, t('retry')),
-        ),
-        keyLoading && createElement('div', { role: 'status' }, t('loading')),
-        loadFailed && createElement('div', { className: 'zhengshuyun-account-row' },
-          createElement('span', { role: 'status' }, t('keyListFailed')),
-          createElement(Button, { variant: 'outline', onClick: reload, disabled: !!busy }, t('retry')),
-        ),
+        })),
+        loadFailed && createElement(AccountAlert, {
+          message: t('keyListFailed'),
+          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: reload, disabled: !!busy }, t('retry')),
+        }),
+        modelNotice,
         needsSignIn && createElement(Modal, {
           open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
           description: t('reauthenticateKeySwitch'),
@@ -693,9 +982,6 @@ window.__ModuleLoader__.load({
             onClick: () => { dismissSwitchError(); void operations.reauthenticate() },
           }, t('reauthenticate')),
         }, createElement('div', { className: 'zhengshuyun-account-key-error' }, switchErrorText)),
-        keyUnavailable && createElement('div', {
-          role: 'status', className: 'zhengshuyun-account-key-error-title',
-        }, t('selectedKeyUnavailable')),
       )
     }
 
@@ -730,61 +1016,126 @@ window.__ModuleLoader__.load({
         return () => { controller.abort() }
       }, [view.status, revision, authBusy, retryingModels, operations])
 
-      const card = (...children) => createElement('div', { className: 'zhengshuyun-account-card' }, ...children)
-      const section = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
-      const row = (...children) => createElement('div', { className: 'zhengshuyun-account-row' }, ...children)
-      const actions = (...children) => createElement('div', { className: 'zhengshuyun-account-actions' }, ...children)
-      const button = (label, onClick, props) => createElement(Button, { variant: 'outline', onClick, ...props }, t(label))
-      const error = label => row(createElement('span', { role: 'status' }, t(label)), button('retry', retry))
+      const page = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
+      const supportButton = createElement('button', {
+        type: 'button',
+        className: 'zhengshuyun-account-footer-action',
+        onClick: () => openExternal(contactUrl),
+      }, t('contactSupport'))
+
       if (view.status === 'loading') {
-        return section(card(row(createElement('span', { role: 'status' }, t('loading')))))
+        return page(
+          createElement('div', { className: 'zhengshuyun-account-card', role: 'status', 'aria-label': t('loading') },
+            createElement('div', { className: 'zhengshuyun-account-profile' },
+              createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true }),
+              createElement('div', { className: 'zhengshuyun-account-identity' },
+                createElement('span', { className: 'zhengshuyun-account-skeleton zhengshuyun-account-skeleton-line' }),
+              ),
+            ),
+          ),
+        )
       }
 
       const signedOut = view.status !== 'credential-stored' || snapshot?.status === 'signed-out'
-      const account = signedOut ? undefined : snapshot?.account ?? view.account
-      const name = signedOut ? t('signedOut') : account?.name
-      const detail = signedOut ? t('signInHint') : account?.contact
-      const identity = card(row(
-        createElement('div', { className: 'zhengshuyun-account-identity' },
+      if (signedOut) {
+        return page(
+          createElement('div', { className: 'zhengshuyun-account-signed-out' },
+            createElement('span', { className: 'zhengshuyun-account-signed-out-avatar', 'aria-hidden': true },
+              createElement(IconUserOutlineMedium, { size: 22 })),
+            createElement('div', { className: 'zhengshuyun-account-signed-out-copy' },
+              createElement('div', { className: 'zhengshuyun-account-title' }, t('signedOut')),
+              createElement('div', { className: 'zhengshuyun-account-contact' }, t('signInHint')),
+            ),
+            createElement(Button, {
+              variant: 'primary', className: 'zhengshuyun-account-signed-out-cta',
+              onClick: operations.signIn, disabled: !!action.busy,
+            }, t('signIn')),
+          ),
+          createElement('div', { className: 'zhengshuyun-account-footer' }, supportButton),
+        )
+      }
+
+      const account = snapshot?.account ?? view.account
+      const name = account?.name ?? (view.profileFailed ? t('signedIn') : undefined)
+      const detail = account?.contact
+      const profileCard = createElement('div', { className: 'zhengshuyun-account-card' },
+        createElement('div', { className: 'zhengshuyun-account-profile' },
           createElement('span', { className: 'zhengshuyun-account-avatar', 'aria-hidden': true },
-            createElement(AccountAvatar, { account, size: 16 })),
-          createElement('div', null,
-            createElement('div', { className: 'zhengshuyun-account-name' }, name),
+            createElement(AccountAvatar, { account, size: 20 })),
+          createElement('div', { className: 'zhengshuyun-account-identity' },
+            name !== undefined
+              ? createElement('div', { className: 'zhengshuyun-account-title' }, name)
+              : createElement('span', { className: 'zhengshuyun-account-skeleton zhengshuyun-account-skeleton-line', 'aria-label': t('loading') }),
             detail && createElement('div', { className: 'zhengshuyun-account-contact' }, detail),
           ),
+          createElement(Button, {
+            variant: 'outline', size: 'sm',
+            onClick: () => operations.requestConfirmation('switch'),
+            disabled: !!action.busy,
+          }, t('switchAccount')),
         ),
-        signedOut
-          ? actions(button('signIn', operations.signIn, { variant: 'primary', disabled: !!action.busy }))
-          : actions(
-            button('switchAccount', () => operations.requestConfirmation('switch'), { disabled: !!action.busy }),
-            button('signOut', () => operations.requestConfirmation('logout'), { disabled: !!action.busy, className: 'zhengshuyun-account-danger' }),
-          ),
-      ))
-      if (signedOut) return section(identity)
-      const keyCard = createElement(KeyCard, {
-        t, operations, busy: action.busy, walletModelStatus: snapshot?.modelStatus,
-        onKeySwitched: modelStatus => setSnapshot(value => value === undefined ? value : { ...value, modelStatus }),
-      })
-      if (failed) return section(identity, keyCard, card(error('accountUnavailable')))
-      if (snapshot === undefined) return section(identity, keyCard, card(createElement('span', { role: 'status' }, t('loading'))))
-
-      const { links, wallet, modelStatus } = snapshot
-      const walletActions = actions(
-        modelStatus === 'retry' && button('retryModels', () => { void operations.retryModels() }, { disabled: !!action.busy }),
-        (modelStatus === 'key' || modelStatus === 'quota') && button('manageKey', () => openExternal(links.keyUrl)),
-        button('usage', () => openExternal(links.usageUrl)),
-        button('topUp', () => openExternal(links.topUpUrl), { variant: 'primary' }),
       )
-      if (wallet === null) return section(identity, keyCard, card(error('walletUnavailable'), walletActions))
 
-      const currency = new Intl.NumberFormat(document.documentElement.lang || 'zh-CN', { style: 'currency', currency: wallet.currency })
-      return section(identity, keyCard, card(
-        createElement('div', { className: 'zhengshuyun-account-row zhengshuyun-account-balance' },
-          createElement('span', null, t('accountBalance')),
-          createElement('span', { className: 'zhengshuyun-account-amount' }, currency.format(wallet.availableAmount)),
+      const links = snapshot?.links
+      const wallet = snapshot?.wallet
+      const modelStatus = snapshot?.modelStatus
+      const modelNotice = modelStatus === 'retry'
+        ? createElement(AccountAlert, {
+          message: t('modelRetry'),
+          action: createElement(Button, {
+            variant: 'outline', size: 'sm', disabled: !!action.busy,
+            onClick: () => { void operations.retryModels() },
+          }, t('retryModels')),
+        })
+        : modelStatus === 'key' || modelStatus === 'quota'
+          ? createElement(AccountAlert, {
+            message: t(modelStatus === 'key' ? 'selectedKeyUnavailable' : 'modelQuota'),
+          })
+          : undefined
+
+      const walletCard = createElement('div', { className: 'zhengshuyun-account-card' },
+        createElement('span', { className: 'zhengshuyun-account-card-label' }, t('accountBalance')),
+        createElement('div', { className: 'zhengshuyun-account-wallet-row' },
+          !failed && snapshot === undefined
+            ? createElement('span', { className: 'zhengshuyun-account-skeleton', role: 'status', 'aria-label': t('loading') })
+            : failed || wallet == null
+              ? createElement('span', { className: 'zhengshuyun-account-amount', 'data-empty': 'true' }, '—')
+              : createElement('span', { className: 'zhengshuyun-account-amount' },
+                renderHeroAmount(wallet.availableAmount, wallet.currency)),
+          links && createElement('div', { className: 'zhengshuyun-account-wallet-actions' },
+            createElement(Button, { variant: 'outline', onClick: () => openExternal(links.usageUrl) }, t('usage')),
+            createElement(Button, { variant: 'primary', className: 'zhengshuyun-account-topup', onClick: () => openExternal(links.topUpUrl) }, t('topUp')),
+          ),
         ),
-        walletActions,
-      ))
+        failed && createElement(AccountAlert, {
+          message: t('accountUnavailable'),
+          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
+        }),
+        !failed && snapshot !== undefined && wallet === null && createElement(AccountAlert, {
+          message: t('walletUnavailable'),
+          action: createElement(Button, { variant: 'outline', size: 'sm', onClick: retry }, t('retry')),
+        }),
+      )
+
+      const keyCard = createElement(KeyCard, {
+        t, operations, busy: action.busy,
+        manageKeyUrl: links?.keyUrl,
+        modelNotice,
+        onKeySwitched: nextModelStatus => setSnapshot(value => value === undefined ? value : { ...value, modelStatus: nextModelStatus }),
+      })
+
+      const footer = createElement('div', { className: 'zhengshuyun-account-footer' },
+        supportButton,
+        createElement('button', {
+          type: 'button',
+          className: 'zhengshuyun-account-footer-action',
+          'data-danger': 'true',
+          disabled: !!action.busy,
+          onClick: () => operations.requestConfirmation('logout'),
+        }, t('signOut')),
+      )
+
+      return page(profileCard, walletCard, keyCard, footer)
     }
 
     // 侧栏使用官网同款字标与 HARNESS 徽标，与左侧实心图标保持视觉份量平衡。
