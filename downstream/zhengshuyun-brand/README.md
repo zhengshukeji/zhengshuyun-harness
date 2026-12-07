@@ -98,4 +98,4 @@ The session's reasoning settings follow the Integer Cloud catalog. Each model us
 
 With approval to use a local Integer Cloud backend, set `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022` in the IDEA `dev:desktop` configuration. Logto still uses the production authorization endpoint and audience.
 
-Desktop model requests and direct model listings use the shared Harness `User-Agent`, with the `zhengshuyun-harness` product name and the Harness package version. Direct model listings reject redirects.
+Desktop model requests and direct model listings use the upstream Harness `User-Agent`, with the `deepseek-harness` product token and the Harness package version. Direct model listings reject redirects.

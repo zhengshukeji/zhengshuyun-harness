@@ -58,7 +58,7 @@ function launchSuffix(): string | undefined {
  * can suppress attribution entirely.
  */
 export const APP_IDENTITY: AppIdentity = {
-  product: 'zhengshuyun-harness',
+  product: 'deepseek-harness',
   version,
   url: 'https://github.com/deepseek-ai/deepseek-harness',
   get suffix() { return launchSuffix() },

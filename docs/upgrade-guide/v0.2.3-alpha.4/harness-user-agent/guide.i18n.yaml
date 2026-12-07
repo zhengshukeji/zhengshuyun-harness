@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/harness-user-agent/guide.md
 /:
-  en: 8185733e005cdf70
-  zh: 696425626b5a4795
+  en: 9ac7c831e85dac2c
+  zh: b84c036dac10f94d
 /harness-user-agent-product-name:
   en: 5a4b8eb19ba90ee5
   zh: b1ea27f4499ecf08
 /harness-user-agent-product-name/change:
-  en: 8be13db608062373
-  zh: e6fb3a34c779e917
+  en: a1fa574558ba031a
+  zh: 46ec4013d142e413
 /harness-user-agent-product-name/migration:
-  en: 73fc4d9900258587
-  zh: 07624b2b0ef0232d
+  en: 7e6430c97d52496f
+  zh: c23d4b6c56632374
