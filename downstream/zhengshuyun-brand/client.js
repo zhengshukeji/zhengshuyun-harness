@@ -190,7 +190,7 @@ window.__ModuleLoader__.load({
     const accountMessages = {
       zh: {
         menu: '账号菜单', settings: '设置', contactSupport: '联系客服', close: '关闭', cancel: '取消',
-        nav: '账号与余额', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
+        nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
         openLogin: '在浏览器中打开登录页',
         loading: '加载中…', accountUnavailable: '账号加载失败', walletUnavailable: '钱包余额加载失败',
@@ -205,7 +205,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         menu: 'Account menu', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
-        nav: 'Account and balance', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
+        nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
         signedIn: 'Signed in', signedOut: 'Signed out', signInHint: 'Sign in to view your balance and usage',
         openLogin: 'Open sign-in page in browser',
         loading: 'Loading…', accountUnavailable: 'Could not load the account', walletUnavailable: 'Could not load the wallet balance',

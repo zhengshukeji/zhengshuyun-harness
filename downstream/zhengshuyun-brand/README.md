@@ -66,7 +66,7 @@ The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package
 
 ## Desktop sign-in
 
-The welcome screen and Account and balance use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
+The welcome screen and the Account page in Settings use Integer Cloud Logto. Account, wallet, and model requests go to `https://zhengshuyun.com`. Choose Set up later to enter the workspace. The installed app reports a startup error if the Integer Cloud sign-in service is unavailable.
 
 Register `http://127.0.0.1/oauth/callback` without a port in the native Logto application. The system allocates a free port for each sign-in. The desktop app sends the same port-bearing redirect URI when requesting authorization and exchanging the code. Set `ZHENGSHUYUN_LOGTO_CLIENT_ID` in `dev:desktop` to use another public App ID during development.
 
@@ -74,11 +74,11 @@ After the browser grants `offline_access`, the plugin stores the refresh token i
 
 Successful sign-in from the welcome screen brings the workspace to the front. The success page attempts to open the desktop app with `zhengshuyun-harness://open`, or `dsh://open` in development. The browser may show a confirmation or block the attempt. The page provides an Open app button as a fallback.
 
-The sidebar account menu and Account and balance share the sign-in state. Opening the sidebar account menu refreshes that state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. Account and balance also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
+The sidebar account menu and the Account page share the sign-in state. Opening the sidebar account menu refreshes that state. Sign in in the menu opens the browser. After sign-in, the sidebar displays the account avatar and nickname. The collapsed sidebar shows the avatar. The account profile comes from `/api/v1/me/detail`. The Account page also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
 Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. This works while signed out of the desktop app and the browser.
 
-The sidebar menu and Account and balance both offer Sign out, which removes the local authorization and its desktop key after confirmation. Account and balance also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
+The sidebar menu and the Account page both offer Sign out, which removes the local authorization and its desktop key after confirmation. The Account page also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 
 Models hides the upstream account and API cards. Sign in to connect Integer Cloud as a read-only provider. Use Add model provider to configure third-party providers.
 
