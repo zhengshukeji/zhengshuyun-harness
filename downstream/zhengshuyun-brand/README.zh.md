@@ -39,7 +39,7 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行对应架构的 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
+应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行对应架构的 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
 正式签名并公证的版本在应用菜单提供「检查更新」，下载和安装都由用户确认。未签名或未公证的包可手动检查版本，发现新版时可打开[整数云桌面端下载页](https://zhengshuyun.com/harness)。
 
@@ -51,7 +51,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --d
 
 ```powershell
 $env:DSH_DESKTOP_BRAND = 'zhengshuyun'
-pnpm run package:desktop:win:x64
+pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 ```
 
 在 `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/` 找到带版本号的 EXE、对应的 blockmap 和 `stable.yml`。保留 EXE 和 blockmap 的原文件名，上传到 `assets.zhengshuyun.com` 的 `zhengshuyun-harness/win-x64/`。把同目录的 `latest.exe` 更新为新 EXE，供官网下载。确认带版本号的文件可访问后再发布 `stable.yml`，并刷新 `stable.yml` 和 `latest.exe` 的 CDN 缓存。
@@ -62,7 +62,7 @@ pnpm run package:desktop:win:x64
 
 各架构完成安装包打包后，产物目录会生成 `version.json`，内容为本次安装包的版本号。未签名的安装包通过对应的 `package:desktop:*:unsigned` 命令生成，产物位于 `unsigned-artifacts/`。先把对应架构的安装包上传并更新 `latest.dmg` 或 `latest.exe`，确认下载可用后再把 `version.json` 上传到同一 OSS 目录并刷新 CDN 缓存。签名版的应用内更新继续使用 `stable-mac.yml` 或 `stable.yml`。
 
-[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)要求标签版本与桌面端版本一致。OSS 任务从 Actions 取三个平台的无签名安装包，先按带版本号的文件名上传，再更新各平台下载入口，最后写入版本清单。它读取仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN`，用指定的身份提供商和角色获取临时上传凭据。
+打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)从 `v<版本号>` 标签读取桌面端版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。OSS 任务从 Actions 取三个平台的无签名安装包，先按带版本号的文件名上传，再更新各平台下载入口，最后写入版本清单。它读取仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN`，用指定的身份提供商和角色获取临时上传凭据。
 
 ## 桌面登录
 

@@ -39,7 +39,7 @@ Build an unpacked application for local installation checks from the repository 
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir
 ```
 
-The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
+The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` or `package:desktop:mac:x64` with the same environment variable and pass the Integer Cloud release version with `--build-version`. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
 
 The signed and notarized release provides **Check for updates** in the application menu. Users confirm the download and installation separately. Unsigned or unnotarized packages can check the version manually and open the [Integer Cloud desktop download page](https://zhengshuyun.com/harness) when a newer version is available.
 
@@ -51,7 +51,7 @@ On a Windows x64 build host, configure a dedicated `DSH_DESKTOP_APP_ID` and the 
 
 ```powershell
 $env:DSH_DESKTOP_BRAND = 'zhengshuyun'
-pnpm run package:desktop:win:x64
+pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 ```
 
 Find the versioned EXE, its blockmap, and `stable.yml` in `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/`. Upload the EXE and blockmap to `zhengshuyun-harness/win-x64/` on `assets.zhengshuyun.com`. Keep their versioned filenames and update the website's `latest.exe` with the new EXE. Publish `stable.yml` after the versioned files are reachable, then refresh the CDN entries for `stable.yml` and `latest.exe`.
@@ -62,7 +62,7 @@ The installed application and shortcut are named 整数云. The Windows installe
 
 After packaging an installer, its output directory includes `version.json` with the installer version. Run the corresponding `package:desktop:*:unsigned` command for an unsigned installer. Its output is under `unsigned-artifacts/`. Upload the installer and update `latest.dmg` or `latest.exe` for the matching architecture. Once the download is reachable, upload `version.json` to the same OSS directory and refresh its CDN entry. In-app updates for signed releases continue to use `stable-mac.yml` or `stable.yml`.
 
-The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package.yml) requires the tag version to match the desktop app version. The OSS job takes the three unsigned installers from Actions, uploads them under their versioned filenames, replaces each platform's download entry, and writes the version manifests last. It obtains temporary upload credentials using the provider and role in the `ALIYUN_OIDC_PROVIDER_ARN` and `ALIYUN_OSS_ROLE_ARN` repository variables.
+Update the [changelog](../../CHANGELOG.md) before tagging a release. The [tag packaging workflow](../../.github/workflows/zhengshuyun-desktop-package.yml) takes the desktop app version from the `v<version>` tag. The bundled Harness uses the workspace package version. When packaging an installer manually, pass the release version with `--build-version`. The OSS job takes the three unsigned installers from Actions, uploads them under their versioned filenames, replaces each platform's download entry, and writes the version manifests last. It obtains temporary upload credentials using the provider and role in the `ALIYUN_OIDC_PROVIDER_ARN` and `ALIYUN_OSS_ROLE_ARN` repository variables.
 
 ## Desktop sign-in
 

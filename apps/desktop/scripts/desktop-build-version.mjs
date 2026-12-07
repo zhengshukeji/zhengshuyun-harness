@@ -5,7 +5,7 @@
  * Desktop CI version mode `build-number` uses UTC date, workflow run number and attempt as
  * `.YYYYMMDD.run.attempt`; these identify unpublished builds, not release sequences.
  *
- * A production release publishes the version in the manifests, aligned with the
+ * An official production release publishes the version in the manifests, aligned with the
  * `dsh` npm package. A test build publishes a version that appends a date and a
  * sequence number, so one test feed can carry several builds of a single
  * product version: `0.1.6-alpha.1.20260916.1` from a prerelease base and
@@ -14,6 +14,8 @@
  * of the manifests, so the tracked version stays the product's while the build
  * version reaches electron-builder, the update feed, and the upload validation
  * as one input.
+ * Integer Cloud installers use an independent SemVer while keeping the
+ * workspace version for their bundled runtime.
  *
  * `electron-updater` compares feed versions with `semver.gt` against the
  * installed `app.getVersion()`, so validation uses the same library. Sequence
@@ -24,6 +26,7 @@
  */
 
 import { parse } from 'semver'
+import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
 
 /** Environment variable that carries the build version through one packaging and upload run. */
 export const DESKTOP_BUILD_VERSION_ENV = 'DSH_DESKTOP_BUILD_VERSION'
@@ -89,6 +92,7 @@ export function validateDesktopBuildVersion(buildVersion, productVersion) {
 export function resolveDesktopBuildVersion(env, productVersion) {
   const buildVersion = env[DESKTOP_BUILD_VERSION_ENV]?.trim()
   if (buildVersion === undefined || buildVersion === '') return productVersion
+  if (resolveDesktopBrand(env) !== undefined) return parseVersion(buildVersion, 'build version').version
   return validateDesktopBuildVersion(buildVersion, productVersion)
 }
 

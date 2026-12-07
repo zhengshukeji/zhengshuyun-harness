@@ -20,7 +20,7 @@ import { resolveWindowsPackageSettings } from './windows-package-settings.mjs'
 import { packagingErrorDetails, packagingStep } from './packaging-step.mjs'
 import { notarizeMacOS } from './notarize-macos.mjs'
 import { resolveMacOSNotarizationEnvironment } from './desktop-release-environment.mjs'
-import { DESKTOP_BUILD_VERSION_ENV, resolveDesktopBuildVersion, validateDesktopBuildVersion } from './desktop-build-version.mjs'
+import { DESKTOP_BUILD_VERSION_ENV, resolveDesktopBuildVersion } from './desktop-build-version.mjs'
 import { suggestDesktopBuildVersion } from './desktop-build-version-discovery.ts'
 import { desktopBuildCommitEnvironment, readDesktopBuildCommit, resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
@@ -328,9 +328,17 @@ async function resolveRequestedBuildVersion(
   environment: NodeJS.ProcessEnv,
 ): Promise<string> {
   const requested = invocation.requestedBuildVersion
-  if (requested === undefined) return productVersion
-  if (requested !== AUTOMATIC_BUILD_VERSION) return validateDesktopBuildVersion(requested, productVersion)
-  if (resolveDesktopBrand(environment) !== undefined) throw new Error('desktop package: specify an explicit version for Zhengshuyun builds')
+  const brand = resolveDesktopBrand(environment)
+  if (requested === undefined) {
+    if (brand !== undefined && !invocation.directory && !invocation.prepareOnly) {
+      throw new Error('desktop package: Zhengshuyun installers require --build-version')
+    }
+    return productVersion
+  }
+  if (requested !== AUTOMATIC_BUILD_VERSION) {
+    return resolveDesktopBuildVersion({ ...environment, [DESKTOP_BUILD_VERSION_ENV]: requested }, productVersion)
+  }
+  if (brand !== undefined) throw new Error('desktop package: specify an explicit version for Zhengshuyun builds')
   const paths = desktopTargetBuildPaths(invocation.target.name, environment)
   return suggestDesktopBuildVersion({
     productVersion, target: invocation.target.name,

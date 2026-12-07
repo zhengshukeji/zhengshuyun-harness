@@ -47,9 +47,6 @@ jobs:
           node-version: '^24.22.3'
           cache: pnpm
 
-      - name: 检查标签与桌面端版本
-        run: node -e "const version = require('./apps/desktop/package.json').version; if (process.env.GITHUB_REF_NAME !== ('v' + version)) throw new Error('版本 tag 必须是 v' + version)"
-
       - name: 准备 Windows 试装包配置
         if: runner.os == 'Windows'
         shell: pwsh
@@ -59,7 +56,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: 构建无签名安装包
-        run: pnpm run ${{ matrix.script }}
+        shell: bash
+        env:
+          PACKAGE_SCRIPT: ${{ matrix.script }}
+        run: |
+          version="$(node --input-type=module <<'JS'
+          import { valid } from 'semver'
+          const tag = process.env.GITHUB_REF_NAME
+          const version = valid(tag?.slice(1))
+          if (version === null || tag !== `v${version}`) throw new Error('标签必须为 v<版本号>')
+          process.stdout.write(version)
+          JS
+          )"
+          pnpm run "$PACKAGE_SCRIPT" -- --build-version "$version"
 
       - name: 保留试装包到 Actions
         uses: actions/upload-artifact@v7.0.1

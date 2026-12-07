@@ -586,7 +586,8 @@ async function main(): Promise<void> {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
       environment: {
-        ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion(),
+        ...hostEnvironment,
+        DSH_CLIENT_VERSION: packagedBrand ? app.getVersion() : desktopClientVersion(),
         DSH_ZHENGSHUYUN_PACKAGED: packagedBrand ? '1' : undefined,
       },
       primaryRuntime,
