@@ -522,12 +522,12 @@ window.__ModuleLoader__.load({
     const messages = {
       zh: {
         name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
-        skills: '技能库', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
+        skills: '技能广场', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
         plugins: '插件', softwareCustomization: '定制服务',
       },
       en: {
         name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
-        skills: 'Skills library', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
+        skills: 'Skills hub', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
         plugins: 'Plugins', softwareCustomization: 'Custom services',
       },
     }

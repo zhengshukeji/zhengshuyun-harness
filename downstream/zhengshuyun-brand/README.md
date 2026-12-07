@@ -8,7 +8,7 @@ In Settings → General, Work details defaults to Detailed. A previously saved c
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-The sidebar keeps a **Toolbox** menu entry that links to **Skills library**, **Infinite Canvas**, **Model leaderboard**, and **All tools**, while the **More** menu holds unpinned sidebar panels, **Plugins**, and **Custom services**. The links open in the default browser on desktop and in a new tab on Web.
+The sidebar keeps a **Toolbox** menu entry that links to **Skills hub**, **Infinite Canvas**, **Model leaderboard**, and **All tools**, while the **More** menu holds unpinned sidebar panels, **Plugins**, and **Custom services**. The links open in the default browser on desktop and in a new tab on Web.
 
 ## Install
 
