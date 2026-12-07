@@ -76,7 +76,7 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and the Account page share the sign-in state. Signing in from the welcome screen or the account menu updates the sidebar avatar and nickname automatically. The collapsed sidebar shows the avatar. Opening the menu refreshes the account, and choosing Sign in opens the browser. The account profile comes from `/api/v1/me/detail`. The Account page also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
-Check for updates in the sidebar menu triggers the desktop shell update check. Contact support opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. Both work while signed out of the desktop app.
+Check for updates in the sidebar menu and in **Settings → General → Updates** triggers the desktop shell update check. Contact support in the sidebar menu opens the [Integer Cloud support page](https://zhengshuyun.com/contact) in the default browser. Both work while signed out of the desktop app.
 
 The sidebar menu and the Account page both offer Sign out, which removes the local authorization, key selection, and stored Integer Cloud key after confirmation. The Account page also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 

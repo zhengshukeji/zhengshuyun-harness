@@ -410,6 +410,38 @@ window.__ModuleLoader__.load({
               margin-inline-start: auto;
             }
             button.zhengshuyun-account-danger { color: var(--dsw-alias-state-error-primary); }
+            .zhengshuyun-update-row {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: 16px 0;
+            }
+            .zhengshuyun-update-row-text {
+              flex: 1;
+              min-width: 0;
+              display: flex;
+              flex-direction: column;
+              gap: 4px;
+              padding-right: 48px;
+            }
+            @media (max-width: 767px) {
+              html:not([data-windows-titlebar]):not([data-platform='darwin']) .zhengshuyun-update-row-text {
+                padding-right: 16px;
+              }
+            }
+            .zhengshuyun-update-row-title {
+              font-size: 14px;
+              font-weight: 400;
+              line-height: 22px;
+              color: var(--dsw-alias-label-primary);
+            }
+            .zhengshuyun-update-row-description {
+              font-size: 12px;
+              font-weight: 400;
+              line-height: 18px;
+              color: var(--dsw-alias-label-tertiary);
+            }
+            .zhengshuyun-update-row > button { flex: none; }
           `,
         },
       },
@@ -434,7 +466,9 @@ window.__ModuleLoader__.load({
     const contactUrl = 'https://zhengshuyun.com/contact'
     const accountMessages = {
       zh: {
-        menu: '账号菜单', settings: '设置', checkUpdates: '检查更新', checkUpdatesFailed: '检查更新失败，请稍后重试',
+        menu: '账号菜单', settings: '设置', checkUpdates: '检查更新',
+        checkUpdatesDescription: '检查并获取整数云桌面端最新版本',
+        checkUpdatesFailed: '检查更新失败，请稍后重试',
         contactSupport: '联系客服', close: '关闭', cancel: '取消',
         nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
         signedIn: '已登录整数云', signedOut: '未登录', signInHint: '登录后可查看余额和用量',
@@ -462,6 +496,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         menu: 'Account menu', settings: 'Settings', checkUpdates: 'Check for updates',
+        checkUpdatesDescription: 'Check for the latest Integer Cloud desktop release',
         checkUpdatesFailed: 'Could not check for updates. Try again.',
         contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
         nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
@@ -667,6 +702,32 @@ window.__ModuleLoader__.load({
       window.open(url, '_blank', 'noopener,noreferrer')
     }
 
+    function resolveDesktopUpdates() {
+      const updates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates : undefined
+      return typeof updates?.open === 'function' ? updates : undefined
+    }
+
+    function DesktopUpdateRow({ t }) {
+      const [checkError, setCheckError] = useState(0)
+      const triggerCheck = () => {
+        const updates = resolveDesktopUpdates()
+        if (updates === undefined) return
+        void updates.open().catch(() => { setCheckError(seq => seq + 1) })
+      }
+      return createElement(Fragment, null,
+        createElement('div', { className: 'zhengshuyun-update-row' },
+          createElement('div', { className: 'zhengshuyun-update-row-text' },
+            createElement('div', { className: 'zhengshuyun-update-row-title' }, t('checkUpdates')),
+            createElement('div', { className: 'zhengshuyun-update-row-description' }, t('checkUpdatesDescription')),
+          ),
+          createElement(Button, { variant: 'outline', onClick: triggerCheck }, t('checkUpdates')),
+        ),
+        checkError > 0 && createElement(Toast, {
+          key: checkError, text: t('checkUpdatesFailed'), onDone: () => setCheckError(0),
+        }),
+      )
+    }
+
     function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, useAccount, useAction, t }) {
       const view = useAccount(value => value)
       const action = useAction(value => value)
@@ -674,8 +735,8 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = useState(false)
       const [updateCheckError, setUpdateCheckError] = useState(0)
       const trigger = useRef(null)
-      const desktopUpdates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates : undefined
-      const canCheckUpdates = typeof desktopUpdates?.open === 'function'
+      const desktopUpdates = resolveDesktopUpdates()
+      const canCheckUpdates = desktopUpdates !== undefined
       const settingsWasOpen = useRef(false)
       useEffect(() => {
         if (settingsOpen && !settingsWasOpen.current) void operations.refreshAccount()
@@ -1205,6 +1266,11 @@ window.__ModuleLoader__.load({
           label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
           inject: () => ({ operations, hooks: { account, action } }),
         }, AccountSection))
+        if (resolveDesktopUpdates() !== undefined) {
+          ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+            name: 'settings.general.group.updates.item', id: 'zhengshuyun-check-updates', order: 102, locale: accountLocale,
+          }, DesktopUpdateRow))
+        }
       },
     }
   },
