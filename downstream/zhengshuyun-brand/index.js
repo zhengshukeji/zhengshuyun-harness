@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { logtoClientId, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
-  checkAssignedKey, defaultModelId, DesktopKeyRejected, gatewayUserAgent, isDesktopProvider, isKeyChoice,
+  checkAssignedKey, defaultModelId, DesktopKeyRejected, DesktopModelRequestError, gatewayUserAgent, isDesktopProvider, isKeyChoice,
   provisionDesktopKey, readDesktopModels, readKeyOptions, retiredManualProvider, revealSelectedKey, withGatewayMessages,
 } from './models.mjs'
 
@@ -554,23 +554,26 @@ export function apply(ctx) {
     }
 
     function switchKey(choice, requestSignal) {
-      if (switching !== undefined) return Promise.resolve('busy')
+      if (switching !== undefined) return Promise.resolve({ switchStatus: 'busy' })
       const signal = AbortSignal.any([requestSignal, lifetime.signal, controller.signal, account.signal])
       switching = (async () => {
         await pending
         signal.throwIfAborted()
         const result = await loadKey(choice, signal)
-        if (result.status !== 'ready') return result.status
+        if (result.status !== 'ready') return { switchStatus: result.status, switchMessage: result.message }
         const catalog = await readDesktopModels(result.key, baseURL, signal)
         signal.throwIfAborted()
-        if (catalog.length === 0) return 'no-models'
+        if (catalog.length === 0) return { switchStatus: 'no-models' }
         await clearRetiredKey(await credentials.readRecord(credentialKey), signal)
         await activateCatalog(result, choice, catalog, signal)
-        return 'ready'
+        return { switchStatus: 'ready' }
       })().catch(error => {
-        if (signal.aborted) return 'cancelled'
+        if (signal.aborted) return { switchStatus: 'cancelled' }
         report(`整数云切换密钥失败：${error instanceof Error ? error.message : '未知错误'}`)
-        return error instanceof DesktopKeyRejected ? 'key' : 'retry'
+        if (error instanceof DesktopModelRequestError) {
+          return { switchStatus: error instanceof DesktopKeyRejected ? 'key' : 'retry', switchMessage: error.message }
+        }
+        return { switchStatus: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'retry' }
       }).finally(() => { switching = undefined })
       return switching
     }
@@ -627,8 +630,8 @@ export function apply(ctx) {
           catch (_invalidJson) { return new Response(null, { status: 400 }) }
           if (choice?.source !== 'default' && !isKeyChoice(choice)) return new Response(null, { status: 400 })
           const keyChoice = choice.source === 'default' ? undefined : { source: choice.source, id: choice.id }
-          const switchStatus = await models?.switchKey(keyChoice, request.signal) ?? 'retry'
-          return json({ ...await state(), switchStatus })
+          const result = await models?.switchKey(keyChoice, request.signal) ?? { switchStatus: 'retry' }
+          return json({ ...await state(), ...result })
         }
         const cancel = params.get('cancel')
         if (cancel === null) {

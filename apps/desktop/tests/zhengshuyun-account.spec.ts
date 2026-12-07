@@ -347,9 +347,16 @@ it('uses the selected Key and catalog after restart, and preserves them when a c
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     if (url.pathname.endsWith('/api-keys/reveal/11')) return platform({ id: 11, plaintextApiKey: 'sk-owned' })
     if (url.pathname.endsWith('/api-keys/reveal/12')) return platform({ id: 12, plaintextApiKey: 'sk-empty' })
+    if (url.pathname.endsWith('/api-keys/reveal/13')) {
+      return Response.json({ code: 'COMMON_ERROR', message: '密钥 sk-test 已删除' })
+    }
+    if (url.pathname.endsWith('/api-keys/reveal/14')) return platform({ id: 14, plaintextApiKey: 'sk-disabled' })
     const authorization = headers.get('authorization')
     if (url.pathname === '/v1/models') {
       if (authorization === 'Bearer sk-empty') return Response.json({ data: [] })
+      if (authorization === 'Bearer sk-disabled') {
+        return Response.json({ error: { message: 'API Key 已停用' } }, { status: 401 })
+      }
       if (authorization === 'Bearer sk-owned') return Response.json({ data: [
         { id: 'owned-model', capabilities: { supportsToolCall: true } },
       ] })
@@ -370,6 +377,12 @@ it('uses the selected Key and catalog after restart, and preserves them when a c
   await modelFinish(app.llm, 'owned-model')
   expect(await (await app.request('?key', 'POST', { source: 'owned', id: 12 })).json()).toMatchObject({
     activeKey: { source: 'owned', id: 11 }, switchStatus: 'no-models',
+  })
+  expect(await (await app.request('?key', 'POST', { source: 'owned', id: 13 })).json()).toMatchObject({
+    activeKey: { source: 'owned', id: 11 }, switchStatus: 'key', switchMessage: '密钥 [密钥已隐藏] 已删除',
+  })
+  expect(await (await app.request('?key', 'POST', { source: 'owned', id: 14 })).json()).toMatchObject({
+    activeKey: { source: 'owned', id: 11 }, switchStatus: 'key', switchMessage: '401 - API Key 已停用',
   })
   await app.restart()
   expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['owned-model'])

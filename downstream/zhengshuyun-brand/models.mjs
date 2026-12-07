@@ -51,8 +51,11 @@ export async function readKeyOptions(source, token, signal) {
 }
 
 function keyAccessFailure(result) {
-  if (result.expired) return { status: 'signed-out' }
-  return { status: result.httpStatus === 200 || result.httpStatus === 403 || result.httpStatus === 404 ? 'key' : 'retry' }
+  const { httpStatus, message } = result
+  const detail = formatResponseFailure(message, httpStatus)
+  if (result.expired) return { status: 'signed-out', message: detail }
+  const status = httpStatus === 200 || httpStatus === 403 || httpStatus === 404 ? 'key' : 'retry'
+  return { status, message: detail }
 }
 
 /** 通过登录授权读取指定 Key 的明文。 */
@@ -117,8 +120,15 @@ function reasoningEfforts(advertised) {
 
 function formatBackendMessage(message, httpStatus) {
   if (typeof message !== 'string' || !message.trim()) return undefined
-  const detail = message.replace(/\bsk-[A-Za-z0-9_*-]+/gu, '[密钥已隐藏]')
+  const detail = message.trim()
+    .replace(/\bBearer\s+[A-Za-z0-9._~-]+/giu, '[凭据已隐藏]')
+    .replace(/\bsk-[A-Za-z0-9_*-]+/giu, '[密钥已隐藏]')
   return httpStatus === undefined ? detail : `${httpStatus} - ${detail}`
+}
+
+function formatResponseFailure(message, httpStatus) {
+  const errorStatus = httpStatus >= 400 ? httpStatus : undefined
+  return formatBackendMessage(message, errorStatus) ?? (errorStatus === undefined ? undefined : `HTTP ${errorStatus}`)
 }
 
 function gatewayError(body) {
@@ -170,18 +180,21 @@ export async function* withGatewayMessages(stream, onIssue) {
 export async function provisionDesktopKey(token, signal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
   const { httpStatus, expired, data, message } = await readPlatform('/api/v1/me/desktop-api-keys/provision', token, deadline)
-  if (expired) return { status: 'signed-out', message: formatBackendMessage(message, httpStatus) }
+  if (expired) return { status: 'signed-out', message: formatResponseFailure(message, httpStatus) }
   if (data?.status !== 'ACTIVE') {
     return {
       status: data?.status === 'DISABLED' || data?.status === 'EXPIRED' ? 'key' : 'unavailable',
-      message: formatBackendMessage(data?.message ?? message, httpStatus),
+      message: formatResponseFailure(data?.message ?? message, httpStatus),
     }
   }
   return keySecret(data)
 }
 
+/** 模型目录请求失败，消息可展示给桌面用户。 */
+export class DesktopModelRequestError extends Error {}
+
 /** 网关拒绝本机 Key，Host 可以重新领取专用 Key。 */
-export class DesktopKeyRejected extends Error {}
+export class DesktopKeyRejected extends DesktopModelRequestError {}
 
 /** 读取现有 Key 的模型目录，按协议返回有对话模型的供应商。请求失败时由调用方保留已有目录。 */
 export async function readDesktopModels(key, baseURL, signal) {
@@ -197,15 +210,15 @@ export async function readDesktopModels(key, baseURL, signal) {
     signal: deadline,
   })
   const catalog = await response.json().catch(error => {
-    if (response.ok) throw error
+    if (response.ok) throw new DesktopModelRequestError('整数云模型列表格式无效', { cause: error })
     return undefined
   })
   if (!response.ok) {
-    const message = formatBackendMessage(gatewayError(catalog)?.message, response.status) ?? `HTTP ${response.status}`
+    const message = formatResponseFailure(gatewayError(catalog)?.message, response.status) ?? `HTTP ${response.status}`
     if (response.status === 401) throw new DesktopKeyRejected(message)
-    throw new Error(message)
+    throw new DesktopModelRequestError(message)
   }
-  if (!Array.isArray(catalog?.data)) throw new Error('整数云模型列表格式无效')
+  if (!Array.isArray(catalog?.data)) throw new DesktopModelRequestError('整数云模型列表格式无效')
   const models = new Map()
   for (const row of catalog.data) {
     const capabilities = row?.capabilities

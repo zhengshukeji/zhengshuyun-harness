@@ -4,13 +4,16 @@ import { runInNewContext } from 'node:vm'
 import type { Plugin } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import * as store from '@deepseek-ai/dsh-client-store'
-import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { fireEvent, screen } from '@testing-library/react'
 import * as react from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
 const bundle = readFileSync('downstream/zhengshuyun-brand/client.js', 'utf8')
 const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives': primitives }
+
+usePinnedBrowserLanguages('zh-CN')
 
 function desktopBrand(fetch: (path: string) => Response | Promise<Response>): Plugin {
   const load = vi.fn<(bundle: { factory(require: (name: keyof typeof modules) => object): Plugin }) => void>()
@@ -20,12 +23,17 @@ function desktopBrand(fetch: (path: string) => Response | Promise<Response>): Pl
   return load.mock.calls[0]![0].factory(name => modules[name])
 }
 
-it('shows the welcome sign-in avatar and nickname without opening the account menu, even if startup finishes last', async () => {
+async function accountRuntime() {
   const client = await SlotTestRuntime.create()
   onTestFinished(() => client.dispose())
   const locale = new LocaleRuntime(client.ctx)
   client.ctx.provide('locale', locale)
   client.slots.installLocale(locale)
+  return client
+}
+
+it('shows the welcome sign-in avatar and nickname without opening the account menu, even if startup finishes last', async () => {
+  const client = await accountRuntime()
   await client.declare({ 'settings.launcher': { kind: 'single', scope: 'root' } })
   const path = '/api/zhengshuyun/account'
   const account = { name: '整数云用户', avatarUrl: 'https://zhengshuyun.com/avatar.png' }
@@ -57,4 +65,49 @@ it('shows the welcome sign-in avatar and nickname without opening the account me
   finishStartup()
   await client.flush()
   expect(view.getByRole('button', { name: account.name }).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('refreshes the key menu on reopening and displays key names without masked values', async () => {
+  const client = await accountRuntime()
+  await client.declare({ 'settings.section': { kind: 'list', scope: 'root' } })
+  const path = '/api/zhengshuyun/account'
+  const account = { status: 'credential-stored', account: { name: '整数云用户' }, modelStatus: 'ready' }
+  const currentKey = { source: 'owned', id: 11, name: '当前密钥', masked: 'sk-xxxxxx', status: 'ready' }
+  const keyList = { ...account, activeKey: { source: 'owned', id: 11 }, keyOptionsStatus: 'ready', keys: [currentKey] }
+  const refreshed = Promise.withResolvers<Response>()
+  const refreshRequested = Promise.withResolvers<undefined>()
+  const finishRefresh = () => {
+    const newKey = { ...currentKey, id: 12, name: '新建密钥' }
+    refreshed.resolve(Response.json({ ...keyList, keys: [newKey, currentKey] }))
+  }
+  onTestFinished(finishRefresh)
+  let addedKey = false
+  await client.mount(desktopBrand((url) => {
+    if (url === path) return Response.json(account)
+    if (url === path + '?wallet') return Response.json({ ...account, wallet: null, links: {} })
+    if (url === path + '?keys') {
+      if (!addedKey) return Response.json(keyList)
+      refreshRequested.resolve(undefined)
+      return refreshed.promise
+    }
+    throw new Error(`Unexpected account request: ${url}`)
+  }))
+  const { view } = client.renderSlot('settings.section', { close: vi.fn() }, { only: 'account' })
+  expect(await view.findByText(currentKey.name, { exact: true })).toBeTruthy()
+  expect(view.queryByText(/sk-xxxxxx/)).toBeNull()
+
+  const trigger = view.getByRole('button', { name: '选择密钥' })
+  fireEvent.click(trigger)
+  const currentOption = await screen.findByRole('menuitem', { name: currentKey.name })
+  fireEvent.keyDown(currentOption, { key: 'Escape' })
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+
+  addedKey = true
+  fireEvent.click(trigger)
+  await refreshRequested.promise
+  expect(screen.getByRole('menu').textContent).toContain('加载中')
+  expect(screen.queryByRole('menuitem', { name: currentKey.name })).toBeNull()
+  finishRefresh()
+  expect(await screen.findByRole('menuitem', { name: '新建密钥' })).toBeTruthy()
+  expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
 })

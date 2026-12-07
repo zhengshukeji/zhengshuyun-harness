@@ -156,12 +156,31 @@ window.__ModuleLoader__.load({
             .zhengshuyun-account-name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
             .zhengshuyun-account-contact { color: var(--dsw-alias-label-tertiary); }
             .zhengshuyun-account-key-detail {
+              flex: 1 1 12rem;
               min-width: 0;
+              max-width: 100%;
               overflow-wrap: anywhere;
               color: var(--dsw-alias-label-secondary);
             }
             .zhengshuyun-account-key-detail > .zhengshuyun-account-name { color: var(--dsw-alias-label-primary); }
-            .zhengshuyun-account-key-option { white-space: normal; overflow-wrap: anywhere; }
+            .zhengshuyun-account-key-menu { overflow-wrap: anywhere; }
+            .zhengshuyun-account-key-option { display: block; white-space: normal; overflow-wrap: anywhere; }
+            .zhengshuyun-account-key-meta { display: block; color: var(--dsw-alias-label-secondary); }
+            .zhengshuyun-account-key-error {
+              min-width: 0;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-account-key-feedback {
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 4px 8px;
+              min-width: 0;
+              text-align: start;
+              font-size: 12px;
+              line-height: 18px;
+            }
+            .zhengshuyun-account-key-error-title { font-weight: 500; }
             .zhengshuyun-account-balance { min-height: 40px; }
             .zhengshuyun-account-available {
               margin-inline-start: auto;
@@ -209,13 +228,15 @@ window.__ModuleLoader__.load({
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
         retryModels: '重试连接', manageKey: '管理 API 密钥',
         modelRetry: '整数云模型连接失败',
-        apiKey: 'API Key', switchKey: '切换 Key', switchingKey: '正在切换…',
-        defaultKey: '整数云客户端（默认）', ownedKeys: '自有 Key', assignedKeys: '被分配的 Key',
+        apiKey: 'API Key', switchKey: '选择密钥', switchingKey: '正在切换…',
+        defaultKey: '默认密钥', ownedKeys: '我的密钥', assignedKeys: '他人分配',
         disabledKey: '已停用', expiredKey: '已过期', unknownKey: '已选 Key',
         keyListFailed: 'API Key 列表加载失败', selectedKeyUnavailable: '当前 API Key 不可用，请切换 Key',
-        switchKeyFailed: '切换 API Key 失败，请重试',
-        switchKeyUnavailable: '这把 API Key 不可用，请选择其他 Key',
-        switchKeyNoModels: '这把 API Key 没有可用的工具调用模型，请选择其他 Key',
+        switchKeyFailed: '切换失败：', switchKeyRetry: '请重试',
+        reauthenticate: '重新登录', reauthenticateKeySwitch: '重新登录会先退出当前账号，并打开浏览器',
+        switchKeyUnavailable: '密钥不可用',
+        switchKeyNoModels: '无可用的工具调用模型',
+        switchKeySignedOut: '登录已失效', switchKeyTimeout: '请求超时',
       },
       en: {
         menu: 'Account menu', settings: 'Settings', contactSupport: 'Contact support', close: 'Close', cancel: 'Cancel',
@@ -231,15 +252,22 @@ window.__ModuleLoader__.load({
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
         retryModels: 'Retry connection', manageKey: 'Manage API keys',
         modelRetry: 'Could not connect to Integer Cloud models',
-        apiKey: 'API key', switchKey: 'Switch key', switchingKey: 'Switching…',
-        defaultKey: 'Integer Cloud desktop (default)', ownedKeys: 'Your keys', assignedKeys: 'Assigned keys',
+        apiKey: 'API key', switchKey: 'Choose key', switchingKey: 'Switching…',
+        defaultKey: 'Default key', ownedKeys: 'My keys', assignedKeys: 'Assigned by others',
         disabledKey: 'Disabled', expiredKey: 'Expired', unknownKey: 'Selected key',
         keyListFailed: 'Could not load API keys', selectedKeyUnavailable: 'The current API key is unavailable. Switch keys to continue.',
-        switchKeyFailed: 'Could not switch API keys. Try again.',
-        switchKeyUnavailable: 'This API key is unavailable. Choose another key.',
-        switchKeyNoModels: 'This API key has no models with tool support. Choose another key.',
+        switchKeyFailed: 'Switch failed: ', switchKeyRetry: 'Try again.',
+        reauthenticate: 'Sign in again', reauthenticateKeySwitch: 'The app signs out of this account and opens the browser.',
+        switchKeyUnavailable: 'Key unavailable.',
+        switchKeyNoModels: 'No models with tool support.',
+        switchKeySignedOut: 'Sign-in expired.', switchKeyTimeout: 'Request timed out.',
       },
     }
+    const keySwitchReasons = {
+      key: 'switchKeyUnavailable', 'no-models': 'switchKeyNoModels',
+      'signed-out': 'switchKeySignedOut', timeout: 'switchKeyTimeout',
+    }
+
     async function requestAccount(query, init) {
       const response = await fetch(`${accountPath}${query}`, { ...init, redirect: 'error' })
       if (!response.ok) throw new Error(`整数云账号请求失败（${response.status}）`)
@@ -344,6 +372,7 @@ window.__ModuleLoader__.load({
           }
         },
         signIn: () => run('login', '', 'signInFailed'),
+        reauthenticate: () => run('login', '?switch', 'signInFailed'),
         retryModels: () => run('retry', '?retry', 'modelRetry'),
         requestConfirmation: confirmation => {
           if (!action.getSnapshot().busy) action.set({ confirmation })
@@ -495,17 +524,26 @@ window.__ModuleLoader__.load({
     function KeyCard({ t, operations, busy, walletModelStatus, onKeySwitched }) {
       const [view, setView] = useState()
       const [open, setOpen] = useState(false)
+      const [loading, setLoading] = useState(true)
       const [loadFailed, setLoadFailed] = useState(false)
       const [switchError, setSwitchError] = useState()
+      const [feedbackFocused, setFeedbackFocused] = useState(false)
       const [revision, setRevision] = useState(0)
+      const keyTrigger = useRef(null)
       const refreshing = busy === 'retry'
       const authBusy = busy === 'login' || busy === 'logout'
-      const reload = () => setRevision(value => value + 1)
+      const needsSignIn = switchError?.status === 'signed-out'
+      const reload = () => {
+        setLoading(true)
+        setLoadFailed(false)
+        setRevision(value => value + 1)
+      }
 
       useEffect(() => {
         if (refreshing || authBusy) return
         const controller = new AbortController()
         const { signal } = controller
+        setLoading(true)
         setLoadFailed(false)
         requestAccount('?keys', { signal }).then(result => {
           if (signal.aborted) return
@@ -513,37 +551,63 @@ window.__ModuleLoader__.load({
           setLoadFailed(result.keyOptionsStatus !== 'ready')
         }).catch(() => {
           if (!signal.aborted) setLoadFailed(true)
+        }).finally(() => {
+          if (!signal.aborted) setLoading(false)
         })
         return () => controller.abort()
       }, [revision, refreshing, authBusy])
+
+      useEffect(() => {
+        if (switchError === undefined || needsSignIn || feedbackFocused) return
+        const timer = setTimeout(() => setSwitchError(undefined), 5_000)
+        return () => clearTimeout(timer)
+      }, [switchError, needsSignIn, feedbackFocused])
 
       const current = view?.activeKey
       const keys = view?.keys ?? []
       const keyId = key => key.source === 'default' ? 'default' : `${key.source}:${key.id}`
       const selected = current === undefined ? undefined : keys.find(key => keyId(key) === keyId(current))
-      const defaultKey = keys.find(key => key.source === 'default')
+      const defaultKey = {
+        source: 'default',
+        status: 'ready',
+        ...keys.find(key => key.source === 'default'),
+        name: t('defaultKey'),
+      }
+      const assigned = new Map()
+      for (const key of keys) {
+        if (key.source !== 'assigned') continue
+        const owner = key.ownerName?.trim() ?? ''
+        const group = assigned.get(owner)
+        if (group === undefined) assigned.set(owner, [key])
+        else group.push(key)
+      }
       const groups = [
-        { source: 'owned', label: 'ownedKeys', keys: keys.filter(key => key.source === 'owned') },
-        { source: 'assigned', label: 'assignedKeys', keys: keys.filter(key => key.source === 'assigned') },
+        { id: 'owned', label: t('ownedKeys'), keys: [defaultKey, ...keys.filter(key => key.source === 'owned')] },
+        ...Array.from(assigned, ([owner, ownerKeys]) => ({
+          id: `assigned-group:${owner}`, label: owner || t('assignedKeys'), keys: ownerKeys,
+        })),
       ]
-      const defaultLabel = t('defaultKey')
       const reason = key => key?.status === 'disabled' ? t('disabledKey') : key?.status === 'expired' ? t('expiredKey') : undefined
-      const title = current?.source === 'default' ? defaultLabel : selected?.name ?? t('unknownKey')
-      const label = key => createElement('span', { className: 'zhengshuyun-account-key-option' },
-        [key.name, key.ownerName, key.masked, reason(key)].filter(Boolean).join(' · '))
-      const items = [{ id: 'default', disabled: !!reason(defaultKey), label: label({
-        ...defaultKey, name: defaultLabel,
-      }) }]
+      const title = current?.source === 'default' ? defaultKey.name : selected?.name ?? t('unknownKey')
+      const label = key => {
+        const detail = reason(key)
+        return createElement('span', { className: 'zhengshuyun-account-key-option' },
+          key.name,
+          detail && createElement('span', { className: 'zhengshuyun-account-key-meta' }, detail),
+        )
+      }
+      const items = []
       for (const group of groups) {
         if (group.keys.length === 0) continue
-        items.push({ type: 'label', id: group.source, text: t(group.label) })
+        items.push({ type: 'label', id: group.id, text: group.label })
         items.push(...group.keys.map(key => ({ id: keyId(key), label: label(key), disabled: key.status !== 'ready' })))
       }
 
       async function select(id) {
         setOpen(false)
         setSwitchError(undefined)
-        const choice = id === 'default' ? { source: 'default' } : keys.find(key => keyId(key) === id)
+        setFeedbackFocused(false)
+        const choice = id === 'default' ? defaultKey : keys.find(key => keyId(key) === id)
         if (choice === undefined || (current !== undefined && keyId(current) === id)) return
         try {
           const result = await operations.switchKey({ source: choice.source, id: choice.id })
@@ -552,40 +616,72 @@ window.__ModuleLoader__.load({
             onKeySwitched(result.modelStatus)
             reload()
           } else {
-            setSwitchError(result?.switchStatus === 'no-models' ? 'switchKeyNoModels'
-              : result?.switchStatus === 'key' ? 'switchKeyUnavailable' : 'switchKeyFailed')
+            setSwitchError({ id, message: result?.switchMessage, status: result?.switchStatus })
           }
         } catch (_error) {
-          setSwitchError('switchKeyFailed')
+          setSwitchError({ id })
         }
       }
 
       const keyUnavailable = view?.modelStatus === 'key' || walletModelStatus === 'key'
-      const keyLoading = view === undefined && !loadFailed
+      const keyLoading = view === undefined && loading
+      const switchErrorText = switchError
+        && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
+      const dismissSwitchError = () => setSwitchError(undefined)
       return createElement('div', { className: 'zhengshuyun-account-card' },
         createElement('div', { className: 'zhengshuyun-account-row' },
           createElement('div', { className: 'zhengshuyun-account-key-detail' },
             createElement('div', { className: 'zhengshuyun-account-name' }, t('apiKey')),
-            current !== undefined && [title, selected?.masked, reason(selected)].filter(Boolean).join(' · '),
+            current !== undefined && createElement('div', null, title),
+            reason(selected) && createElement('div', null, reason(selected)),
           ),
           createElement('div', { className: 'zhengshuyun-account-actions' },
             createElement(Menu, {
-              open, portal: true, align: 'end', autoFocus: true, items, selectedId: current && keyId(current),
+              open, portal: true, align: 'end', autoFocus: !loading, listClassName: 'zhengshuyun-account-key-menu',
+              items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
+              selectedId: current && keyId(current),
               anchor: createElement(Button, {
-                variant: 'outline', 'aria-haspopup': 'menu', 'aria-expanded': open,
+                ref: keyTrigger, variant: 'outline', 'aria-haspopup': 'menu', 'aria-expanded': open,
                 'aria-disabled': !!busy || keyLoading,
-                onClick: () => { if (!busy && !keyLoading) setOpen(value => !value) },
+                onClick: () => {
+                  if (busy || keyLoading) return
+                  if (!open) reload()
+                  setOpen(!open)
+                },
               }, t(busy === 'key' ? 'switchingKey' : 'switchKey')),
-              onClose: () => setOpen(false), onSelect: id => { if (!busy && !keyLoading) void select(id) },
+              onClose: () => setOpen(false), onSelect: id => { if (!busy && !loading) void select(id) },
             }),
           ),
+        ),
+        switchError && !needsSignIn && createElement('div', {
+          className: 'zhengshuyun-account-key-feedback',
+          onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
+        },
+          createElement('div', { role: 'status', className: 'zhengshuyun-account-key-error' }, switchErrorText),
+          switchError.status === 'timeout' && createElement(Button, {
+            size: 'sm', variant: 'outline', disabled: !!busy,
+            onClick: () => {
+              keyTrigger.current?.focus()
+              void select(switchError.id)
+            },
+          }, t('retry')),
         ),
         keyLoading && createElement('div', { role: 'status' }, t('loading')),
         loadFailed && createElement('div', { className: 'zhengshuyun-account-row' },
           createElement('span', { role: 'status' }, t('keyListFailed')),
           createElement(Button, { variant: 'outline', onClick: reload, disabled: !!busy }, t('retry')),
         ),
-        (switchError || keyUnavailable) && createElement('div', { role: 'status' }, t(switchError ?? 'selectedKeyUnavailable')),
+        needsSignIn && createElement(Modal, {
+          open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
+          description: t('reauthenticateKeySwitch'),
+          footer: createElement(Button, {
+            variant: 'primary', 'data-modal-autofocus': true,
+            onClick: () => { dismissSwitchError(); void operations.reauthenticate() },
+          }, t('reauthenticate')),
+        }, createElement('div', { className: 'zhengshuyun-account-key-error' }, switchErrorText)),
+        keyUnavailable && createElement('div', {
+          role: 'status', className: 'zhengshuyun-account-key-error-title',
+        }, t('selectedKeyUnavailable')),
       )
     }
 
