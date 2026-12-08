@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 The Web and desktop workspaces show the Integer Cloud name and logo in the sidebar. The empty home screen asks what you would like to do today. The sidebar toggle stays available when the sidebar is collapsed. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
 
-In Settings → General, Work details defaults to Detailed. A previously saved choice takes priority.
+In Settings → General, Work details defaults to Standard and When to Collapse Work Details defaults to On next message. Previously saved choices take priority.
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
@@ -47,7 +47,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --d
 
 The app is at `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app` and bundles the account, wallet, and model integration. For a release, configure an Integer Cloud application ID and signing and notarization credentials. Run `package:desktop:mac:arm64` with the same environment variable and pass the Integer Cloud release version with `--build-version`. Keep the application ID and Developer ID team consistent across releases. The installed app stores its Harness configuration and chat history under `~/.zhengshuyun-harness` by default. Set `DSH_HOME` at launch to use a different data directory.
 
-The signed and notarized release provides **Check for updates** in the application menu. Users confirm the download and installation separately. Unsigned or unnotarized packages can check the version manually and open the [Integer Cloud desktop download page](https://zhengshuyun.com/harness) when a newer version is available.
+The signed and notarized release provides **Check for updates** in the application menu. Users confirm the download and installation separately. In unsigned or unnotarized builds, the application menu can check the version and open the [Integer Cloud desktop download page](https://zhengshuyun.com/harness).
 
 Find the versioned DMG, ZIP, ZIP blockmap, and `stable-mac.yml` in `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/artifacts/`. Upload these files to the `zhengshuyun-harness/mac-arm64/` directory on `assets.zhengshuyun.com`. Preserve the generated filenames. Update `latest.dmg` in that directory with the new DMG for the website. Publish `stable-mac.yml` after the versioned files are reachable, then refresh the CDN entries for `stable-mac.yml` and `latest.dmg`. Keep prior versions under their versioned filenames.
 
@@ -62,7 +62,7 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 Find the versioned EXE, its blockmap, and `stable.yml` in `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/`. Upload the EXE and blockmap to `zhengshuyun-harness/win-x64/` on `assets.zhengshuyun.com`. Keep their versioned filenames and update the website's `latest.exe` with the new EXE. Publish `stable.yml` after the versioned files are reachable, then refresh the CDN entries for `stable.yml` and `latest.exe`.
 
-The installed application and shortcut are named 整数云. The Windows installer uses its own installation directory and update cache. Harness configuration and chats use `%USERPROFILE%\.zhengshuyun-harness` by default. Unsigned builds can check the version manually and open the download page when a newer version is available.
+The installed application and shortcut are named 整数云. The Windows installer uses its own installation directory and update cache. Harness configuration and chats use `%USERPROFILE%\.zhengshuyun-harness` by default. In unsigned builds, the application menu can check the version and open the download page.
 
 ## Publish a version for manual installation
 
@@ -82,7 +82,9 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and the Account page share the sign-in state. Signing in from the welcome screen or the account menu updates the sidebar avatar and nickname automatically. The collapsed sidebar shows the avatar. Opening the menu refreshes the account, and choosing Sign in opens the browser. The account profile comes from `/api/v1/me/detail`. The Account page also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
-**Settings → General → Version and updates** shows the installed Integer Cloud desktop version, matching the current version in the update dialog. **Check for updates** in the sidebar menu and in General triggers the desktop shell update check. **Referral rewards**, **Documentation**, **Contact support**, and **About us** in the sidebar menu open the [referral page](https://zhengshuyun.com/console/referral), [documentation](https://zhengshuyun.com/docs), [Integer Cloud support page](https://zhengshuyun.com/contact), and [about page](https://zhengshuyun.com/about) in the default browser. All work while signed out of the desktop app.
+**Settings → General → Version and updates** shows the installed Integer Cloud desktop version. In builds distributed for manual installation on Apple silicon Mac and Windows x64, the workspace checks at startup and again 10 minutes after each check finishes. It alerts you once per newer version. **Check for updates** in General or in the sidebar menu starts a manual check. Choose **Download update** to save the installer to Downloads. The dialog shows bytes received and stays open until the download finishes, fails, or you confirm **Cancel download**. Cancelling removes the partial file. Downloading continues while the app window is minimized or hidden. After completion, choose **Show in folder** to locate the installer or **Install later** to dismiss the prompt. Install the update manually.
+
+**Referral rewards**, **Documentation**, **Contact support**, and **About us** in the sidebar menu open the [referral page](https://zhengshuyun.com/console/referral), [documentation](https://zhengshuyun.com/docs), [Integer Cloud support page](https://zhengshuyun.com/contact), and [about page](https://zhengshuyun.com/about) in the default browser. These shortcuts and update checks work while signed out.
 
 The sidebar menu and the Account page both offer Sign out, which removes the local authorization, key selection, and stored Integer Cloud key after confirmation. The Account page also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 

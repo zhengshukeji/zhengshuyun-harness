@@ -4,7 +4,7 @@
 
 在 DeepSeek Harness 的 Web 和桌面工作区将侧栏替换为整数云图标和名称，空白首页标题为「今天想做什么？」。收起侧栏后保留展开按钮。桌面欢迎页、系统应用名和安装包由桌面外壳控制。浏览器标签页标题由 Web 构建配置控制。
 
-「设置 → 通用设置 → 工作步骤展示」默认为「详细」。已有选择优先使用。
+「设置 → 通用设置 → 工作步骤展示」默认为「标准」，「工作步骤收起时机」默认为「下次有新消息时」。已有选择优先使用。
 
 新会话默认开启「智能体团队协作」。已有会话沿用原设置。
 
@@ -47,7 +47,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --d
 
 应用位于 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行 `package:desktop:mac:arm64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
-正式签名并公证的版本在应用菜单提供「检查更新」，下载和安装都由用户确认。未签名或未公证的包可手动检查版本，发现新版时可打开[整数云桌面端下载页](https://zhengshuyun.com/harness)。
+正式签名并公证的版本在应用菜单提供「检查更新」，下载和安装都由用户确认。未签名或未公证的包可通过应用菜单检查版本并打开[整数云桌面端下载页](https://zhengshuyun.com/harness)。
 
 在 `apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/artifacts/` 找到带版本号的 DMG、ZIP、ZIP 的 blockmap 和 `stable-mac.yml`。保留原文件名，上传到 `assets.zhengshuyun.com` 上的 `zhengshuyun-harness/mac-arm64/`。把同目录的 `latest.dmg` 更新为新 DMG，供官网下载。确认带版本号的文件可访问后再发布 `stable-mac.yml`，并刷新 `stable-mac.yml` 和 `latest.dmg` 的 CDN 缓存。历史版本按原文件名保留。
 
@@ -62,7 +62,7 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 在 `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/` 找到带版本号的 EXE、对应的 blockmap 和 `stable.yml`。保留 EXE 和 blockmap 的原文件名，上传到 `assets.zhengshuyun.com` 的 `zhengshuyun-harness/win-x64/`。把同目录的 `latest.exe` 更新为新 EXE，供官网下载。确认带版本号的文件可访问后再发布 `stable.yml`，并刷新 `stable.yml` 和 `latest.exe` 的 CDN 缓存。
 
-应用和快捷方式显示为「整数云」，安装目录和更新缓存独立。Harness 配置和聊天记录默认存放在 `%USERPROFILE%\.zhengshuyun-harness`。未签名版也能手动检查版本，并在发现新版时打开官网下载页。
+应用和快捷方式显示为「整数云」，安装目录和更新缓存独立。Harness 配置和聊天记录默认存放在 `%USERPROFILE%\.zhengshuyun-harness`。未签名版可通过应用菜单检查版本并打开官网下载页。
 
 ## 发布供手动下载安装的版本
 
@@ -82,7 +82,9 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 左下角菜单和「账号」页共用整数云登录状态。从欢迎页或账号菜单登录后，侧栏会自动显示头像和昵称，折叠时只显示头像。打开菜单会刷新账号，选择「登录」会打开浏览器。账号资料来自 `/api/v1/me/detail`。「账号」页同时读取 `/api/v1/me/wallet/detail`，余额加载失败时仍显示账号。
 
-「设置 → 通用设置 → 版本与更新」显示已安装的整数云桌面端版本，与更新弹窗中的当前版本一致。左下角菜单和通用设置中的「检查更新」调用桌面外壳的更新检查。左下角菜单的「邀请奖励」「帮助文档」「联系客服」「关于我们」分别在系统浏览器打开[邀请奖励页](https://zhengshuyun.com/console/referral)、[帮助文档](https://zhengshuyun.com/docs)、[整数云客服页](https://zhengshuyun.com/contact)和[关于我们](https://zhengshuyun.com/about)。桌面端未登录时也可使用。
+「设置 → 通用设置 → 版本与更新」显示已安装的整数云桌面端版本。Apple 芯片 Mac 和 Windows x64 的手动安装版在工作区启动时检查一次，每次检查结束后隔 10 分钟再查，每个新版本只提醒一次。也可在通用设置或左下角菜单点「检查更新」。点「下载更新」会将安装包保存到系统的「下载」文件夹。弹窗显示实际下载量，下载完成、失败或确认取消前会一直保留。确认「取消下载」后会清理未完成的文件。应用窗口最小化或隐藏时继续下载。下载完成后可选「打开所在文件夹」或「稍后安装」，安装仍由用户手动完成。
+
+左下角菜单的「邀请奖励」「帮助文档」「联系客服」「关于我们」分别在系统浏览器打开[邀请奖励页](https://zhengshuyun.com/console/referral)、[帮助文档](https://zhengshuyun.com/docs)、[整数云客服页](https://zhengshuyun.com/contact)和[关于我们](https://zhengshuyun.com/about)。这些入口和更新检查在未登录时也可使用。
 
 左下角菜单和「账号」页都提供退出登录，确认后清除本机授权、Key 选择和已存储的整数云 Key。「账号」页也可切换账号，确认后先退出，再通过 Logto 重新登录。取消新账号登录后，桌面端处于未登录状态。
 

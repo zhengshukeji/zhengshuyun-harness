@@ -506,6 +506,62 @@ window.__ModuleLoader__.load({
               color: var(--dsw-alias-label-tertiary);
             }
             .zhengshuyun-update-row > button { flex: none; }
+            .zhengshuyun-update-detail {
+              margin: 0;
+              color: var(--dsw-alias-label-secondary);
+              font-size: 13px;
+              line-height: 20px;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-update-error { color: var(--dsw-alias-state-error-primary); }
+            .zhengshuyun-update-progress-modal {
+              padding: 24px;
+              gap: 20px;
+            }
+            .zhengshuyun-update-progress-heading {
+              display: grid;
+              gap: 8px;
+            }
+            .zhengshuyun-update-progress-title {
+              margin: 0;
+              color: var(--dsw-alias-label-primary);
+              font-size: 16px;
+              line-height: 24px;
+              font-weight: 500;
+            }
+            .zhengshuyun-update-progress-info {
+              display: grid;
+              gap: 8px;
+            }
+            .zhengshuyun-update-progress-meta {
+              display: flex;
+              justify-content: space-between;
+              flex-wrap: wrap;
+              gap: 4px 12px;
+              font-variant-numeric: tabular-nums;
+            }
+            .zhengshuyun-update-progress-bar {
+              display: block;
+              width: 100%;
+              height: 6px;
+              border: 0;
+              appearance: none;
+              accent-color: var(--dsw-alias-button-primary-fill);
+            }
+            .zhengshuyun-update-progress-bar::-webkit-progress-bar {
+              background: var(--dsw-alias-border-l2);
+              border-radius: 9px;
+            }
+            .zhengshuyun-update-progress-bar::-webkit-progress-value {
+              background: var(--dsw-alias-button-primary-fill);
+              border-radius: 9px;
+            }
+            .zhengshuyun-update-progress-actions {
+              display: flex;
+              justify-content: flex-end;
+              flex-wrap: wrap;
+              gap: 8px;
+            }
           `,
         },
       },
@@ -544,6 +600,10 @@ window.__ModuleLoader__.load({
     ]
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
+    const desktopUpdatePath = '/api/zhengshuyun/desktop-update'
+    const desktopDownloadPath = '/api/zhengshuyun/desktop-update-download'
+    const desktopUpdateIntervalMs = 10 * 60_000
+    const desktopDownloadPollMs = 250
     const referralUrl = 'https://zhengshuyun.com/console/referral'
     const docsUrl = 'https://zhengshuyun.com/docs'
     const contactUrl = 'https://zhengshuyun.com/contact'
@@ -553,6 +613,21 @@ window.__ModuleLoader__.load({
         menu: '账号菜单', settings: '设置', checkUpdates: '检查更新',
         checkUpdatesDescription: '检查并获取整数云桌面端最新版本',
         checkUpdatesFailed: '检查更新失败，请稍后重试',
+        updateChecking: '正在检查更新…', updateCurrent: '已是最新版本',
+        updateCurrentVersion: '当前版本 {version}', updateAvailable: '发现新版本 {version}',
+        updateDownloadHint: '安装包将保存到「下载」文件夹，下载完成后可手动安装',
+        updateDownload: '下载更新', updateLater: '稍后', updateDownloading: '正在下载更新…',
+        updateDownloadFailed: '安装包下载失败，请重试', updateDownloaded: '安装包已下载',
+        updateDownloadPreparing: '正在准备下载…', updateSaving: '正在保存安装包…',
+        updateCancelDownload: '取消下载', updateCancelling: '正在取消下载…',
+        updateCancelTitle: '要取消下载吗？', updateCancelHint: '已下载的部分将被删除，下次需要重新下载',
+        updateContinueDownload: '继续下载', updateConfirmCancelDownload: '确认取消下载',
+        updateDownloadCancelled: '下载已取消', updateDownloadAgain: '重新下载',
+        updateDownloadObsolete: '官网安装包已更新，请重新检查版本',
+        updateProgress: '安装包下载进度', updateReceived: '已下载 {received} MB',
+        updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: '暂时无法获取进度，正在重连',
+        updateInstallLater: '稍后安装',
+        updateReveal: '打开所在文件夹', updateRevealFailed: '无法打开所在文件夹，请在「下载」文件夹中查找安装包',
         referral: '邀请奖励', helpDocs: '帮助文档',
         contactSupport: '联系客服', aboutUs: '关于我们', close: '关闭', cancel: '取消',
         nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
@@ -583,6 +658,21 @@ window.__ModuleLoader__.load({
         menu: 'Account menu', settings: 'Settings', checkUpdates: 'Check for updates',
         checkUpdatesDescription: 'Check for the latest Integer Cloud desktop release',
         checkUpdatesFailed: 'Could not check for updates. Try again.',
+        updateChecking: 'Checking for updates…', updateCurrent: 'You’re up to date',
+        updateCurrentVersion: 'Current version {version}', updateAvailable: 'Version {version} is available',
+        updateDownloadHint: 'The installer will be saved to Downloads. Open it there to install the update.',
+        updateDownload: 'Download update', updateLater: 'Later', updateDownloading: 'Downloading update…',
+        updateDownloadFailed: 'Could not download the installer. Try again.', updateDownloaded: 'Installer downloaded',
+        updateDownloadPreparing: 'Preparing download…', updateSaving: 'Saving installer…',
+        updateCancelDownload: 'Cancel download', updateCancelling: 'Cancelling download…',
+        updateCancelTitle: 'Cancel this download?', updateCancelHint: 'The partial download will be deleted. You can download the installer again later.',
+        updateContinueDownload: 'Continue downloading', updateConfirmCancelDownload: 'Confirm cancellation',
+        updateDownloadCancelled: 'Download cancelled', updateDownloadAgain: 'Download again',
+        updateDownloadObsolete: 'The installer has changed. Check for updates again.',
+        updateProgress: 'Installer download progress', updateReceived: '{received} MB downloaded',
+        updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: 'Could not get progress. Reconnecting…',
+        updateInstallLater: 'Install later',
+        updateReveal: 'Show in folder', updateRevealFailed: 'Could not open the folder. Look for the installer in Downloads.',
         referral: 'Referral rewards', helpDocs: 'Documentation',
         contactSupport: 'Contact support', aboutUs: 'About us', close: 'Close', cancel: 'Cancel',
         nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
@@ -847,17 +937,305 @@ window.__ModuleLoader__.load({
       return typeof updates?.open === 'function' ? updates : undefined
     }
 
+    function desktopDownloadInProgress(phase) {
+      return phase === 'starting' || phase === 'downloading' || phase === 'cancelling' || phase === 'saving'
+    }
+
+    function createDesktopUpdateOperations(view, revealFile) {
+      const lifetime = new AbortController()
+      const announced = createSnapshotStore(null, { persist: { name: 'zhengshuyun-desktop-update-announced' } })
+      const dismissedDownload = createSnapshotStore(null, { persist: { name: 'zhengshuyun-desktop-download-dismissed' } })
+      let timer
+      let checking
+      let manualCheck = false
+      let progressTimer
+      let progressRequest
+      let downloadRevision = 0
+      let changingDownload = false
+
+      function showRelease(release) {
+        announced.set(release.version)
+        view.set({ phase: 'available', release })
+      }
+
+      function check(manual = false) {
+        if (lifetime.signal.aborted) return
+        if (manual) {
+          const current = view.getSnapshot()
+          if (desktopDownloadInProgress(current?.phase)) return
+          if (current?.id !== undefined) dismissedDownload.set(current.id)
+          manualCheck = true
+          view.set({ phase: 'checking' })
+        }
+        if (checking !== undefined) return checking
+        clearTimeout(timer)
+        checking = (async () => {
+          try {
+            const response = await fetch(desktopUpdatePath, { signal: lifetime.signal, redirect: 'error', cache: 'no-store' })
+            if (!response.ok) throw new Error(`整数云版本检查失败（${response.status}）`)
+            const release = await response.json()
+            if (lifetime.signal.aborted || desktopDownloadInProgress(view.getSnapshot()?.phase)) return
+            if (manualCheck) {
+              if (release === null) view.set({ phase: 'current' })
+              else showRelease(release)
+            } else if (release !== null && release.version !== announced.getSnapshot() && view.getSnapshot() === undefined) {
+              showRelease(release)
+            }
+          } catch (error) {
+            if (lifetime.signal.aborted) return
+            if (manualCheck && !desktopDownloadInProgress(view.getSnapshot()?.phase)) view.set({ phase: 'check-failed' })
+            console.warn(error)
+          } finally {
+            checking = undefined
+            manualCheck = false
+            if (!lifetime.signal.aborted) timer = setTimeout(check, desktopUpdateIntervalMs)
+          }
+        })()
+        return checking
+      }
+
+      async function requestDownload(command) {
+        const init = {
+          signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(5_000)]),
+          redirect: 'error', cache: 'no-store',
+        }
+        if (command !== undefined) {
+          init.method = 'POST'
+          init.headers = { 'content-type': 'application/json' }
+          init.body = JSON.stringify(command)
+        }
+        const response = await fetch(desktopDownloadPath, init)
+        if (!response.ok) throw new Error(`整数云安装包请求失败（${response.status}）`)
+        return response.json()
+      }
+
+      function showDownload(state) {
+        const previous = view.getSnapshot()
+        if (state === null || state.id === dismissedDownload.getSnapshot()) {
+          if (desktopDownloadInProgress(previous?.phase)) view.set({ phase: 'download-failed', version: previous.version })
+          return
+        }
+        if (state.id === previous?.id && state.phase === previous.phase
+          && !desktopDownloadInProgress(state.phase)) return
+        view.set(state)
+      }
+
+      function scheduleProgress() {
+        clearTimeout(progressTimer)
+        if (!lifetime.signal.aborted && !document.hidden && desktopDownloadInProgress(view.getSnapshot()?.phase)) {
+          progressTimer = setTimeout(refreshDownload, desktopDownloadPollMs)
+        }
+      }
+
+      function refreshDownload() {
+        if (lifetime.signal.aborted || changingDownload) return
+        if (progressRequest !== undefined) return progressRequest
+        const revision = downloadRevision
+        progressRequest = (async () => {
+          try {
+            const state = await requestDownload()
+            if (!lifetime.signal.aborted && revision === downloadRevision) showDownload(state)
+          } catch (error) {
+            const previous = view.getSnapshot()
+            if (!lifetime.signal.aborted && revision === downloadRevision
+              && desktopDownloadInProgress(previous?.phase) && !previous.progressUnavailable) {
+              view.set({ ...previous, progressUnavailable: true })
+              console.warn(error)
+            }
+          } finally {
+            progressRequest = undefined
+            scheduleProgress()
+          }
+        })()
+        return progressRequest
+      }
+
+      function onVisibilityChange() {
+        if (document.hidden) clearTimeout(progressTimer)
+        else void refreshDownload()
+      }
+
+      async function changeDownload(command, pending) {
+        if (changingDownload || lifetime.signal.aborted) return
+        changingDownload = true
+        downloadRevision += 1
+        clearTimeout(progressTimer)
+        view.set(pending)
+        try {
+          const state = await requestDownload(command)
+          if (!lifetime.signal.aborted) showDownload(state)
+        } catch (error) {
+          if (lifetime.signal.aborted) return
+          view.set({ ...pending, progressUnavailable: true })
+          console.warn(error)
+        } finally {
+          changingDownload = false
+          scheduleProgress()
+        }
+      }
+
+      function download(version) {
+        const previous = view.getSnapshot()
+        if (desktopDownloadInProgress(previous?.phase)) return
+        if (previous?.id !== undefined) dismissedDownload.set(previous.id)
+        return changeDownload({ action: 'start', version }, { phase: 'starting', version })
+      }
+
+      function cancelDownload(state) {
+        return changeDownload({ action: 'cancel', id: state.id }, { ...state, phase: 'cancelling' })
+      }
+
+      async function reveal(saved) {
+        try {
+          await revealFile(saved.path)
+        } catch (error) {
+          if (!lifetime.signal.aborted && view.getSnapshot() === saved) view.set({ ...saved, revealFailed: true })
+          console.warn(error)
+        }
+      }
+
+      return {
+        check, download, cancelDownload, reveal,
+        start() {
+          document.addEventListener('visibilitychange', onVisibilityChange)
+          void Promise.resolve(refreshDownload()).then(() => check())
+        },
+        dismiss() {
+          const current = view.getSnapshot()
+          if (desktopDownloadInProgress(current?.phase)) return
+          if (current?.id !== undefined) dismissedDownload.set(current.id)
+          manualCheck = false
+          view.set(undefined)
+        },
+        dispose() {
+          lifetime.abort()
+          document.removeEventListener('visibilitychange', onVisibilityChange)
+          clearTimeout(timer)
+          clearTimeout(progressTimer)
+        },
+      }
+    }
+
+    const updateMegabytes = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+
+    function DesktopDownloadProgress({ state, operations, t }) {
+      const [confirming, setConfirming] = useState(false)
+      const active = state.phase === 'downloading'
+      const confirm = active && confirming
+      const titleKeys = {
+        starting: 'updateDownloadPreparing', downloading: 'updateDownloading',
+        cancelling: 'updateCancelling', saving: 'updateSaving',
+      }
+      const title = t(confirm ? 'updateCancelTitle' : titleKeys[state.phase])
+      const rendered = state.received ?? 0
+      const received = updateMegabytes.format(rendered / 1_000_000)
+      const total = state.total
+      const percent = total == null ? undefined : Math.min(100, Math.floor(rendered * 100 / total))
+      const amount = percent === undefined ? t('updateReceived', { received })
+        : t('updateTransferred', { received, total: updateMegabytes.format(total / 1_000_000) })
+      return createElement(Modal, {
+        open: true, headless: true, title, onClose: operations.dismiss, className: 'zhengshuyun-update-progress-modal',
+      },
+      createElement('div', { className: 'zhengshuyun-update-progress-heading' },
+        createElement('h2', { className: 'zhengshuyun-update-progress-title' }, title),
+        createElement('p', { className: 'zhengshuyun-update-detail' },
+          t(confirm ? 'updateCancelHint' : 'updateAvailable', { version: state.version })),
+      ),
+      createElement('div', { className: 'zhengshuyun-update-progress-info' },
+        createElement('progress', {
+          className: 'zhengshuyun-update-progress-bar', max: 100, value: percent, 'aria-label': t('updateProgress'),
+        }),
+        createElement('div', { className: 'zhengshuyun-update-detail zhengshuyun-update-progress-meta' },
+          createElement('span', null, amount),
+          percent !== undefined && createElement('span', null, `${percent}%`),
+        ),
+        state.progressUnavailable && createElement('p', { className: 'zhengshuyun-update-detail', role: 'status' },
+          t('updateProgressUnavailable')),
+      ),
+      active && createElement('div', { className: 'zhengshuyun-update-progress-actions' },
+        createElement(Button, { variant: 'outline', 'data-modal-autofocus': true, onClick: () => setConfirming(!confirming) },
+          t(confirm ? 'updateContinueDownload' : 'updateCancelDownload')),
+        confirm && createElement(Button, {
+          variant: 'outline', className: 'zhengshuyun-account-danger',
+          onClick: () => {
+            setConfirming(false)
+            void operations.cancelDownload(state)
+          },
+        }, t('updateConfirmCancelDownload')),
+      ))
+    }
+
+    function DesktopUpdateDialog({ t, version, operations, useUpdate }) {
+      const state = useUpdate(value => value)
+      if (state === undefined) return null
+      if (desktopDownloadInProgress(state.phase)) {
+        return createElement(DesktopDownloadProgress, { state, operations, t })
+      }
+      const currentVersion = t('updateCurrentVersion', { version })
+      let title
+      let description
+      let detail
+      let error
+      let action
+      let dismissLabel = t('close')
+      switch (state.phase) {
+        case 'checking':
+          title = t('updateChecking')
+          break
+        case 'current':
+          title = t('updateCurrent')
+          description = currentVersion
+          break
+        case 'check-failed':
+          title = t('checkUpdates')
+          error = t('checkUpdatesFailed')
+          action = { label: t('retry'), run: () => { void operations.check(true) } }
+          break
+        case 'available':
+          dismissLabel = t('updateLater')
+          title = t('updateAvailable', { version: state.release.version })
+          description = currentVersion
+          detail = t('updateDownloadHint')
+          action = { label: t('updateDownload'), run: () => { void operations.download(state.release.version) } }
+          break
+        case 'download-failed':
+          title = t('updateAvailable', { version: state.version })
+          error = t(state.obsolete ? 'updateDownloadObsolete' : 'updateDownloadFailed')
+          action = state.obsolete ? { label: t('checkUpdates'), run: () => { void operations.check(true) } }
+            : { label: t('retry'), run: () => { void operations.download(state.version) } }
+          break
+        case 'cancelled':
+          title = t('updateDownloadCancelled')
+          action = { label: t('updateDownloadAgain'), run: () => { void operations.download(state.version) } }
+          break
+        case 'saved':
+          dismissLabel = t('updateInstallLater')
+          title = t('updateDownloaded')
+          description = state.path.split(/[/\\]/u).at(-1)
+          if (state.revealFailed) error = t('updateRevealFailed')
+          action = { label: t('updateReveal'), run: () => { void operations.reveal(state) } }
+          break
+      }
+      return createElement(Modal, {
+        open: true, title, description, closeLabel: t('close'), onClose: operations.dismiss,
+        footer: createElement(Fragment, null,
+          createElement(Button, { variant: 'outline', 'data-modal-autofocus': true, onClick: operations.dismiss },
+            dismissLabel),
+          action && createElement(Button, { variant: 'primary', onClick: action.run }, action.label),
+        ),
+      }, detail && createElement('p', { className: 'zhengshuyun-update-detail' }, detail),
+      error && createElement('p', { className: 'zhengshuyun-update-detail zhengshuyun-update-error', role: 'alert' }, error))
+    }
+
     function DesktopVersionRow({ t, version }) {
       return createElement('div', { className: 'zhengshuyun-current-version zhengshuyun-update-row-title' },
         t('general.currentVersion', { version }))
     }
 
-    function DesktopUpdateRow({ t }) {
+    function DesktopUpdateRow({ openUpdateCheck, t }) {
       const [checkError, setCheckError] = useState(0)
       const triggerCheck = () => {
-        const updates = resolveDesktopUpdates()
-        if (updates === undefined) return
-        void updates.open().catch(() => { setCheckError(seq => seq + 1) })
+        void openUpdateCheck().catch(() => { setCheckError(seq => seq + 1) })
       }
       return createElement(Fragment, null,
         createElement('div', { className: 'zhengshuyun-update-row' },
@@ -873,15 +1251,13 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, useAccount, useAction, t }) {
+    function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, openUpdateCheck, useAccount, useAction, t }) {
       const view = useAccount(value => value)
       const action = useAction(value => value)
       const signedIn = view.status === 'credential-stored'
       const [open, setOpen] = useState(false)
       const [updateCheckError, setUpdateCheckError] = useState(0)
       const trigger = useRef(null)
-      const desktopUpdates = resolveDesktopUpdates()
-      const canCheckUpdates = desktopUpdates !== undefined
       const settingsWasOpen = useRef(false)
       useEffect(() => {
         if (settingsOpen && !settingsWasOpen.current) void operations.refreshAccount()
@@ -915,7 +1291,7 @@ window.__ModuleLoader__.load({
             { id: 'account', label: t('nav'), icon: createElement(IconUserOutlineRegular, { size: 14 }) },
             { id: 'settings', label: t('settings'), icon: createElement(IconSettingsOutlineRegular, { size: 14 }),
               ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-            ...(canCheckUpdates
+            ...(openUpdateCheck !== undefined
               ? [{ id: 'check-updates', label: t('checkUpdates'), icon: createElement(IconRefreshOutlineRegular, { size: 14 }) }]
               : []),
             { type: 'separator', id: 'links-separator' },
@@ -935,7 +1311,7 @@ window.__ModuleLoader__.load({
             if (id === 'account') openSettings('account')
             else if (id === 'settings') openSettings('general')
             else if (id === 'check-updates') {
-              void desktopUpdates?.open().catch(() => { setUpdateCheckError(seq => seq + 1) })
+              void openUpdateCheck().catch(() => { setUpdateCheckError(seq => seq + 1) })
             }
             else if (id === 'referral') openExternal(referralUrl)
             else if (id === 'help-docs') openExternal(docsUrl)
@@ -1431,6 +1807,31 @@ window.__ModuleLoader__.load({
           }, DesktopVersionRow))
         }
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+        const nativeUpdates = resolveDesktopUpdates()
+        let openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
+        if (window.__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__ === true) {
+          const update = createSnapshotStore(undefined)
+          let revealFile
+          ctx.inject(['remote', 'remote.desktopFiles'], scope => {
+            scope.effect(() => {
+              revealFile = path => scope.remote.desktopFiles.open({ path, action: 'reveal' })
+              return () => { revealFile = undefined }
+            })
+          })
+          const updateOperations = createDesktopUpdateOperations(update, async path => {
+            const result = await revealFile?.(path)
+            if (!result?.ok) throw new Error('无法打开安装包所在文件夹')
+          })
+          openUpdateCheck = async () => updateOperations.check(true)
+          ctx.effect(() => {
+            updateOperations.start()
+            return updateOperations.dispose
+          })
+          ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+            name: 'shell.overlay', id: 'zhengshuyun-desktop-update-dialog', locale: accountLocale,
+            inject: () => ({ operations: updateOperations, version: desktopVersion, hooks: { update } }),
+          }, DesktopUpdateDialog))
+        }
         const account = createSnapshotStore({ status: 'loading' })
         const action = createSnapshotStore({})
         const controller = new AbortController()
@@ -1445,16 +1846,17 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('settings.launcher', () => ctx.slots.register({
           name: 'settings.launcher', priority: -1, locale: accountLocale,
-          inject: () => ({ operations, hooks: { account, action } }),
+          inject: () => ({ operations, openUpdateCheck, hooks: { account, action } }),
         }, AccountLauncher))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: 'account', priority: -1, order: -10,
           label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
           inject: () => ({ operations, hooks: { account, action } }),
         }, AccountSection))
-        if (resolveDesktopUpdates() !== undefined) {
+        if (openUpdateCheck !== undefined) {
           ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
             name: 'settings.general.group.updates.item', id: 'zhengshuyun-check-updates', order: 102, locale: accountLocale,
+            inject: () => ({ openUpdateCheck }),
           }, DesktopUpdateRow))
         }
       },

@@ -2,7 +2,9 @@
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { appDownloadUrl, appName, appProtocol } from './identity.mjs'
+import { appDownloadUrl, appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
+
+export { desktopVersionMetadataFilename } from './identity.mjs'
 
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
@@ -19,13 +21,10 @@ export const desktopBrand = Object.freeze({
   windowsIcon: fileURLToPath(new URL('./windows/icon.png', import.meta.url)),
 })
 
-/** 手动下载安装使用的版本清单文件名。 */
-export const desktopVersionMetadataFilename = 'version.json'
-
 /** @param {'mac-arm64' | 'mac-x64' | 'win-x64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
 export function resolveZhengshuyunUpdateFeed(target) {
   return {
-    publicUrl: `https://assets.zhengshuyun.com/zhengshuyun-harness/${target}/`,
+    publicUrl: `${desktopReleaseRoot}${target}/`,
     channel: 'stable',
     updaterCacheDirName: 'zhengshuyun-harness-updater',
   }

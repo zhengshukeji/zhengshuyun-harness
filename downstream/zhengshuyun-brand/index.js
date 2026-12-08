@@ -1,5 +1,6 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
+import { registerDesktopUpdateCheck } from './desktop-updates.mjs'
 import { logtoClientId, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
   checkAssignedKey, defaultModelId, DesktopKeyRejected, DesktopModelRequestError, isDesktopProvider, isKeyChoice,
@@ -59,7 +60,11 @@ export function apply(ctx) {
   ctx.on('internal/config', (fiber, next) => {
     const config = next()
     if (fiber.entry?.options.id !== 'ui-chat') return config
-    return { ...config, transcriptView: config?.transcriptView ?? 'detailed' }
+    return {
+      ...config,
+      transcriptView: config?.transcriptView ?? 'standard',
+      collapseTiming: config?.collapseTiming ?? 'next-input',
+    }
   })
   ctx.provide('zhengshuyunChatDefaults', true)
   const isDesktopHost = process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected
@@ -67,11 +72,15 @@ export function apply(ctx) {
   const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'
     ? process.env.DSH_CLIENT_VERSION
     : undefined
+  const canCheckDesktopUpdate = desktopVersion !== undefined && registerDesktopUpdateCheck(ctx, desktopVersion)
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
     table.push({ kind: 'global', name: '__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__', value: true })
     if (desktopVersion !== undefined) {
       table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_VERSION__', value: desktopVersion })
+    }
+    if (canCheckDesktopUpdate) {
+      table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__', value: true })
     }
   })
   if (!isDesktopHost) return
