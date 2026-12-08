@@ -109,9 +109,15 @@ window.__ModuleLoader__.load({
               & > span:first-child { max-width: 100%; }
               & .zhengshuyun-home-title { display: block; }
             }
-            .zhengshuyun-account-launcher { flex: 1; min-width: 0; }
+            .zhengshuyun-account-launcher {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              flex: 1;
+              min-width: 0;
+            }
             .zhengshuyun-account-launcher[data-inset='true'] { margin-inline: 2px; }
-            .zhengshuyun-account-menu-anchor { width: 100%; }
+            .zhengshuyun-account-menu-anchor { flex: 1; min-width: 0; width: 100%; }
             .zhengshuyun-account-trigger {
               user-select: none;
               display: flex;
@@ -562,6 +568,46 @@ window.__ModuleLoader__.load({
               flex-wrap: wrap;
               gap: 8px;
             }
+            .zhengshuyun-update-shortcut {
+              display: inline-grid;
+              grid-template-columns: 14px max-content;
+              align-items: center;
+              column-gap: 4px;
+              flex: none;
+              height: 28px;
+              padding: 0 8px;
+              box-sizing: border-box;
+              border: 1px solid color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 20%, transparent);
+              border-radius: var(--dsw-radius-sm);
+              color: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+              background: color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 8%, transparent);
+              font-family: inherit;
+              font-size: 12px;
+              font-weight: 500;
+              line-height: 18px;
+              text-align: left;
+              white-space: nowrap;
+              cursor: pointer;
+            }
+            .zhengshuyun-update-shortcut[data-rail='true'] {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              width: 36px;
+              height: 36px;
+              padding: 0;
+              border-radius: var(--dsw-radius-md);
+            }
+            @media (hover: hover) {
+              .zhengshuyun-update-shortcut:hover {
+                background: color-mix(in srgb, var(--dsw-alias-brand-primary-new-colorprimary-new-color) 14%, transparent);
+              }
+            }
+            .zhengshuyun-update-shortcut:focus-visible {
+              outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+              outline-offset: -2px;
+            }
+            .zhengshuyun-update-shortcut > svg { flex: none; }
           `,
         },
       },
@@ -572,7 +618,8 @@ window.__ModuleLoader__.load({
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
     const {
       Button, Menu, MenuItemButton, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
-      IconChevronsUpDownOutlineRegular, IconDataOutlineRegular, IconEnhanceOutlineRegular, IconHubOutlineRegular,
+      IconChevronsUpDownOutlineRegular, IconDataOutlineRegular, IconDownloadOutlineRegular,
+      IconEnhanceOutlineRegular, IconHubOutlineRegular,
       IconInfoOutlineRegular, IconLayersOutlineRegular, IconPluginPinwheelOutlineRegular,
       IconRefreshOutlineRegular, IconQuestionOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
       IconUserOutlineRegular, IconUserOutlineMedium,
@@ -628,6 +675,9 @@ window.__ModuleLoader__.load({
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: '暂时无法获取进度，正在重连',
         updateInstallLater: '稍后安装',
         updateReveal: '打开所在文件夹', updateRevealFailed: '无法打开所在文件夹，请在「下载」文件夹中查找安装包',
+        updateShortcutDownload: '立即更新', updateShortcutInstall: '去安装',
+        updateShortcutDownloadHint: '发现新版本 {version}，点击下载更新',
+        updateShortcutInstallHint: '已下载 {version}，点击打开安装包所在文件夹',
         referral: '邀请奖励', helpDocs: '帮助文档',
         contactSupport: '联系客服', aboutUs: '关于我们', close: '关闭', cancel: '取消',
         nav: '账号', signIn: '登录', signingIn: '正在登录…', signInFailed: '登录未完成，请重试',
@@ -673,6 +723,9 @@ window.__ModuleLoader__.load({
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: 'Could not get progress. Reconnecting…',
         updateInstallLater: 'Install later',
         updateReveal: 'Show in folder', updateRevealFailed: 'Could not open the folder. Look for the installer in Downloads.',
+        updateShortcutDownload: 'Update', updateShortcutInstall: 'Install',
+        updateShortcutDownloadHint: 'Version {version} is available. Click to download.',
+        updateShortcutInstallHint: 'Version {version} downloaded. Click to show in folder.',
         referral: 'Referral rewards', helpDocs: 'Documentation',
         contactSupport: 'Contact support', aboutUs: 'About us', close: 'Close', cancel: 'Cancel',
         nav: 'Account', signIn: 'Sign in', signingIn: 'Signing in…', signInFailed: 'Sign-in did not complete. Try again.',
@@ -941,7 +994,7 @@ window.__ModuleLoader__.load({
       return phase === 'starting' || phase === 'downloading' || phase === 'cancelling' || phase === 'saving'
     }
 
-    function createDesktopUpdateOperations(view, revealFile) {
+    function createDesktopUpdateOperations(view, hint, revealFile) {
       const lifetime = new AbortController()
       const announced = createSnapshotStore(null, { persist: { name: 'zhengshuyun-desktop-update-announced' } })
       const dismissedDownload = createSnapshotStore(null, { persist: { name: 'zhengshuyun-desktop-download-dismissed' } })
@@ -952,6 +1005,36 @@ window.__ModuleLoader__.load({
       let progressRequest
       let downloadRevision = 0
       let changingDownload = false
+      let checkedVersion
+      let downloadState = null
+
+      function sameHint(left, right) {
+        if (left === right) return true
+        if (left === undefined || right === undefined) return false
+        return left.phase === right.phase && left.version === right.version
+          && left.id === right.id && left.path === right.path
+      }
+
+      function syncHint() {
+        let next
+        if (checkedVersion === null) {
+          next = undefined
+        } else if (typeof checkedVersion === 'string') {
+          if (downloadState?.phase === 'saved' && downloadState.version === checkedVersion) {
+            next = { phase: 'saved', id: downloadState.id, version: downloadState.version, path: downloadState.path }
+          } else if (downloadState?.phase === 'download-failed' && downloadState.obsolete && downloadState.version === checkedVersion) {
+            next = undefined
+          } else {
+            next = { phase: 'available', version: checkedVersion }
+          }
+        } else if (downloadState?.phase === 'saved') {
+          next = { phase: 'saved', id: downloadState.id, version: downloadState.version, path: downloadState.path }
+        } else if (downloadState !== null && !(downloadState.phase === 'download-failed' && downloadState.obsolete)
+          && downloadState.version !== undefined) {
+          next = { phase: 'available', version: downloadState.version }
+        }
+        if (!sameHint(hint.getSnapshot(), next)) hint.set(next)
+      }
 
       function showRelease(release) {
         announced.set(release.version)
@@ -974,7 +1057,10 @@ window.__ModuleLoader__.load({
             const response = await fetch(desktopUpdatePath, { signal: lifetime.signal, redirect: 'error', cache: 'no-store' })
             if (!response.ok) throw new Error(`整数云版本检查失败（${response.status}）`)
             const release = await response.json()
-            if (lifetime.signal.aborted || desktopDownloadInProgress(view.getSnapshot()?.phase)) return
+            if (lifetime.signal.aborted) return
+            checkedVersion = release === null ? null : release.version
+            syncHint()
+            if (desktopDownloadInProgress(view.getSnapshot()?.phase)) return
             if (manualCheck) {
               if (release === null) view.set({ phase: 'current' })
               else showRelease(release)
@@ -1010,6 +1096,8 @@ window.__ModuleLoader__.load({
       }
 
       function showDownload(state) {
+        downloadState = state
+        syncHint()
         const previous = view.getSnapshot()
         if (state === null || state.id === dismissedDownload.getSnapshot()) {
           if (desktopDownloadInProgress(previous?.phase)) view.set({ phase: 'download-failed', version: previous.version })
@@ -1055,7 +1143,7 @@ window.__ModuleLoader__.load({
         else void refreshDownload()
       }
 
-      async function changeDownload(command, pending) {
+      async function changeDownload(command, pending, fallbackState, isRecovered) {
         if (changingDownload || lifetime.signal.aborted) return
         changingDownload = true
         downloadRevision += 1
@@ -1066,8 +1154,21 @@ window.__ModuleLoader__.load({
           if (!lifetime.signal.aborted) showDownload(state)
         } catch (error) {
           if (lifetime.signal.aborted) return
-          view.set({ ...pending, progressUnavailable: true })
           console.warn(error)
+          let recovered = false
+          try {
+            const current = await requestDownload()
+            if (lifetime.signal.aborted) return
+            if (isRecovered(current)) {
+              showDownload(current)
+              recovered = true
+            }
+          } catch (probeError) {
+            if (lifetime.signal.aborted) return
+            console.warn(probeError)
+          }
+          // 探测不到对应下载状态时回到可操作状态，避免停留在无按钮且不可关闭的过渡态。
+          if (!recovered) view.set(fallbackState)
         } finally {
           changingDownload = false
           scheduleProgress()
@@ -1078,11 +1179,23 @@ window.__ModuleLoader__.load({
         const previous = view.getSnapshot()
         if (desktopDownloadInProgress(previous?.phase)) return
         if (previous?.id !== undefined) dismissedDownload.set(previous.id)
-        return changeDownload({ action: 'start', version }, { phase: 'starting', version })
+        const previousDownloadId = downloadState?.id
+        return changeDownload(
+          { action: 'start', version },
+          { phase: 'starting', version },
+          { phase: 'download-failed', version },
+          current => current !== null && current.version === version
+            && current.id !== previousDownloadId && current.id !== dismissedDownload.getSnapshot(),
+        )
       }
 
       function cancelDownload(state) {
-        return changeDownload({ action: 'cancel', id: state.id }, { ...state, phase: 'cancelling' })
+        return changeDownload(
+          { action: 'cancel', id: state.id },
+          { ...state, phase: 'cancelling' },
+          { ...state, progressUnavailable: true },
+          current => current !== null && current.id === state.id,
+        )
       }
 
       async function reveal(saved) {
@@ -1094,8 +1207,24 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function openSaved(saved) {
+        try {
+          await revealFile(saved.path)
+        } catch (error) {
+          if (!lifetime.signal.aborted) view.set({ ...saved, revealFailed: true })
+          console.warn(error)
+        }
+      }
+
+      function triggerShortcut() {
+        const current = hint.getSnapshot()
+        if (current === undefined || desktopDownloadInProgress(view.getSnapshot()?.phase)) return
+        if (current.phase === 'saved') return openSaved(current)
+        return download(current.version)
+      }
+
       return {
-        check, download, cancelDownload, reveal,
+        check, download, cancelDownload, reveal, triggerShortcut,
         start() {
           document.addEventListener('visibilitychange', onVisibilityChange)
           void Promise.resolve(refreshDownload()).then(() => check())
@@ -1251,9 +1380,33 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, openUpdateCheck, useAccount, useAction, t }) {
+    function DesktopUpdateShortcut({ hint, rail, onTrigger, t }) {
+      if (hint === undefined) return null
+      const saved = hint.phase === 'saved'
+      const label = t(saved ? 'updateShortcutInstall' : 'updateShortcutDownload')
+      const tooltip = t(saved ? 'updateShortcutInstallHint' : 'updateShortcutDownloadHint', { version: hint.version })
+      return createElement(Tooltip, { label: tooltip, side: rail ? 'right' : 'top', portal: true },
+        createElement('button', {
+          type: 'button',
+          className: 'zhengshuyun-update-shortcut',
+          'data-rail': rail || undefined,
+          'aria-label': tooltip,
+          onClick: () => { void onTrigger() },
+        },
+        createElement(IconDownloadOutlineRegular, { size: rail ? 16 : 14 }),
+        !rail && createElement('span', null, label)))
+    }
+
+    function DesktopUpdateRailShortcut({ wide, useUpdateHint, onTrigger, t }) {
+      const hint = useUpdateHint(value => value)
+      if (wide || hint === undefined) return null
+      return createElement(DesktopUpdateShortcut, { hint, rail: true, onTrigger, t })
+    }
+
+    function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, openUpdateCheck, onUpdateShortcut, useAccount, useAction, useUpdateHint, t }) {
       const view = useAccount(value => value)
       const action = useAction(value => value)
+      const updateHint = useUpdateHint(value => value)
       const signedIn = view.status === 'credential-stored'
       const [open, setOpen] = useState(false)
       const [updateCheckError, setUpdateCheckError] = useState(0)
@@ -1322,6 +1475,9 @@ window.__ModuleLoader__.load({
           },
         }),
         createElement(AccountDialogs, { action, operations, t }),
+        wide && onUpdateShortcut !== undefined && createElement(DesktopUpdateShortcut, {
+          hint: updateHint, rail: false, onTrigger: onUpdateShortcut, t,
+        }),
         updateCheckError > 0 && createElement(Toast, {
           key: updateCheckError, text: t('checkUpdatesFailed'), onDone: () => setUpdateCheckError(0),
         }),
@@ -1809,6 +1965,8 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
         const nativeUpdates = resolveDesktopUpdates()
         let openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
+        const updateHint = createSnapshotStore(undefined)
+        let onUpdateShortcut
         if (window.__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__ === true) {
           const update = createSnapshotStore(undefined)
           let revealFile
@@ -1818,11 +1976,12 @@ window.__ModuleLoader__.load({
               return () => { revealFile = undefined }
             })
           })
-          const updateOperations = createDesktopUpdateOperations(update, async path => {
+          const updateOperations = createDesktopUpdateOperations(update, updateHint, async path => {
             const result = await revealFile?.(path)
             if (!result?.ok) throw new Error('无法打开安装包所在文件夹')
           })
           openUpdateCheck = async () => updateOperations.check(true)
+          onUpdateShortcut = () => updateOperations.triggerShortcut()
           ctx.effect(() => {
             updateOperations.start()
             return updateOperations.dispose
@@ -1831,6 +1990,10 @@ window.__ModuleLoader__.load({
             name: 'shell.overlay', id: 'zhengshuyun-desktop-update-dialog', locale: accountLocale,
             inject: () => ({ operations: updateOperations, version: desktopVersion, hooks: { update } }),
           }, DesktopUpdateDialog))
+          ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+            name: 'sidebar.footer.action', id: 'zhengshuyun-desktop-update-shortcut', order: 100, locale: accountLocale,
+            inject: () => ({ onTrigger: onUpdateShortcut, hooks: { updateHint } }),
+          }, DesktopUpdateRailShortcut))
         }
         const account = createSnapshotStore({ status: 'loading' })
         const action = createSnapshotStore({})
@@ -1846,7 +2009,7 @@ window.__ModuleLoader__.load({
         })
         ctx.slots.inject('settings.launcher', () => ctx.slots.register({
           name: 'settings.launcher', priority: -1, locale: accountLocale,
-          inject: () => ({ operations, openUpdateCheck, hooks: { account, action } }),
+          inject: () => ({ operations, openUpdateCheck, onUpdateShortcut, hooks: { account, action, updateHint } }),
         }, AccountLauncher))
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section', id: 'account', priority: -1, order: -10,
