@@ -4,8 +4,6 @@ English | [中文](README.zh.md)
 
 The Web and desktop workspaces show the Integer Cloud name and logo in the sidebar. The empty home screen asks what you would like to do today. The sidebar toggle stays available when the sidebar is collapsed. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
 
-In Settings → General, Work details defaults to Standard and When to Collapse Work Details defaults to On next message. Previously saved choices take priority.
-
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
 The sidebar keeps a **Toolbox** menu entry that links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, and **All tools**, while the **More** menu holds unpinned sidebar panels, **Plugins**, and **Custom services**. The links open in the default browser on desktop and in a new tab on Web.

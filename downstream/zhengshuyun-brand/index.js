@@ -55,18 +55,8 @@ async function* disconnectedStream() {
   yield { type: 'finish', reason: { kind: 'error', failure: { code: 'MISSING_CREDENTIAL', message: connectMessage } } }
 }
 
-/** @param ctx - 应用整数云会话默认值并管理桌面登录的插件上下文。 */
+/** @param ctx - 提供桌面鉴权路由并管理登录生命周期的插件上下文。 */
 export function apply(ctx) {
-  ctx.on('internal/config', (fiber, next) => {
-    const config = next()
-    if (fiber.entry?.options.id !== 'ui-chat') return config
-    return {
-      ...config,
-      transcriptView: config?.transcriptView ?? 'standard',
-      collapseTiming: config?.collapseTiming ?? 'next-input',
-    }
-  })
-  ctx.provide('zhengshuyunChatDefaults', true)
   const isDesktopHost = process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected
   // 打包版的桌面外壳通过 DSH_CLIENT_VERSION 将安装版本传给 Host。
   const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'

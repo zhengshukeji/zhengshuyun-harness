@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write downstream/zhengshuyun-brand/README.md
 /integer-cloud-branding:
-  en: 990e0741dc9d1a64
-  zh: 7014d46221b3615d
+  en: 500383435ed73876
+  zh: b2be41e748376502
 /integer-cloud-branding/install:
   en: 3d0a96aa76c913ba
   zh: 42d157b71c44d25f
