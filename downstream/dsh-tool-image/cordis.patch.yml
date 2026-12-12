@@ -1,0 +1,3 @@
+- insert:
+    - id: tool-image
+      name: '@zhengshuyun/dsh-tool-image'

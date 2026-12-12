@@ -1,0 +1,41 @@
+{
+  "name": "@zhengshuyun/dsh-tool-image",
+  "version": "0.1.2",
+  "type": "module",
+  "description": "Zhengshuyun image generation and editing over an OpenAI-compatible images API",
+  "author": "整数云",
+  "homepage": "https://zhengshuyun.com",
+  "repository": {
+    "type": "git",
+    "url": "https://git.zhengshuyun.com/zhengshuyun/dsh-tool-image.git"
+  },
+  "bugs": {
+    "url": "https://git.zhengshuyun.com/zhengshuyun/dsh-tool-image/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "image",
+    "image-generation"
+  ],
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/en.json",
+    "locale/zh.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "listedByDefault": true
+    }
+  }
+}

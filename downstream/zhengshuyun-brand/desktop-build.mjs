@@ -15,8 +15,10 @@ export const desktopBrand = Object.freeze({
   windowsPackageName: appProtocol,
   windowsCommandOwnerKey: 'Software\\ZhengshuyunHarness\\Command',
   downloadUrl: appDownloadUrl,
-  packageName: '@zhengshuyun/dsh-brand',
-  directory: fileURLToPath(new URL('./', import.meta.url)),
+  bundles: [
+    { packageName: '@zhengshuyun/dsh-brand', directory: fileURLToPath(new URL('./', import.meta.url)) },
+    { packageName: '@zhengshuyun/dsh-tool-image', directory: fileURLToPath(new URL('../dsh-tool-image/', import.meta.url)) },
+  ],
   icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
   windowsIcon: fileURLToPath(new URL('./windows/icon.png', import.meta.url)),
 })
@@ -44,9 +46,13 @@ export function resolveDesktopBrand(env) {
 
 /** @param {{ dependencies?: Record<string, string> }} manifest 需要解析整数云插件的桌面 CLI 清单。 */
 export function withDesktopBrandDependency(manifest) {
-  const { directory, packageName } = desktopBrand
-  const { version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
-  return { ...manifest, dependencies: { ...manifest.dependencies, [packageName]: version } }
+  const dependencies = { ...manifest.dependencies }
+  for (const { directory, packageName } of desktopBrand.bundles) {
+    const { name, version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
+    if (name !== packageName) throw new Error(`桌面内置插件名称不匹配：期望 ${packageName}，实际 ${name}`)
+    dependencies[name] = version
+  }
+  return { ...manifest, dependencies }
 }
 
 // 只改当前构建目标已复制的脚本，沿用原脚本的符号链接解析、参数传递和 CLI 入口。
@@ -82,12 +88,13 @@ function stageLauncher(bin) {
 /** @param {string} modules 桌面运行时的 node_modules 目录。 */
 export function stageDesktopBrand(modules) {
   stageLauncher(join(modules, '..', '..', 'runtime', 'cli', 'bin'))
-  const { directory, packageName } = desktopBrand
-  const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
-  for (const file of ['package.json', ...manifest.files]) {
-    const target = join(modules, packageName, file)
-    mkdirSync(dirname(target), { recursive: true })
-    copyFileSync(join(directory, file), target)
+  for (const { directory, packageName } of desktopBrand.bundles) {
+    const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
+    for (const file of ['package.json', ...manifest.files]) {
+      const target = join(modules, packageName, file)
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(join(directory, file), target)
+    }
   }
   const cliManifest = join(modules, '@deepseek-ai', 'dsh', 'package.json')
   const configured = withDesktopBrandDependency(JSON.parse(readFileSync(cliManifest, 'utf8')))

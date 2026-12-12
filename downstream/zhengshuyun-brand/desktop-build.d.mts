@@ -8,8 +8,7 @@ export const desktopBrand: Readonly<{
   windowsPackageName: string
   windowsCommandOwnerKey: string
   downloadUrl: string | undefined
-  packageName: string
-  directory: string
+  bundles: readonly { readonly packageName: string; readonly directory: string }[]
   icon: string
   windowsIcon: string
 }>

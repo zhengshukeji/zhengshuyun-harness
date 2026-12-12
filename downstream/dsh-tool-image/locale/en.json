@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Zhengshuyun Image",
+    "description": "Generate or edit images with the API key currently selected in Harness. Choose an available image model and submit to start. Results are saved in the Session working directory and shown inline."
+  }
+}

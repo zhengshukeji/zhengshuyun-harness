@@ -155,11 +155,11 @@ export function prepareDevelopmentProject(options: DevelopmentProjectOptions): s
     ...mirrorDependencyLinks(options.dependencyDir, destinationModules),
     ...mirrorWorkspaceDependencies([options.cliDir, options.hostDir], destinationModules),
   ]
-  if (options.brand !== undefined) {
-    const destination = join(destinationModules, options.brand.packageName)
+  for (const { packageName, directory } of options.brand?.bundles ?? []) {
+    const destination = join(destinationModules, packageName)
     removeOwnedPath(destination)
-    linkDirectory(options.brand.directory, destination)
-    names.push(options.brand.packageName)
+    linkDirectory(directory, destination)
+    names.push(packageName)
   }
   const dshLink = join(destinationModules, '@deepseek-ai', 'dsh')
   removeOwnedPath(dshLink)

@@ -185,7 +185,7 @@ async function main(): Promise<void> {
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:write-descriptor', async () => {
       const writeRuntime = target.platform === 'win32' ? writeDesktopRuntimeAsync : writeDesktopRuntime
       const shared = packageSet.packages.map(entry => entry.name)
-      if (brand !== undefined) shared.push(brand.packageName)
+      if (brand !== undefined) shared.push(...brand.bundles.map(bundle => bundle.packageName))
       return writeRuntime(DSH_OUTPUT_ROOT, release, shared, target)
     })
     const descriptor = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:verify-before-smoke', () => verifyDesktopRuntime(DSH_OUTPUT_ROOT, release.version, target))
