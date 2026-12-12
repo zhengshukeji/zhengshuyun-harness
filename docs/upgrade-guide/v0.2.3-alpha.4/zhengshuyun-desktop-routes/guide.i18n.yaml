@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-desktop-routes/guide.md
+/:
+  en: 1e3e63b19598501a
+  zh: ff67eafff70def40
+/model-and-web-services-in-integer-cloud-desktop:
+  en: a0cfa42544ec9d27
+  zh: 21687c0f871ff697
+/model-and-web-services-in-integer-cloud-desktop/change:
+  en: b69c0246440fbcf8
+  zh: 4b6e2b1863d196f7
+/model-and-web-services-in-integer-cloud-desktop/migration:
+  en: c81918652234151e
+  zh: fbebbb20e40b1219

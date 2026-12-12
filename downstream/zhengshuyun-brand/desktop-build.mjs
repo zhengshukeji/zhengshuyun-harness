@@ -1,6 +1,6 @@
 /** 整数云桌面构建使用的品牌配置。 */
 import { fileURLToPath } from 'node:url'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { appDownloadUrl, appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
 
@@ -49,8 +49,39 @@ export function withDesktopBrandDependency(manifest) {
   return { ...manifest, dependencies: { ...manifest.dependencies, [packageName]: version } }
 }
 
+// 只改当前构建目标已复制的脚本，沿用原脚本的符号链接解析、参数传递和 CLI 入口。
+function stageLauncher(bin) {
+  const windows = existsSync(join(bin, 'dsh.cmd'))
+  const launcher = join(bin, windows ? 'dsh.cmd' : 'dsh')
+  const source = readFileSync(launcher, 'utf8')
+  const { name, homeDirectoryName } = desktopBrand
+  const original = windows ? 'DeepSeek Harness.exe' : '/MacOS/DeepSeek Harness'
+  const executable = windows ? `${name}.exe` : `/MacOS/${name}`
+  if (source.includes(executable) && source.includes(homeDirectoryName)) return
+  if (!source.includes(original) || !source.includes('ELECTRON_RUN_AS_NODE=1')) {
+    throw new Error(`桌面启动脚本已变更，请检查 ${launcher}`)
+  }
+  const branded = source.replace(original, executable)
+  if (!windows) {
+    writeFileSync(launcher, branded.replace('ELECTRON_RUN_AS_NODE=1',
+      `export DSH_HOME="\${DSH_HOME:-$HOME/${homeDirectoryName}}"\nELECTRON_RUN_AS_NODE=1`))
+    return
+  }
+  // cmd 按当前代码页读取批处理文件，执行中文文件名后恢复调用方的代码页。
+  const command = branded.replace(/\r?\n/gu, '\r\n')
+    .replace('set "ELECTRON_RUN_AS_NODE=1"', [
+      `if not defined DSH_HOME set "DSH_HOME=%USERPROFILE%\\${homeDirectoryName}"`,
+      'set "ELECTRON_RUN_AS_NODE=1"',
+      'for /f "tokens=2 delims=:" %%p in (\'chcp\') do set "dsh_cp=%%p"',
+      'chcp 65001 >nul',
+    ].join('\r\n'))
+    .replace('exit /b %errorlevel%', 'set "dsh_exit=%errorlevel%"\r\nchcp %dsh_cp% >nul\r\nexit /b %dsh_exit%')
+  writeFileSync(launcher, command)
+}
+
 /** @param {string} modules 桌面运行时的 node_modules 目录。 */
 export function stageDesktopBrand(modules) {
+  stageLauncher(join(modules, '..', '..', 'runtime', 'cli', 'bin'))
   const { directory, packageName } = desktopBrand
   const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
   for (const file of ['package.json', ...manifest.files]) {

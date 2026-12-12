@@ -9,11 +9,14 @@ const issuer = 'https://auth.zhengshuyun.com/oidc'
 const resource = 'https://zhengshuyun.com'
 const brandLogo = readFileSync(new URL('./macos/welcome.svg', import.meta.url)).toString('base64')
 
-export const logtoClientId = 'y8b7z3myb7a445xek86i8'
+/** 安装包即使继承了开发终端变量，也只连接正式服务。 */
+export function isDevelopmentHost() {
+  return process.env.DSH_ZHENGSHUYUN_PACKAGED !== '1' && process.env.DSH_DESKTOP_DEV_APP === '1'
+}
 
 /** IDEA 可以连本机后端，Logto 的令牌受众仍然是整数云。 */
 export function platformOrigin() {
-  const configured = process.env.DSH_DESKTOP_DEV_APP === '1' ? process.env.ZHENGSHUYUN_API_ORIGIN : undefined
+  const configured = isDevelopmentHost() ? process.env.ZHENGSHUYUN_API_ORIGIN : undefined
   if (configured === undefined) return resource
   const url = new URL(configured)
   if (url.href === `${resource}/`) return resource
@@ -140,7 +143,8 @@ export async function readPlatform(path, token, signal, payload) {
   })
   const httpStatus = response.status
   if (httpStatus === 401 || body?.code === 'UNAUTHENTICATED') return { httpStatus, expired: true, message: body?.message }
-  return response.ok && body?.code === 'SUCCESS' ? { httpStatus, data: body.data } : { httpStatus, message: body?.message }
+  if (response.ok && body?.code === 'SUCCESS') return { httpStatus, data: body.data }
+  return { httpStatus, code: body?.code, message: body?.message }
 }
 
 function accountIdentity(data) {

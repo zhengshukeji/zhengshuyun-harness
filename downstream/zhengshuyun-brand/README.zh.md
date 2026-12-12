@@ -4,6 +4,8 @@
 
 在 DeepSeek Harness 的 Web 和桌面工作区将侧栏替换为整数云图标和名称，空白首页标题为「今天想做什么？」。收起侧栏后保留展开按钮。桌面欢迎页、系统应用名和安装包由桌面外壳控制。浏览器标签页标题由 Web 构建配置控制。
 
+Windows 托盘菜单中的「打开」和「退出」均使用安装包的应用名称。
+
 新会话默认开启「智能体团队协作」。已有会话沿用原设置。
 
 侧栏保留「工具箱」入口，点击展开菜单可直达「技能市场」「无限画布」「模型榜单」和「全部工具」；「更多」菜单包含未固定的侧栏面板、「插件」及「定制服务」入口。桌面端使用默认浏览器打开链接，Web 端使用新标签页打开。
@@ -19,7 +21,7 @@ dsh plugin --profile web add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 ```
 
-安装到桌面端前，先启动桌面应用一次并完全退出。桌面应用菜单里的「管理 dsh 命令」可注册桌面自带的 `dsh`。安装完成后重新打开工作区。
+安装到桌面端前，先启动桌面应用一次并完全退出。桌面应用菜单里的「管理 dsh 命令」可注册桌面自带的 `dsh`。安装完成后重新打开工作区。整数云安装包内的命令默认使用用户主目录下的 `.zhengshuyun-harness`，已设置 `DSH_HOME` 时沿用指定目录。
 
 ## 插件保护
 
@@ -66,7 +68,7 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 各架构完成安装包打包后，产物目录会生成 `version.json`，内容为本次安装包的版本号。未签名的安装包通过对应的 `package:desktop:*:unsigned` 命令生成，产物位于 `unsigned-artifacts/`。先把对应架构的安装包上传并更新 `latest.dmg` 或 `latest.exe`，确认下载可用后再把 `version.json` 上传到同一 OSS 目录并刷新 CDN 缓存。签名版的应用内更新继续使用 `stable-mac.yml` 或 `stable.yml`。
 
-打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)从 `v<版本号>` 标签读取桌面端版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac 和 Windows x64 各自构建并发布。每个架构的安装包检查通过后，[发布任务](../../.github/workflows/zhengshuyun-desktop-target.yml)用临时凭据先上传该架构的最新版安装包，再更新其 `version.json`。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。
+打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)只接受 `vX.Y.Z` 正式版标签。应用菜单和工作区也跳过预发布版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac 和 Windows x64 各自构建并发布。[打包任务](../../.github/workflows/zhengshuyun-desktop-target.yml)检查包内的 `dsh`、默认目录、自定义目录及账号服务。发布时先上传带版本号的安装包，回读文件并核对 SHA-256，再更新官网的 `latest` 文件和 `version.json`。同一版本只允许重试相同内容。工作区下载使用带版本号的地址，拒绝分段响应。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。
 
 ## 桌面登录
 
@@ -86,16 +88,18 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 左下角菜单和「账号」页都提供退出登录，确认后清除本机授权、Key 选择和已存储的整数云 Key。「账号」页也可切换账号，确认后先退出，再通过 Logto 重新登录。取消新账号登录后，桌面端处于未登录状态。
 
-「模型」设置隐藏原版账号和 API 卡片。登录后，整数云显示为只读提供商。通过「添加模型提供商」配置第三方提供商。
+桌面端停用内置的 DeepSeek 账号和 API 直连、官方搜索及抓取服务。登录后，整数云显示为只读提供商。通过「添加模型提供商」配置第三方服务，仍可自行配置 DeepSeek。普通 HTTP 抓取继续可用，搜索需要另配提供商。Web 端保留原有账号和模型设置。详见[升级指南](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-desktop-routes/guide.zh.md)。
 
-在「设置 → 账号 → API 密钥」可以选择默认桌面端 Key、自有模型 Key 和被分配的 Key。密钥卡片显示当前密钥的剩余额度，无额度上限时显示「不限额」。菜单显示 Key 名称，被分配的 Key 按分配方名称分组，每次打开都会刷新列表。Host 确认所选 Key 有支持工具调用的模型后，所有会话之后发起的整数云模型请求都会使用它。重启后恢复上次选择。切换失败时继续使用原 Key 和模型目录。服务端返回的报错会短暂显示在密钥卡片里，超时时可直接重试。登录失效时弹窗提供「重新登录」。如果当前会话的模型在所选 Key 下不可用，请重新选择模型。
+在「设置 → 账号 → API 密钥」可以选择默认桌面端 Key、自有模型 Key 和被分配的 Key。密钥卡片显示当前密钥的剩余额度，无额度上限时显示「不限额」。菜单显示 Key 名称，被分配的 Key 按分配方名称分组，每次打开都会刷新列表。Host 确认所选 Key 有支持工具调用的模型后，所有会话之后发起的整数云模型请求都会使用它。重启后恢复上次选择。切换失败时继续使用原 Key 和模型目录。服务端返回的报错会短暂显示在密钥卡片里，超时时可直接重试。授权过期后可「重新登录」，本机凭据未清理完成时可「重试退出」。如果当前会话的模型在所选 Key 下不可用，请重新选择模型。
 
-Host 从 `/api/v1/me/desktop-api-keys/provision` 领取默认 Key，将当前使用的完整 Key 存入 Harness 凭据库。Host 每十分钟查询 `/v1/models`，点击「重试连接」会刷新当前选择。使用被分配的 Key 时，Host 在每次模型调用前检查分配关系。无法确认授权时停止本次调用，并提示重试或切换 Key。需要恢复默认 Key 时，在「我的密钥」中选择「默认密钥」。聊天错误会在有 HTTP 状态码和网关提示时一并显示。
+Host 从 `/api/v1/me/desktop-api-keys/provision` 领取默认 Key，将当前使用的完整 Key 存入 Harness 凭据库。Host 每十分钟查询 `/v1/models`，点击「重试连接」会刷新当前选择。使用被分配的 Key 时，Host 在每次调用前确认分配关系和当前模型权限。无法确认授权时停止本次调用，并提示重试或切换 Key。需要恢复默认 Key 时，在「我的密钥」中选择「默认密钥」。密钥不可用或没有可用模型时，恢复授权后点「重试连接」。钱包余额和密钥额度分开提示，模型加载失败时仍可查看钱包。聊天错误保留 HTTP 状态和请求 ID，隐藏凭据。
 
-登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`、`整数云 [Gemini 协议]`。第一组使用 Chat Completions。各组共用所选 Key，模型按 `supported_endpoints` 声明的端点进入对应分组。Gemini 分组要求模型支持原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。`supported_endpoints` 缺失时进入 `整数云`，返回空数组时不入组。空组隐藏。默认仍为上游的 DeepSeek Flash 时，切换到首个可用组，组内优先选择同名模型。
+登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`、`整数云 [Gemini 协议]`。第一组使用 Chat Completions。各组共用所选 Key，模型按 `supported_endpoints` 声明的端点进入对应分组。Gemini 分组要求模型支持原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。`supported_endpoints` 缺失时进入 `整数云`，返回空数组时不入组。空组隐藏。新会话的默认路由失效时，按上述顺序匹配同名模型。没有同名模型时需手动选择。已有会话和第三方默认值保持原样。
 
-会话里的推理深度取自整数云模型目录。未手动选档时，菜单按 `high`、`xhigh`、`max`、`medium`、`low`、`minimal` 的顺序显示并使用模型支持的第一个档位。手动选择优先，包括支持的 `off`。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。推理与扣费由整数云网关处理。
+会话里的推理深度取整数云模型目录和当前协议支持的交集。未手动选档时，菜单按 `high`、`xhigh`、`max`、`medium`、`low`、`minimal` 的顺序显示并使用模型支持的第一个档位。手动选择优先，包括支持的 `off`。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。推理与扣费由整数云网关处理。
 
-经确认可使用本机整数云服务时，在 IDEA 的 `dev:desktop` 启动项设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的线上授权地址及受众。
+如果按模型的最大输出量预留空间会导致默认压缩策略失效，桌面端会降低单次请求的输出上限。例如上下文为 131072、最大输出为 65536 时，默认预留 32768。小窗口模型即使降低输出上限也可能放不下默认的 65536 个压缩预留 token。此时可按[逐模型压缩配置](../../packages/compaction/compaction-basic/README.zh.md)为对应的提供商和模型设置 `modelPolicies[].headroomTokens`，其他模型仍用原配置。
+
+经确认可使用本机整数云服务时，在 IDEA 的 `dev:desktop` 启动项设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的线上授权地址及受众。安装版忽略开发环境对接口地址和 Logto 客户端标识的覆盖。
 
 整数云桌面安装版在模型请求和直连模型目录的 `User-Agent` 中使用 `zhengshuyun-harness/<已安装版本>`。版本不可用时，产品标识为 `zhengshuyun-harness`。Gemini 请求还会带上 Google SDK 自己的标识。直连模型目录拒绝重定向。

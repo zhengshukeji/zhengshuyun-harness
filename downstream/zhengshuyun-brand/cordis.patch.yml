@@ -18,6 +18,19 @@
 - id: ui-account-notifications
   disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
 
+# 官方模型和联网工具分别读取官方凭据。桌面端都不挂载，普通网页抓取和第三方服务照常注册。
+- id: llm-deepseek
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
+- id: llm-deepseek-account
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
+- id: web-search-deepseek
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
+- id: web-deepseek-api
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
 - id: agent-team
   config:
     maxTasks: 256
@@ -25,13 +38,16 @@
 
 - id: ui-settings-models
   config:
-    providerCards:
-      deepseek-account: hidden
-      deepseek-official: hidden
-      zhengshuyun: managed
-      zhengshuyun-responses: managed
-      zhengshuyun-messages: managed
-      zhengshuyun-gemini: managed
+    providerCards: !!js >-
+      process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true ? {
+        'deepseek-account': 'hidden',
+        'deepseek-official': 'hidden',
+        'zhengshuyun-manual': 'hidden',
+        'zhengshuyun': 'managed',
+        'zhengshuyun-responses': 'managed',
+        'zhengshuyun-messages': 'managed',
+        'zhengshuyun-gemini': 'managed'
+      } : {}
 
 - id: session-telemetry-otel
   disabled: true

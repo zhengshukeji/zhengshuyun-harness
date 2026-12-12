@@ -108,6 +108,7 @@ function applicationLocale(locale: DesktopLocale): DesktopLocale {
     aboutProduct: name,
     aboutMenu: messages.aboutMenu.replace(aboutProduct, name),
     hideApplication: messages.hideApplication.replace(aboutProduct, name),
+    openApplication: messages.openApplication.replace(aboutProduct, name),
     quitApplication: messages.quitApplication.replace(aboutProduct, name),
     quitTitle: messages.quitTitle.replace(aboutProduct, name),
     startupFailed: messages.startupFailed.replace(aboutProduct, name),

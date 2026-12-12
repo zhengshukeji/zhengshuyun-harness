@@ -19,5 +19,5 @@ export async function readNewerDownloadVersion(
   const version = typeof metadata === 'object' && metadata !== null && 'version' in metadata && typeof metadata.version === 'string'
     ? valid(metadata.version) : null
   if (version === null) throw new Error('desktop update: version manifest has an invalid version')
-  return gt(version, currentVersion) ? version : undefined
+  return !version.includes('-') && gt(version, currentVersion) ? version : undefined
 }

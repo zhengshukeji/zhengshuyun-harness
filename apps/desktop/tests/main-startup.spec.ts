@@ -1606,6 +1606,16 @@ describe('desktop main startup', () => {
     expect(harness.openExternal).toHaveBeenCalledWith(harness.brandDownloadUrl)
   })
 
+  it('uses the packaged brand in both Windows tray commands', async () => {
+    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['zh-CN'])
+    await readyWorkspace()
+
+    expect(harness.menu.mock.lastCall?.[0].map(item => item.label)).toEqual([
+      '打开 整数云', undefined, '退出 整数云',
+    ])
+  })
+
   it.each([
     ['newer', 200, '1.1.0', 'New version available: 1.1.0'],
     ['current', 200, '1.0.0', en.updateCurrent],

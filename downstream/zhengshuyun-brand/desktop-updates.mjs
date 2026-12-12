@@ -26,23 +26,25 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
   const [target, extension] = platform
   const base = `${desktopReleaseRoot}${target}/`
   const versionUrl = `${base}${desktopVersionMetadataFilename}`
-  const downloadUrl = `${base}latest.${extension}`
+  async function latestVersion(signal) {
+    const response = await fetch(versionUrl, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(checkTimeoutMs)]),
+      redirect: 'error', cache: 'no-store',
+    })
+    if (response.status !== 200) throw new Error(`版本清单返回 HTTP ${response.status}`)
+    const manifest = await response.json()
+    const version = valid(manifest?.version)
+    if (version === null) throw new Error('版本清单缺少有效的版本号')
+    return !version.includes('-') && gt(version, installedVersion) ? version : null
+  }
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/zhengshuyun/desktop-update',
     methods: ['GET'],
     requestBody: 'buffered',
     async fetch(request) {
       try {
-        const response = await fetch(versionUrl, {
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(checkTimeoutMs)]),
-          redirect: 'error',
-          cache: 'no-store',
-        })
-        if (!response.ok) throw new Error(`版本清单返回 HTTP ${response.status}`)
-        const manifest = await response.json()
-        const version = valid(manifest?.version)
-        if (version === null) throw new Error('版本清单缺少有效的版本号')
-        return Response.json(gt(version, installedVersion) ? { version } : null, { headers: noStore })
+        const version = await latestVersion(request.signal)
+        return Response.json(version ? { version } : null, { headers: noStore })
       } catch (error) {
         if (!request.signal.aborted) ctx.logger.warn('整数云检查更新失败：%s', error instanceof Error ? error.message : String(error))
         return new Response(null, { status: 502, headers: noStore })
@@ -51,7 +53,7 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
   }))
   ctx.effect(() => {
     const download = createDesktopInstallerDownload({
-      target, extension, url: downloadUrl,
+      target, extension, base, latestVersion,
       report: error => ctx.logger.warn('整数云安装包下载失败：%s', error instanceof Error ? error.message : String(error)),
     })
     const unregister = ctx.connection.fetch.register({
@@ -65,7 +67,7 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
           return Response.json(download.cancel(input.id), { headers: noStore })
         }
         const version = valid(input?.version)
-        if (input?.action !== 'start' || version === null || !gt(version, installedVersion)) {
+        if (input?.action !== 'start' || version === null || version.includes('-') || !gt(version, installedVersion)) {
           return new Response(null, { status: 400, headers: noStore })
         }
         return Response.json(download.start(version), { headers: noStore })

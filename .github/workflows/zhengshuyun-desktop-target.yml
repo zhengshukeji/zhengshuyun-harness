@@ -50,13 +50,16 @@ jobs:
           import { valid } from 'semver'
           const tag = process.env.GITHUB_REF_NAME
           const version = valid(tag?.slice(1))
-          if (version === null || tag !== 'v' + version) throw new Error('标签必须为 v<版本号>')
+          if (version === null || version.includes('-') || tag !== 'v' + version) throw new Error('正式版标签必须为 vX.Y.Z')
           appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\n')
           "
 
       # Windows 使用 PowerShell，避免 Git Bash 的 tar 把盘符当作远程主机。
       - name: 构建无签名安装包
         run: pnpm --dir apps/desktop run package "${{ inputs.target }}" --unsigned --build-version "${{ steps.version.outputs.version }}"
+
+      - name: 检查安装包内的品牌命令和账号服务
+        run: pnpm exec tsx downstream/zhengshuyun-brand/smoke-packaged.mjs
 
       - name: 保留安装包和版本清单
         uses: actions/upload-artifact@v7.0.1

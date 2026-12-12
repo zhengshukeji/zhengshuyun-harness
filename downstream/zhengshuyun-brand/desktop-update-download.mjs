@@ -73,11 +73,12 @@ async function publishInstaller(directory, staged, stem, extension, url) {
  * @param {object} options - 当前平台的固定官方下载地址及诊断出口。
  * @param {string} options.target - 官方后台上的桌面构建目标。
  * @param {string} options.extension - 当前目标的安装包扩展名。
- * @param {string} options.url - 当前目标的官方安装包地址。
+ * @param {string} options.base - 当前目标的官方安装包目录。
+ * @param {Function} options.latestVersion - 从官网重新确认可下载的版本号。
  * @param {Function} options.report - 记录下载或清理错误。
  * @returns 单个安装包下载的控制与状态。
  */
-export function createDesktopInstallerDownload({ target, extension, url, report }) {
+export function createDesktopInstallerDownload({ target, extension, base, latestVersion, report }) {
   let state = null
   let active
   let disposed = false
@@ -93,19 +94,27 @@ export function createDesktopInstallerDownload({ target, extension, url, report 
     let obsolete = false
     let cleanupFailed = false
     try {
+      if (await latestVersion(signal) !== version) {
+        obsolete = true
+        throw new Error('官网安装包版本已变更，请重新检查更新')
+      }
+      const stem = `zhengshuyun-harness-${version}-${target}-unsigned`
+      const url = `${base}${stem}.${extension}`
       const directory = await downloadsDirectory(signal)
       const response = await fetch(url, {
         signal, redirect: 'error', cache: 'no-store', headers: { 'accept-encoding': 'identity' },
       })
       source = response.body
-      if (!response.ok || source === null) throw new Error(`安装包请求失败（HTTP ${response.status}）`)
-      const stem = `zhengshuyun-harness-${version}-${target}-unsigned`
+      if (response.status !== 200 || response.headers.has('content-range') || source === null) {
+        throw new Error(`未收到完整安装包（HTTP ${response.status}）`)
+      }
       if (response.headers.get('content-disposition') !== `attachment; filename="${stem}.${extension}"`) {
         obsolete = true
         throw new Error('官网安装包版本已变更，请重新检查更新')
       }
       const size = Number(response.headers.get('content-length'))
-      const total = Number.isSafeInteger(size) && size > 0 ? size : null
+      if (!Number.isSafeInteger(size) || size <= 0) throw new Error('安装包大小无效')
+      const total = size
       await mkdir(directory, { recursive: true })
       stage = await mkdtemp(join(directory, '.zhengshuyun-update-'))
       const partial = join(stage, 'installer.part')
@@ -114,13 +123,14 @@ export function createDesktopInstallerDownload({ target, extension, url, report 
       const meter = new Transform({
         transform(chunk, _encoding, done) {
           received += chunk.length
+          if (received > total) return done(new Error('安装包大小与响应不符'))
           timer.refresh()
           if (state.phase === 'downloading') state = { ...state, received }
           done(null, chunk)
         },
       })
       await pipeline(source, meter, createWriteStream(partial, { flags: 'wx' }), { signal })
-      if (received === 0 || (total !== null && received !== total)) throw new Error('安装包下载不完整')
+      if (received !== total) throw new Error('安装包下载不完整')
       await markInternetDownload(partial, url, signal)
       signal.throwIfAborted()
       state = { id, version, phase: 'saving', received, total }

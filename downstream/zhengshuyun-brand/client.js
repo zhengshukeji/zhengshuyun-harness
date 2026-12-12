@@ -692,7 +692,11 @@ window.__ModuleLoader__.load({
         signOutFailed: '退出失败，请重试', cancelFailed: '取消登录失败，请重试',
         retryModels: '重试连接', manageKey: '管理密钥',
         modelRetry: '整数云模型连接失败',
-        modelQuota: '整数云模型余额不足',
+        modelBalance: '钱包余额不足，请充值后重试',
+        modelQuota: '当前 API 密钥额度不足，请调整额度或切换密钥',
+        noModels: '当前密钥没有可用的工具调用模型，请检查授权或切换密钥',
+        selectModel: '原默认模型已不可用，请在新对话中选择模型',
+        cleanupFailed: '本机登录凭据未清理完成', retryLogout: '重试退出',
         apiKey: 'API 密钥', keyBalance: '密钥余额', unlimitedKey: '不限额',
         noKey: '未选择密钥', switchingKey: '正在切换…',
         defaultKey: '默认密钥', ownedKeys: '我的密钥', assignedKeys: '他人分配',
@@ -740,7 +744,11 @@ window.__ModuleLoader__.load({
         signOutFailed: 'Could not sign out. Try again.', cancelFailed: 'Could not cancel sign-in. Try again.',
         retryModels: 'Retry connection', manageKey: 'Manage keys',
         modelRetry: 'Could not connect to Integer Cloud models',
-        modelQuota: 'Integer Cloud model balance is insufficient',
+        modelBalance: 'Your wallet balance is too low. Top up and try again.',
+        modelQuota: 'This API key is out of credit. Adjust its limit or switch keys.',
+        noModels: 'This key has no models with tool support. Check access or switch keys.',
+        selectModel: 'Your default model is unavailable. Choose a model in a new conversation.',
+        cleanupFailed: 'Could not remove local credentials.', retryLogout: 'Retry sign-out',
         apiKey: 'API key', keyBalance: 'Key balance', unlimitedKey: 'Unlimited',
         noKey: 'No key selected', switchingKey: 'Switching…',
         defaultKey: 'Default key', ownedKeys: 'My keys', assignedKeys: 'Assigned by others',
@@ -770,15 +778,16 @@ window.__ModuleLoader__.load({
       let cancelling = false
       const waitForAttempt = id => requestAccount(`?wait=${encodeURIComponent(id)}`, { signal })
 
-      function publish({ status, account }, profileFailed = false) {
+      function publish({ status, account, modelStatus }, profileFailed = false) {
+        const signOutReason = status === 'signed-out' ? modelStatus : undefined
         const nextAccount = status === 'credential-stored' ? account : undefined
         const failed = status === 'credential-stored' && nextAccount === undefined && profileFailed
         const current = accountView.getSnapshot()
-        if (current.status === status && current.profileFailed === failed
+        if (current.status === status && current.profileFailed === failed && current.signOutReason === signOutReason
           && current.account?.name === nextAccount?.name
           && current.account?.contact === nextAccount?.contact
           && current.account?.avatarUrl === nextAccount?.avatarUrl) return
-        accountView.set({ status, account: nextAccount, profileFailed: failed })
+        accountView.set({ status, account: nextAccount, profileFailed: failed, signOutReason })
       }
 
       async function refreshAccount(snapshot) {
@@ -815,7 +824,7 @@ window.__ModuleLoader__.load({
       function syncAccount(snapshot) {
         if (signal.aborted || action.getSnapshot().busy) return
         if (snapshot?.status === 'signed-out') {
-          publish({ status: 'signed-out' })
+          publish(snapshot)
         } else if (snapshot?.account !== undefined) {
           publish({ status: 'credential-stored', account: snapshot.account })
         }
@@ -829,6 +838,10 @@ window.__ModuleLoader__.load({
           let state = await requestAccount(query, { method: 'POST', signal })
           if (signal.aborted) return
           publish(state)
+          if (state.modelStatus === 'cleanup-failed') {
+            action.set({ error: 'cleanupFailed' })
+            return
+          }
           if (busy === 'login') {
             const { attempt } = state
             if (attempt?.phase === 'waiting-browser' || attempt?.phase === 'exchanging' || attempt?.phase === 'committing') {
@@ -864,6 +877,7 @@ window.__ModuleLoader__.load({
         signIn: () => run('login', '', 'signInFailed'),
         reauthenticate: () => run('login', '?switch', 'signInFailed'),
         retryModels: () => run('retry', '?retry', 'modelRetry'),
+        retryLogout: () => run('logout', '?logout', 'signOutFailed'),
         requestConfirmation: confirmation => {
           if (!action.getSnapshot().busy) action.set({ confirmation })
         },
@@ -1538,7 +1552,7 @@ window.__ModuleLoader__.load({
           : createElement(Fragment, { key: index }, part.value))
     }
 
-    function KeyCard({ t, operations, busy, manageKeyUrl, modelNotice, onKeySwitched }) {
+    function KeyCard({ t, operations, busy, manageKeyUrl }) {
       const [view, setView] = useState()
       const [open, setOpen] = useState(false)
       const [loading, setLoading] = useState(true)
@@ -1564,6 +1578,7 @@ window.__ModuleLoader__.load({
         setLoadFailed(false)
         requestAccount('?keys', { signal }).then(result => {
           if (signal.aborted) return
+          if (result.status === 'signed-out') return operations.syncAccount(result)
           setView(previous => ({ ...previous, ...result, keys: result.keys ?? previous?.keys }))
           setLoadFailed(result.keyOptionsStatus !== 'ready')
         }).catch(() => {
@@ -1572,7 +1587,7 @@ window.__ModuleLoader__.load({
           if (!signal.aborted) setLoading(false)
         })
         return () => controller.abort()
-      }, [revision, refreshing, authBusy])
+      }, [revision, refreshing, authBusy, operations])
 
       useEffect(() => {
         if (switchError === undefined || needsSignIn || feedbackFocused) return
@@ -1633,8 +1648,9 @@ window.__ModuleLoader__.load({
           const result = await operations.switchKey({ source: choice.source, id: choice.id })
           if (result?.switchStatus === 'ready') {
             setView(previous => ({ ...previous, ...result }))
-            onKeySwitched(result.modelStatus)
             reload()
+          } else if (result?.status === 'signed-out') {
+            operations.syncAccount(result)
           } else {
             setSwitchError({ id, message: result?.switchMessage, status: result?.switchStatus })
           }
@@ -1655,6 +1671,10 @@ window.__ModuleLoader__.load({
       const dismissSwitchError = () => setSwitchError(undefined)
       const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
       const detail = reason(selected)
+      const modelMessage = {
+        retry: 'modelRetry', key: 'selectedKeyUnavailable', 'no-models': 'noModels',
+        balance: 'modelBalance', quota: 'modelQuota', 'select-model': 'selectModel',
+      }[view?.modelStatus]
       return createElement('div', { className: 'zhengshuyun-account-group' },
         createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('apiKey')),
         createElement('div', { className: 'zhengshuyun-account-card' },
@@ -1696,9 +1716,9 @@ window.__ModuleLoader__.load({
               onClose: () => setOpen(false),
               onSelect: id => { if (!busy && !loading) void select(id) },
             }),
-            manageKeyUrl && createElement(Button, {
+            (view?.links?.keyUrl ?? manageKeyUrl) && createElement(Button, {
               variant: 'outline',
-              onClick: () => openExternal(manageKeyUrl),
+              onClick: () => openExternal(view?.links?.keyUrl ?? manageKeyUrl),
             }, t('manageKey')),
           ),
           switchError && !needsSignIn && createElement('div', {
@@ -1717,7 +1737,13 @@ window.__ModuleLoader__.load({
             message: t('keyListFailed'),
             action: createElement(Button, { variant: 'outline', size: 'sm', onClick: reload, disabled: !!busy }, t('retry')),
           }),
-          modelNotice,
+          modelMessage && createElement(AccountAlert, {
+            message: t(modelMessage),
+            action: ['retry', 'key', 'no-models'].includes(view.modelStatus) && createElement(Button, {
+              variant: 'outline', size: 'sm', disabled: !!busy,
+              onClick: () => { void operations.retryModels() },
+            }, t('retryModels')),
+          }),
           needsSignIn && createElement(Modal, {
             open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
             description: t('reauthenticateKeySwitch'),
@@ -1738,10 +1764,9 @@ window.__ModuleLoader__.load({
       const [revision, setRevision] = useState(0)
       const retry = () => setRevision(value => value + 1)
       const authBusy = action.busy === 'login' || action.busy === 'logout'
-      const retryingModels = action.busy === 'retry'
 
       useEffect(() => {
-        if (view.status !== 'credential-stored' || authBusy || retryingModels) return
+        if (view.status !== 'credential-stored' || authBusy) return
         const controller = new AbortController()
         const { signal } = controller
         setFailed(false)
@@ -1750,16 +1775,11 @@ window.__ModuleLoader__.load({
           if (signal.aborted) return
           operations.syncAccount(value)
           setSnapshot(value)
-          if (value.modelStatus === 'connecting') {
-            return requestAccount('?models', { signal }).then(result => {
-              if (!signal.aborted) setSnapshot({ ...value, modelStatus: result.modelStatus })
-            })
-          }
         }).catch(() => {
           if (!signal.aborted) setFailed(true)
         })
         return () => { controller.abort() }
-      }, [view.status, revision, authBusy, retryingModels, operations])
+      }, [view.status, revision, authBusy, operations])
 
       const page = (...children) => createElement('section', { className: 'zhengshuyun-account', 'aria-label': t('nav') }, ...children)
 
@@ -1778,18 +1798,20 @@ window.__ModuleLoader__.load({
 
       const signedOut = view.status !== 'credential-stored' || snapshot?.status === 'signed-out'
       if (signedOut) {
+        const cleanup = view.signOutReason === 'cleanup-failed'
+        const expired = view.signOutReason === 'expired'
         return page(
           createElement('div', { className: 'zhengshuyun-account-signed-out' },
             createElement('span', { className: 'zhengshuyun-account-signed-out-avatar', 'aria-hidden': true },
               createElement(IconUserOutlineMedium, { size: 22 })),
             createElement('div', { className: 'zhengshuyun-account-signed-out-copy' },
-              createElement('div', { className: 'zhengshuyun-account-title' }, t('signedOut')),
-              createElement('div', { className: 'zhengshuyun-account-contact' }, t('signInHint')),
+              createElement('div', { className: 'zhengshuyun-account-title' }, t(cleanup ? 'cleanupFailed' : expired ? 'switchKeySignedOut' : 'signedOut')),
+              !cleanup && createElement('div', { className: 'zhengshuyun-account-contact' }, t('signInHint')),
             ),
             createElement(Button, {
               variant: 'primary', className: 'zhengshuyun-account-signed-out-cta',
-              onClick: operations.signIn, disabled: !!action.busy,
-            }, t('signIn')),
+              onClick: cleanup ? operations.retryLogout : operations.signIn, disabled: !!action.busy,
+            }, t(cleanup ? 'retryLogout' : expired ? 'reauthenticate' : 'signIn')),
           ),
         )
       }
@@ -1825,20 +1847,6 @@ window.__ModuleLoader__.load({
 
       const links = snapshot?.links
       const wallet = snapshot?.wallet
-      const modelStatus = snapshot?.modelStatus
-      const modelNotice = modelStatus === 'retry'
-        ? createElement(AccountAlert, {
-          message: t('modelRetry'),
-          action: createElement(Button, {
-            variant: 'outline', size: 'sm', disabled: !!action.busy,
-            onClick: () => { void operations.retryModels() },
-          }, t('retryModels')),
-        })
-        : modelStatus === 'key' || modelStatus === 'quota'
-          ? createElement(AccountAlert, {
-            message: t(modelStatus === 'key' ? 'selectedKeyUnavailable' : 'modelQuota'),
-          })
-          : undefined
 
       const walletCard = createElement('div', { className: 'zhengshuyun-account-group' },
         createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('accountBalance')),
@@ -1869,8 +1877,6 @@ window.__ModuleLoader__.load({
       const keyCard = createElement(KeyCard, {
         t, operations, busy: action.busy,
         manageKeyUrl: links?.keyUrl,
-        modelNotice,
-        onKeySwitched: nextModelStatus => setSnapshot(value => value === undefined ? value : { ...value, modelStatus: nextModelStatus }),
       })
 
       return page(profileCard, walletCard, keyCard)

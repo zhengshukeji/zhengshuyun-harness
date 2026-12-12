@@ -4,6 +4,8 @@
 
 | 项目 | 保留原因与下次合并规则 | 撤除条件 | 核对位置 |
 | --- | --- | --- | --- |
+| 整数云桌面端模型与联网服务 | 在桌面环境通过品牌补丁禁用内置 DeepSeek 账号、API、搜索和抓取插件。合并后按上游实际插件 ID 核对，保留 Web 设置、HTTP 抓取和自定义提供商。启动时隔离同名旧配置，用户可以更名或删除。 | 上游提供桌面配置级的同等停用和名称保留机制后，改用上游配置。 | [补丁](cordis.patch.yml)、[名称校验](provider-policy.mjs)、[账号](index.js)、[模型](models.mjs) |
+| 安装包命令与下载 | 下游构建钩子在目标目录修正命令，保留上游启动模板。合并时检查运行时目录、可执行文件名和参数传递。打包任务用隔离目录检查命令和品牌账号服务，发布任务回读带版本号的文件后再更新官网链接。 | 上游启动模板支持传入应用名和默认目录后撤除脚本替换。 | [品牌构建](desktop-build.mjs)、[安装包检查](smoke-packaged.mjs)、[发布](publish-unsigned.mjs) |
 | 版本 | Harness 工作区 `package.json` 版本统一跟随上游，避免全仓包清单冲突。整数云桌面安装包版本由发布标签或 `--build-version` 单独决定。 | 长期策略，无需撤除。 | [桌面打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml) |
 | 桌面模型请求 User-Agent | 整数云安装版在 `attributionHeaders()` 写请求头时使用 `zhengshuyun-harness/<已安装版本>`。版本由桌面主进程提供，缺失时使用产品名。 | 上游支持按启动环境覆盖 `User-Agent` 后迁移。 | [请求头生成](../../packages/llm/llm/src/attribution.ts)、[主进程](../../apps/desktop/src/main.ts) |
 | Pi AI 拒绝重定向 | 安全边界。匹配的整数云请求在 `fetch` 层强制 `redirect: 'error'`，避免携带凭据的请求跟随重定向；上游 `prepareHeaders` 钩子无法控制传输选项，也管不到 `discoverModels()`。合并时保留 `rejectRedirects` 接线，同时保留上游新增回调。 | 上游在 `llm-pi-ai` 增加按路由禁止重定向的配置或传输钩子后撤除本地适配器差异。 | [下游策略](models.mjs)、[重定向守卫](../../packages/llm/llm-pi-ai/src/request-redirect.ts)、[Pi AI 适配器](../../packages/llm/llm-pi-ai/src/adapter.ts)、[模型发现](../../packages/llm/llm-pi-ai/src/discovery.ts)、[Pi AI 入口](../../packages/llm/llm-pi-ai/src/index.ts)、[Pi AI 类型](../../packages/llm/llm-pi-ai/src/types.ts) |

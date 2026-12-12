@@ -67,6 +67,30 @@ it('shows the welcome sign-in avatar and nickname without opening the account me
   expect(view.getByRole('button', { name: account.name }).getAttribute('aria-expanded')).toBe('false')
 })
 
+it('keeps the wallet visible when model access needs a retry and asks before changing the default model', async () => {
+  const client = await accountRuntime()
+  await client.declare({ 'settings.section': { kind: 'list', scope: 'root' } })
+  const path = '/api/zhengshuyun/account'
+  const account = { status: 'credential-stored', account: { name: '整数云用户' } }
+  let modelStatus = 'no-models'
+  let reads = 0
+  await client.mount(desktopBrand((url) => {
+    if (url === path + '?wallet') {
+      reads++
+      return Response.json({ ...account, modelStatus: 'connecting', wallet: { currency: 'CNY', availableAmount: '12.34' } })
+    }
+    if (url === path + '?retry') modelStatus = 'select-model'
+    return Response.json({ ...account, keyOptionsStatus: 'ready', keys: [], modelStatus })
+  }))
+  const { view } = client.renderSlot('settings.section', { close: vi.fn() }, { only: 'account' })
+  const retry = await view.findByRole('button', { name: '重试连接' })
+  expect(view.getByRole('status').textContent).toMatchInlineSnapshot('"当前密钥没有可用的工具调用模型，请检查授权或切换密钥"')
+  fireEvent.click(retry)
+  expect(await view.findByText('原默认模型已不可用，请在新对话中选择模型')).toBeTruthy()
+  expect(view.getByRole('region', { name: '账号' }).textContent).toContain('12.34')
+  expect(reads).toBe(1)
+})
+
 it('refreshes the key menu on reopening and displays key names without masked values', async () => {
   const client = await accountRuntime()
   await client.declare({ 'settings.section': { kind: 'list', scope: 'root' } })
