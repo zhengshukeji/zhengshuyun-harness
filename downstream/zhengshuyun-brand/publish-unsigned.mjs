@@ -1,8 +1,7 @@
 /** 将指定平台的试装包发布到整数云 OSS，安装包上传成功后更新该平台的版本清单。 */
 
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream, openAsBlob, readFileSync, statSync } from 'node:fs'
+import { openAsBlob, readFileSync, statSync } from 'node:fs'
 import { mkdtempDisposable, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -44,12 +43,13 @@ if (response.status !== 404) {
 }
 
 const run = promisify(execFile)
+const region = 'cn-hangzhou'
 const partSize = 8 * 1024 * 1024
 const parallel = 4
 
 async function oss(operation, key, ...options) {
   const { stdout } = await run('ossutil', [
-    'api', operation, '--region', 'cn-hangzhou', '--bucket', 'zhengshuyun-assets', '--key', key,
+    'api', operation, '--region', region, '--bucket', 'zhengshuyun-assets', '--key', key,
     '--read-timeout', '30', '--retry-times', '4', ...options,
   ], { timeout: 180_000, killSignal: 'SIGKILL' })
   return stdout
@@ -92,27 +92,39 @@ async function uploadInstaller(key, immutable) {
   }
 }
 
-async function sha256(stream) {
-  const hash = createHash('sha256')
-  for await (const chunk of stream) hash.update(chunk)
-  return hash.digest('hex')
+async function installerHeaders(name) {
+  return fetch(new URL(name, base), {
+    method: 'HEAD', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+  })
 }
+
+function verifyInstaller(name, response, crc64) {
+  if (response.status !== 200) throw new Error(`无法校验 ${name}，HTTP ${response.status}`)
+  const headers = response.headers
+  if (headers.get('content-disposition') !== `attachment; filename="${filename}"`
+    || headers.get('content-length') !== String(stat.size)) {
+    throw new Error(`${name} 文件名或大小不符，停止发布`)
+  }
+  const actual = headers.get('x-oss-hash-crc64ecma')
+  if (actual !== crc64) throw new Error(`${name} CRC64 校验失败，本地 ${crc64}，OSS ${actual ?? '未返回'}，停止发布`)
+  console.log(`${name} CRC64 校验通过`)
+}
+
+// ossutil 输出首列是无符号 64 位十进制数，保留字符串避免丢失精度。
+const { stdout } = await run('ossutil', ['hash', 'crc64', installer, '--region', region], { timeout: 60_000 })
+const crc64 = /^(\d+)\s/u.exec(stdout.trim())?.[1]
+if (!crc64) throw new Error(`无法读取 ${filename} 的本地 CRC64`)
 
 // 允许同一份产物重试中断的发布。已发版文件不能被另一次构建覆盖。
 const prefix = `zhengshuyun-harness/${target}/`
-const versioned = new URL(filename, base)
-const digest = await sha256(createReadStream(installer))
-const existing = await fetch(versioned, { method: 'HEAD', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15_000) })
-if (existing.status === 404) await uploadInstaller(prefix + filename, true)
-else if (existing.status !== 200) throw new Error(`无法确认 ${filename} 是否已发布，HTTP ${existing.status}`)
-console.log(`回读并校验 ${filename} 的 SHA-256`)
-const download = await fetch(versioned, {
-  redirect: 'error', cache: 'no-store', headers: { 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(600_000),
-})
-if (download.status !== 200 || download.headers.get('content-disposition') !== `attachment; filename="${filename}"`
-  || download.body === null || await sha256(download.body) !== digest) {
-  throw new Error(`${filename} 下载校验失败，保留线上版本清单和下载入口`)
+let versioned = await installerHeaders(filename)
+if (versioned.status === 404) {
+  await uploadInstaller(prefix + filename, true)
+  versioned = await installerHeaders(filename)
 }
-await uploadInstaller(`${prefix}latest.${extension}`, false)
+verifyInstaller(filename, versioned, crc64)
+const latest = `latest.${extension}`
+await uploadInstaller(prefix + latest, false)
+verifyInstaller(latest, await installerHeaders(latest), crc64)
 console.log(`发布 ${target} 的版本清单 ${version}`)
 await oss('put-object', prefix + desktopVersionMetadataFilename, '--body', `file://${manifest}`, '--cache-control', 'no-cache')
