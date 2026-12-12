@@ -520,6 +520,39 @@ window.__ModuleLoader__.load({
               overflow-wrap: anywhere;
             }
             .zhengshuyun-update-error { color: var(--dsw-alias-state-error-primary); }
+            .zhengshuyun-release-modal[role="dialog"] {
+              width: min(456px, 100%);
+              max-height: 100%;
+            }
+            .zhengshuyun-release-content {
+              overflow-y: auto;
+              overscroll-behavior: contain;
+            }
+            .zhengshuyun-release-notes {
+              padding: 16px;
+              margin-bottom: 16px;
+              border-radius: 14px;
+              background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+              color: var(--dsw-alias-label-primary);
+              font-size: 14px;
+              line-height: 22px;
+              overflow-wrap: anywhere;
+            }
+            .zhengshuyun-release-notes h3 {
+              margin: 0 0 8px;
+              font-size: inherit;
+              font-weight: 600;
+            }
+            .zhengshuyun-release-notes ul {
+              display: grid;
+              gap: 8px;
+              margin: 0;
+              padding-inline-start: 18px;
+              list-style: disc;
+            }
+            .zhengshuyun-release-notes li::marker {
+              color: var(--dsw-alias-state-business-primary);
+            }
             .zhengshuyun-update-progress-modal {
               padding: 24px;
               gap: 20px;
@@ -662,6 +695,7 @@ window.__ModuleLoader__.load({
         checkUpdatesFailed: '检查更新失败，请稍后重试',
         updateChecking: '正在检查更新…', updateCurrent: '已是最新版本',
         updateCurrentVersion: '当前版本 {version}', updateAvailable: '发现新版本 {version}',
+        updateReleaseNotes: '本次更新',
         updateDownloadHint: '下载完成后，点击「打开所在文件夹」找到安装包，手动安装。',
         updateDownload: '下载更新', updateLater: '稍后', updateDownloading: '正在下载更新…',
         updateDownloadFailed: '安装包下载失败，请重试', updateDownloaded: '安装包已下载',
@@ -717,6 +751,7 @@ window.__ModuleLoader__.load({
         checkUpdatesFailed: 'Could not check for updates. Try again.',
         updateChecking: 'Checking for updates…', updateCurrent: 'You’re up to date',
         updateCurrentVersion: 'Current version {version}', updateAvailable: 'Version {version} is available',
+        updateReleaseNotes: 'What’s new',
         updateDownloadHint: 'When the download finishes, choose Show in folder to find and run the installer.',
         updateDownload: 'Download update', updateLater: 'Later', updateDownloading: 'Downloading update…',
         updateDownloadFailed: 'Could not download the installer. Try again.', updateDownloaded: 'Installer downloaded',
@@ -1321,6 +1356,8 @@ window.__ModuleLoader__.load({
         return createElement(DesktopDownloadProgress, { state, operations, t })
       }
       const currentVersion = t('updateCurrentVersion', { version })
+      const notes = state.phase === 'available' ? state.release.releaseNotes : undefined
+      const hasNotes = notes?.length > 0
       let title
       let description
       let detail
@@ -1371,6 +1408,8 @@ window.__ModuleLoader__.load({
       }
       return createElement(Modal, {
         open: true, title, description, closeLabel: t('close'), onClose: operations.dismiss,
+        className: hasNotes ? 'zhengshuyun-release-modal' : undefined,
+        contentClassName: hasNotes ? 'zhengshuyun-release-content' : undefined,
         footer: createElement(Fragment, null,
           createElement(Button, { variant: 'outline', 'data-modal-autofocus': true, onClick: operations.dismiss },
             dismissLabel),
@@ -1379,7 +1418,11 @@ window.__ModuleLoader__.load({
           }, t('updateBrowserDownload')),
           action && createElement(Button, { variant: 'primary', onClick: action.run }, action.label),
         ),
-      }, detail && createElement('p', { className: 'zhengshuyun-update-detail' }, detail),
+      }, hasNotes && createElement('section', { className: 'zhengshuyun-release-notes' },
+        createElement('h3', null, t('updateReleaseNotes')),
+        createElement('ul', null, notes.map(note => createElement('li', { key: note }, note))),
+      ),
+      detail && createElement('p', { className: 'zhengshuyun-update-detail' }, detail),
       error && createElement('p', { className: 'zhengshuyun-update-detail zhengshuyun-update-error', role: 'alert' }, error))
     }
 

@@ -70,6 +70,8 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)只接受 `vX.Y.Z` 正式版标签。应用菜单和工作区也跳过预发布版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac 和 Windows x64 各自构建并发布。[打包任务](../../.github/workflows/zhengshuyun-desktop-target.yml)检查包内的 `dsh`、默认目录、自定义目录及账号服务。发布时先上传带版本号的安装包，回读文件并核对 SHA-256，再更新官网的 `latest` 文件和 `version.json`。同一版本只允许重试相同内容。工作区下载使用带版本号的地址，拒绝分段响应。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。
 
+标签打包时，[更新日志脚本](write-release-notes.mjs) 读取 `CHANGELOG.md` 中对应 `## vX.Y.Z` 下的每条 `- ` 列表项，按原顺序写入 `version.json` 的 `releaseNotes` 字符串数组。工作区的「发现新版本」弹窗逐条显示纯文本，内容过长时可滚动查看。旧清单或空列表不显示「本次更新」。
+
 ## 桌面登录
 
 欢迎页和设置中的「账号」使用整数云 Logto，账号、钱包和模型请求发往 `https://zhengshuyun.com`。欢迎页选择「稍后配置」可直接进入工作区。整数云登录服务未启动时，安装版会显示启动错误。

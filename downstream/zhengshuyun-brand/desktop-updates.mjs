@@ -26,7 +26,7 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
   const [target, extension] = platform
   const base = `${desktopReleaseRoot}${target}/`
   const versionUrl = `${base}${desktopVersionMetadataFilename}`
-  async function latestVersion(signal) {
+  async function latestRelease(signal) {
     const response = await fetch(versionUrl, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(checkTimeoutMs)]),
       redirect: 'error', cache: 'no-store',
@@ -35,7 +35,11 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
     const manifest = await response.json()
     const version = valid(manifest?.version)
     if (version === null) throw new Error('版本清单缺少有效的版本号')
-    return !version.includes('-') && gt(version, installedVersion) ? version : null
+    if (version.includes('-') || !gt(version, installedVersion)) return null
+    const releaseNotes = Array.isArray(manifest.releaseNotes)
+      ? manifest.releaseNotes.filter(note => typeof note === 'string' && note.trim() !== '')
+      : []
+    return { version, releaseNotes }
   }
   ctx.effect(() => ctx.connection.fetch.register({
     path: '/api/zhengshuyun/desktop-update',
@@ -43,8 +47,7 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
     requestBody: 'buffered',
     async fetch(request) {
       try {
-        const version = await latestVersion(request.signal)
-        return Response.json(version ? { version } : null, { headers: noStore })
+        return Response.json(await latestRelease(request.signal), { headers: noStore })
       } catch (error) {
         if (!request.signal.aborted) ctx.logger.warn('整数云检查更新失败：%s', error instanceof Error ? error.message : String(error))
         return new Response(null, { status: 502, headers: noStore })
@@ -53,7 +56,8 @@ export function registerDesktopUpdateCheck(ctx, installedVersion) {
   }))
   ctx.effect(() => {
     const download = createDesktopInstallerDownload({
-      target, extension, base, latestVersion,
+      target, extension, base,
+      latestVersion: async signal => (await latestRelease(signal))?.version,
       report: error => ctx.logger.warn('整数云安装包下载失败：%s', error instanceof Error ? error.message : String(error)),
     })
     const unregister = ctx.connection.fetch.register({
