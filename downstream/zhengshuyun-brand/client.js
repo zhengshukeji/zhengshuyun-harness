@@ -82,13 +82,11 @@ window.__ModuleLoader__.load({
               flex: none;
               box-sizing: border-box;
               height: 18px;
-              padding: 0 4.5px 0 5.5px;
-              border: 1px solid var(--dsw-alias-border-l2);
+              padding: 0 5px 0 6px;
               border-radius: var(--dsw-radius-xs);
               background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-              color: var(--dsw-alias-label-secondary);
+              color: color-mix(in srgb, var(--dsw-alias-label-primary) 42%, var(--dsw-alias-label-secondary));
               font-size: 10px;
-              font-weight: 500;
               line-height: 1;
               letter-spacing: 0.06em;
               white-space: nowrap;
