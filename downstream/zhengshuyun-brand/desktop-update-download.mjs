@@ -29,7 +29,11 @@ async function downloadsDirectory(signal) {
   })
   const directory = result.stdout.trim()
   if (!isAbsolute(directory)) throw new Error('无法定位 Windows 的下载文件夹')
-  return directory
+  // Parallels 等 UNC 共享目录可能不支持来源标记和硬链接。临时文件和成品都留在本地。
+  if (!directory.startsWith('\\\\')) return directory
+  const local = process.env.LOCALAPPDATA
+  if (!local || !/^[A-Za-z]:[\\/]/.test(local)) throw new Error('无法定位 Windows 本地应用数据目录')
+  return join(local, 'zhengshuyun-harness', 'Downloads')
 }
 
 async function markInternetDownload(path, url, signal) {
@@ -53,7 +57,8 @@ async function publishInstaller(directory, staged, stem, extension, url) {
         await link(staged, path)
       } catch (error) {
         // 下载目录可能已重定向到不支持硬链接的文件系统。
-        if (!['EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM'].includes(error.code)) throw error
+        if (!['EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM'].includes(error.code)
+          && !(process.platform === 'win32' && error.code === 'EINVAL')) throw error
         await copyFile(staged, path, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
         try {
           await markInternetDownload(path, url, AbortSignal.timeout(shellTimeoutMs))
@@ -91,6 +96,7 @@ export function createDesktopInstallerDownload({ target, extension, base, latest
     let stage
     let path
     let failure
+    let step = 'download'
     let obsolete = false
     let cleanupFailed = false
     try {
@@ -131,9 +137,13 @@ export function createDesktopInstallerDownload({ target, extension, base, latest
       })
       await pipeline(source, meter, createWriteStream(partial, { flags: 'wx' }), { signal })
       if (received !== total) throw new Error('安装包下载不完整')
-      await markInternetDownload(partial, url, signal)
+      clearTimeout(timer)
       signal.throwIfAborted()
       state = { id, version, phase: 'saving', received, total }
+      step = 'mark'
+      await markInternetDownload(partial, url, signal)
+      signal.throwIfAborted()
+      step = 'save'
       path = await publishInstaller(directory, partial, stem, extension, url)
     } catch (error) {
       failure = deadline.signal.aborted ? deadline.signal.reason : error
@@ -156,7 +166,10 @@ export function createDesktopInstallerDownload({ target, extension, base, latest
     if (path !== undefined) state = { id, version, phase: 'saved', path }
     else if (controller.signal.aborted && !cleanupFailed) state = { id, version, phase: 'cancelled' }
     else {
-      state = { id, version, phase: 'download-failed', obsolete }
+      // 仅向界面传递错误码，原始异常可能包含本机路径。
+      const code = failure?.code ?? failure?.cause?.code
+      state = { id, version, phase: 'download-failed', obsolete, step,
+        code: typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,48}$/.test(code) ? code : undefined }
       if (failure !== undefined) report(failure)
     }
     active = undefined

@@ -662,9 +662,12 @@ window.__ModuleLoader__.load({
         checkUpdatesFailed: '检查更新失败，请稍后重试',
         updateChecking: '正在检查更新…', updateCurrent: '已是最新版本',
         updateCurrentVersion: '当前版本 {version}', updateAvailable: '发现新版本 {version}',
-        updateDownloadHint: '安装包将保存到「下载」文件夹，下载完成后可手动安装',
+        updateDownloadHint: '下载完成后，点击「打开所在文件夹」找到安装包，手动安装。',
         updateDownload: '下载更新', updateLater: '稍后', updateDownloading: '正在下载更新…',
         updateDownloadFailed: '安装包下载失败，请重试', updateDownloaded: '安装包已下载',
+        updateMarkFailed: '无法为安装包写入下载来源标记，请改用浏览器下载。',
+        updateSaveFailed: '安装包保存失败，请检查下载文件夹的权限和剩余空间。',
+        updateBrowserDownload: '去官网下载',
         updateDownloadPreparing: '正在准备下载…', updateSaving: '正在保存安装包…',
         updateCancelDownload: '取消下载', updateCancelling: '正在取消下载…',
         updateCancelTitle: '要取消下载吗？', updateCancelHint: '已下载的部分将被删除，下次需要重新下载',
@@ -674,7 +677,7 @@ window.__ModuleLoader__.load({
         updateProgress: '安装包下载进度', updateReceived: '已下载 {received} MB',
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: '暂时无法获取进度，正在重连',
         updateInstallLater: '稍后安装',
-        updateReveal: '打开所在文件夹', updateRevealFailed: '无法打开所在文件夹，请在「下载」文件夹中查找安装包',
+        updateReveal: '打开所在文件夹', updateRevealFailed: '无法打开所在文件夹，请按上方路径查找安装包。',
         updateShortcutDownload: '立即更新', updateShortcutInstall: '去安装',
         updateShortcutDownloadHint: '发现新版本 {version}，点击下载更新',
         updateShortcutInstallHint: '已下载 {version}，点击打开安装包所在文件夹',
@@ -714,9 +717,12 @@ window.__ModuleLoader__.load({
         checkUpdatesFailed: 'Could not check for updates. Try again.',
         updateChecking: 'Checking for updates…', updateCurrent: 'You’re up to date',
         updateCurrentVersion: 'Current version {version}', updateAvailable: 'Version {version} is available',
-        updateDownloadHint: 'The installer will be saved to Downloads. Open it there to install the update.',
+        updateDownloadHint: 'When the download finishes, choose Show in folder to find and run the installer.',
         updateDownload: 'Download update', updateLater: 'Later', updateDownloading: 'Downloading update…',
         updateDownloadFailed: 'Could not download the installer. Try again.', updateDownloaded: 'Installer downloaded',
+        updateMarkFailed: 'Could not mark the installer as downloaded from the internet. Download it in your browser.',
+        updateSaveFailed: 'Could not save the installer. Check Downloads folder permissions and free space.',
+        updateBrowserDownload: 'Download from website',
         updateDownloadPreparing: 'Preparing download…', updateSaving: 'Saving installer…',
         updateCancelDownload: 'Cancel download', updateCancelling: 'Cancelling download…',
         updateCancelTitle: 'Cancel this download?', updateCancelHint: 'The partial download will be deleted. You can download the installer again later.',
@@ -726,7 +732,7 @@ window.__ModuleLoader__.load({
         updateProgress: 'Installer download progress', updateReceived: '{received} MB downloaded',
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: 'Could not get progress. Reconnecting…',
         updateInstallLater: 'Install later',
-        updateReveal: 'Show in folder', updateRevealFailed: 'Could not open the folder. Look for the installer in Downloads.',
+        updateReveal: 'Show in folder', updateRevealFailed: 'Could not open the folder. Use the path above to find the installer.',
         updateShortcutDownload: 'Update', updateShortcutInstall: 'Install',
         updateShortcutDownloadHint: 'Version {version} is available. Click to download.',
         updateShortcutInstallHint: 'Version {version} downloaded. Click to show in folder.',
@@ -1343,7 +1349,11 @@ window.__ModuleLoader__.load({
           break
         case 'download-failed':
           title = t('updateAvailable', { version: state.version })
-          error = t(state.obsolete ? 'updateDownloadObsolete' : 'updateDownloadFailed')
+          if (state.obsolete) error = t('updateDownloadObsolete')
+          else if (state.step === 'mark') error = t('updateMarkFailed')
+          else if (state.step === 'save') error = t('updateSaveFailed')
+          else error = t('updateDownloadFailed')
+          if (state.code) error += ` (${state.code})`
           action = state.obsolete ? { label: t('checkUpdates'), run: () => { void operations.check(true) } }
             : { label: t('retry'), run: () => { void operations.download(state.version) } }
           break
@@ -1354,7 +1364,7 @@ window.__ModuleLoader__.load({
         case 'saved':
           dismissLabel = t('updateInstallLater')
           title = t('updateDownloaded')
-          description = state.path.split(/[/\\]/u).at(-1)
+          detail = state.path
           if (state.revealFailed) error = t('updateRevealFailed')
           action = { label: t('updateReveal'), run: () => { void operations.reveal(state) } }
           break
@@ -1364,6 +1374,9 @@ window.__ModuleLoader__.load({
         footer: createElement(Fragment, null,
           createElement(Button, { variant: 'outline', 'data-modal-autofocus': true, onClick: operations.dismiss },
             dismissLabel),
+          state.phase === 'download-failed' && !state.obsolete && createElement(Button, {
+            variant: 'outline', onClick: () => openExternal('https://zhengshuyun.com/harness'),
+          }, t('updateBrowserDownload')),
           action && createElement(Button, { variant: 'primary', onClick: action.run }, action.label),
         ),
       }, detail && createElement('p', { className: 'zhengshuyun-update-detail' }, detail),
