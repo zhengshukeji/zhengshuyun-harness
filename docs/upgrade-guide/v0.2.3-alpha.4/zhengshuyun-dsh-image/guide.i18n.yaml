@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.md
+/:
+  en: 7a789eed03332fd9
+  zh: 6c37d6c605bc112b
+/integer-cloud-image-plugin-upgrade:
+  en: a124d01d6a703ab4
+  zh: cc9075d1a9f286ca
+/integer-cloud-image-plugin-upgrade/change:
+  en: a43a2e53f40e5ba8
+  zh: e19d1b9df917712c
+/integer-cloud-image-plugin-upgrade/migration:
+  en: 712124b181bb8aab
+  zh: 19b600a11c351cab

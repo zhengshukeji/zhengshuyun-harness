@@ -1,18 +1,19 @@
 /**
  * 整数云生图与改图：使用桌面端当前选中的 API Key 查询模型，由用户选择后出图。
- * @module @zhengshuyun/dsh-tool-image
+ * @module @zhengshuyun/dsh-image
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { GATEWAY, linkedSignal, requestImage } from './image-request.js'
 
 /** Loader 行标识。 */
-export const name = 'tool-image'
+export const name = 'dsh-image'
 
 export const inject = ['tools', 'fs', 'attachments', 'workingDirectory', 'sandboxPolicy', 'connection', 'credentials', 'userQuestions']
 
 const DEFAULTS = {
   size: '1024x1024',
-  timeoutMs: 180000,
+  timeoutMs: 600000,
 }
 
 /**
@@ -23,7 +24,8 @@ const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接
   + '出图后把结果原样交给用户，不要二次合成、叠字或排版、拼图拼版、放大改图、反复重抽，'
   + '也不要再用脚本（PIL、ImageMagick 之类）对图片做后期处理，除非用户明确要求再改。'
 
-const GATEWAY = 'https://zhengshuyun.com'
+const CATALOG_TTL_MS = 600000
+const REFRESH = '刷新模型列表'
 const GENERATIONS = '/v1/images/generations'
 const EDITS = '/v1/images/edits'
 const CATALOG_TIMEOUT_MS = 15000
@@ -81,19 +83,13 @@ function fileStem(prefix, date = new Date()) {
     + `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${randomBytes(4).toString('hex')}`
 }
 
-/** 把超时和调用方取消合成一个 signal。 */
-function linkedSignal(signal, timeoutMs) {
-  const timeout = AbortSignal.timeout(timeoutMs)
-  return signal === undefined ? timeout : AbortSignal.any([signal, timeout])
-}
-
 /** 取路径最后一段，作为 multipart 里的文件名。 */
 function basename(path) {
   return path.split(/[\\/]/).filter((part) => part.length > 0).pop() ?? 'image'
 }
 
 /** 复用账号页状态，等正在进行的切换结束；不直接读取登录记录。 */
-async function selectedCredential(ctx, signal) {
+async function selectedCredential(ctx, cache, signal) {
   const origin = process.env.DSH_DESKTOP_DEV_APP === '1' ? process.env.ZHENGSHUYUN_API_ORIGIN : undefined
   if (origin !== undefined && URL.parse(origin)?.href !== `${GATEWAY}/`) {
     throw new Error('当前桌面环境未使用整数云官方网关，未发起图片请求。')
@@ -103,7 +99,10 @@ async function selectedCredential(ctx, signal) {
   const readAccount = async (query) => {
     deadline.throwIfAborted()
     const request = new Request(`http://localhost/api/zhengshuyun/account?${query}`, { signal: deadline })
-    const response = await handler.fetch(request, ctx.connection.browserPeer)
+    const response = await handler.fetch(request, ctx.connection.browserPeer).catch(error => {
+      signal?.throwIfAborted()
+      throw new Error('无法读取 Harness 账号状态，请检查登录状态后重试。', { cause: error })
+    })
     deadline.throwIfAborted()
     if (!response.ok) throw new Error(`无法读取 Harness 账号状态：HTTP ${response.status}`)
     return response.json()
@@ -114,68 +113,141 @@ async function selectedCredential(ctx, signal) {
     if (account.status !== 'credential-stored' || !Number.isSafeInteger(id) || id <= 0) {
       throw new Error('请先登录整数云并在 Harness 中选好 API Key。')
     }
-    if (account.modelStatus === 'key') throw new Error('Harness 当前选中的 API Key 不可用，请切换后重试。')
+    const ref = `${CREDENTIAL_PREFIX}${id}`
+    function invalidateKey() {
+      for (const [key, entry] of cache) {
+        if (entry.ref === ref) cache.delete(key)
+      }
+    }
+    if (account.modelStatus === 'key') {
+      invalidateKey()
+      throw new Error('Harness 当前选中的 API Key 不可用，请切换后重试。')
+    }
     if (account.activeKey.source === 'assigned') {
       // 分配授权可在本地凭证仍存在时被撤回，必须由账号模块重新查询。
       const state = await readAccount('keys')
       if (state.activeKey?.source !== 'assigned' || state.activeKey.id !== id) continue
       if (state.modelStatus === 'key' || state.keyOptionsStatus !== 'ready'
         || !state.keys?.some(key => key.source === 'assigned' && key.id === id && key.status === 'ready')) {
+        invalidateKey()
         throw new Error('无法确认当前分配的 API Key 仍可使用，请重试或切换 Key。')
       }
     }
-    const ref = `${CREDENTIAL_PREFIX}${id}`
     const apiKey = (await ctx.credentials.resolve(ref))?.value
-    if (!apiKey) throw new Error('Harness 当前选中的 API Key 暂不可用，请在密钥选择器中确认后重试。')
-    return { ref, apiKey }
+    if (!apiKey) {
+      invalidateKey()
+      throw new Error('Harness 当前选中的 API Key 暂不可用，请在密钥选择器中确认后重试。')
+    }
+    const fingerprint = createHash('sha256').update(apiKey).digest('hex')
+    return { ref, apiKey, fingerprint }
   }
 }
 
-async function modelOptions(apiKey, endpoint, signal) {
+async function fetchCatalog(apiKey) {
   const response = await fetch(`${GATEWAY}/v1/models`, {
     headers: { authorization: `Bearer ${apiKey}` },
     redirect: 'error',
-    signal: linkedSignal(signal, CATALOG_TIMEOUT_MS),
+    signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
+  }).catch(error => {
+    throw new Error('读取整数云模型列表失败，请检查网络后重试。', { cause: error })
   })
   if (!response.ok) throw new Error(`无法用当前 API Key 读取整数云模型列表：HTTP ${response.status}`)
-  const { data } = await response.json()
+  const data = (await response.json().catch(error => {
+    throw new Error('整数云模型列表格式无效。', { cause: error })
+  }))?.data
   if (!Array.isArray(data)) throw new Error('整数云模型列表格式无效。')
+  return data
+}
 
-  const namesById = new Map()
+// 同一把 Key 的并发调用共享查询，单个会话取消只结束自己的等待。
+async function readCatalog(cache, credential, refresh, signal) {
+  signal?.throwIfAborted()
+  const { apiKey, fingerprint } = credential
+  const now = Date.now()
+  for (const [key, entry] of cache) {
+    if (entry.expiresAt <= now) cache.delete(key)
+  }
+  let entry = cache.get(fingerprint)
+  if (!entry || (refresh && !entry.pending)) {
+    entry = { ref: credential.ref, expiresAt: Infinity }
+    cache.set(fingerprint, entry)
+    entry.pending = fetchCatalog(apiKey).then(data => {
+      entry.data = data
+      entry.expiresAt = Date.now() + CATALOG_TTL_MS
+      delete entry.pending
+      return data
+    }, error => {
+      if (cache.get(fingerprint) === entry) cache.delete(fingerprint)
+      throw error
+    })
+  }
+  if (!entry.pending) return entry.data
+  if (!signal) return entry.pending
+  let cancel
+  const cancelled = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+  try {
+    return await Promise.race([entry.pending, cancelled])
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+function modelOptions(data, endpoint, masked) {
+  const models = new Map()
+  const asyncEndpoint = endpoint + '/async'
   for (const row of data) {
-    if (typeof row?.id !== 'string' || !row.id.trim() || namesById.has(row.id)
-      || !Array.isArray(row.supported_endpoints) || !row.supported_endpoints.includes(endpoint)) continue
+    if (typeof row?.id !== 'string' || !row.id.trim() || models.has(row.id)
+      || !Array.isArray(row.supported_endpoints)) continue
+    // 遮罩不能交给不支持它的异步渠道，也不能静默丢弃。
+    let route = endpoint
+    if (!masked && row.supported_endpoints.includes(asyncEndpoint)) route = asyncEndpoint
+    else if (!row.supported_endpoints.includes(endpoint)) continue
     // 原生问答会预选带推荐后缀的首项，这里必须让用户主动选择。
     const name = typeof row.display_name === 'string'
       ? row.display_name.replace(/\s*(?:\((?:recommended|推荐)\)|（(?:recommended|推荐)）)\s*$/i, '').trim() : ''
-    namesById.set(row.id, name || row.id)
+    models.set(row.id, { id: row.id, name: name || row.id, endpoint: route })
   }
 
   // 问答返回选项标签；保留原始 ID 映射，并避免同名或展示名与其他 ID 冲突。
   const nameCounts = new Map()
-  for (const name of namesById.values()) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
-  return [...namesById].map(([id, name]) => {
-    const useName = nameCounts.get(name) === 1 && !namesById.has(name)
-    return { id, label: useName ? name : id, ...(name === id ? {} : { description: useName ? id : name }) }
+  for (const { name } of models.values()) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+  return [...models.values()].map(({ id, name, endpoint }) => {
+    const useName = nameCounts.get(name) === 1 && !models.has(name) && name !== REFRESH
+    const label = useName ? name : id
+    const option = { label }
+    if (name !== id) option.description = useName ? id : name
+    return { id, endpoint, option }
   })
 }
 
-async function chooseImageModel(ctx, exec, endpoint) {
+async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
   const operation = endpoint === GENERATIONS ? '生图' : '改图'
-  let credential = await selectedCredential(ctx, exec.signal)
+  let credential = await selectedCredential(ctx, cache, exec.signal)
   let changed = false
+  let refresh = false
   for (;;) {
-    const models = await modelOptions(credential.apiKey, endpoint, exec.signal)
-    if (models.length === 0) throw new Error(`当前 API Key 没有可用的${operation}模型，请在 Harness 里切换 API Key 后重试。`)
-
+    const data = await readCatalog(cache, credential, refresh, exec.signal)
+    const models = modelOptions(data, endpoint, masked)
+    if (models.length === 0) {
+      cache.delete(credential.fingerprint)
+      if (masked) throw new Error('遮罩编辑需要同步接口，请切换 API Key 或移除遮罩。')
+      throw new Error(`当前 API Key 没有可用的${operation}模型，请在 Harness 里切换 API Key 后重试。`)
+    }
+    const choices = models.map(model => model.option)
+    let refreshLabel = REFRESH
+    while (choices.some(option => option.label === refreshLabel)) refreshLabel += ' ↻'
+    choices.push({ label: refreshLabel, description: '重新获取当前密钥可用的模型，不生成图片。' })
     const reply = await ctx.userQuestions.ask({
       agent: exec.agent,
       signal: exec.signal,
       questions: [{
         id: 'image-model',
         question: changed ? `API Key 已切换，请重新选择${operation}模型` : `这次用哪个模型${operation}？`,
-        detail: `请从列表选择一个模型，提交后用当前 API Key ${operation}一张；跳过则不发起请求。`,
-        options: models.map(({ label, description }) => description === undefined ? { label } : { label, description }),
+        detail: `选择模型后将用当前 API Key ${operation}一张并计费。跳过不生成，提交后停止等待不会取消平台任务。`,
+        options: choices,
       }],
     }).catch(error => {
       if (error.code === 'ASK_CANCELLED') return undefined
@@ -183,36 +255,22 @@ async function chooseImageModel(ctx, exec, endpoint) {
     })
     const answer = reply?.answers.find(({ id }) => id === 'image-model')
     if (answer === undefined || (answer.selected.length === 0 && !answer.custom?.trim())) return undefined
-    const model = answer.selected.length === 1 && !answer.custom?.trim()
-      ? models.find(({ label }) => label === answer.selected[0]) : undefined
-    if (model === undefined) throw new Error('请从列表中选择一个模型，未发起图片请求。')
-
-    const current = await selectedCredential(ctx, exec.signal)
-    if (current.ref === credential.ref && current.apiKey === credential.apiKey) return { model: model.id, apiKey: current.apiKey }
-    credential = current
-    changed = true
+    if (answer.selected.length !== 1 || answer.custom?.trim()) throw new Error('请从列表中选择一个模型，未发起图片请求。')
+    const [label] = answer.selected
+    const current = await selectedCredential(ctx, cache, exec.signal)
+    changed = current.ref !== credential.ref || current.apiKey !== credential.apiKey
+    refresh = label === refreshLabel
+    if (changed || refresh) {
+      credential = current
+      continue
+    }
+    const model = models.find(item => item.option.label === label)
+    if (!model) throw new Error('请从列表中选择一个模型，未发起图片请求。')
+    return {
+      model: model.id, endpoint: model.endpoint, apiKey: current.apiKey,
+      invalidate: () => cache.delete(current.fingerprint),
+    }
   }
-}
-
-/**
- * 从接口响应里取出图片字节：b64_json 直接解码，url 再下载一次。
- * @param payload - 已解析的响应体。
- * @param signal - 取消信号。
- * @param action - 报错时用的工具名。
- * @returns 图片字节。
- */
-async function bytesFromPayload(payload, signal, action) {
-  const first = Array.isArray(payload?.data) ? payload.data[0] : undefined
-  if (first === undefined) {
-    throw new Error(`${action} got no image in the response: ${JSON.stringify(payload).slice(0, 300)}`)
-  }
-  if (typeof first.b64_json === 'string') return new Uint8Array(Buffer.from(first.b64_json, 'base64'))
-  if (typeof first.url === 'string') {
-    const download = await fetch(first.url, { redirect: 'error', signal })
-    if (!download.ok) throw new Error(`${action} failed to download the image: HTTP ${download.status}`)
-    return new Uint8Array(await download.arrayBuffer())
-  }
-  throw new Error(`${action} response has neither b64_json nor url`)
 }
 
 /**
@@ -222,6 +280,7 @@ async function bytesFromPayload(payload, signal, action) {
  */
 export function apply(ctx, config) {
   const options = { ...DEFAULTS, ...(config ?? {}) }
+  const catalogCache = new Map()
 
   /**
    * 把结果落盘并做成附件，供两个工具共用。
@@ -257,7 +316,7 @@ export function apply(ctx, config) {
       image = await ctx.attachments.saveImage({ data: bytes, mediaType, name: filename })
     } catch (error) {
       if (path === undefined) {
-        throw new Error('图片已生成，但会话目录和聊天附件均保存失败。请尽快到整数云「创作记录」下载，避免重新生成扣费。', { cause: error })
+        throw new Error('图片已生成，但会话目录和聊天附件均保存失败。', { cause: error })
       }
       ctx.logger.warn('图片已写入会话目录，但聊天附件保存失败', error)
     }
@@ -271,15 +330,16 @@ export function apply(ctx, config) {
   }
 
   /** 读取会话目录里的一张输入图。 */
-  async function readInput(path, cwd, signal, action) {
+  async function readInput(path, cwd, signal) {
     const target = await ctx.fs.resolve(path, { cwd, signal })
     const info = await ctx.fs.stat(target, signal)
     if (info === undefined || info.type !== 'file') {
-      throw new Error(`${action} cannot read ${path}: not a regular file in the Session working directory`)
+      throw new Error(`无法读取图片，请确认会话目录中存在文件 ${path}。`)
     }
+    if (info.size > MAX_INPUT_BYTES) throw new Error('单张图片不能超过 25 MiB。')
     const bytes = await ctx.fs.readBytes(target, signal, MAX_INPUT_BYTES)
     const mediaType = detectMediaType(bytes)
-    if (mediaType === undefined) throw new Error(`${action} cannot read ${path}: not a PNG, JPEG, WEBP, or GIF image`)
+    if (mediaType === undefined) throw new Error(`无法读取 ${path}，仅支持 PNG、JPEG、WEBP 或 GIF 图片。`)
     return { bytes, mediaType }
   }
 
@@ -306,36 +366,20 @@ export function apply(ctx, config) {
     },
     output: OUTPUT,
     async execute(args, exec) {
-      if (exec.agent === undefined) throw new Error('generate_image requires an agent Session')
+      if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
-      if (prompt.length === 0) throw new Error('generate_image requires a non-empty prompt')
+      if (prompt.length === 0) throw new Error('请提供图片提示词。')
       const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-      const selected = await chooseImageModel(ctx, exec, GENERATIONS)
+      const selected = await chooseImageModel(ctx, exec, catalogCache, GENERATIONS)
       if (selected === undefined) return { cancelled: true }
-      const signal = linkedSignal(exec.signal, options.timeoutMs)
-
-      const response = await fetch(`${GATEWAY}${GENERATIONS}`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${selected.apiKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: selected.model,
-          prompt,
-          n: 1,
-          size: typeof args.size === 'string' && args.size.length > 0 ? args.size : options.size,
-        }),
-        redirect: 'error',
-        signal,
+      const body = JSON.stringify({
+        model: selected.model,
+        prompt,
+        n: 1,
+        size: typeof args.size === 'string' && args.size.length > 0 ? args.size : options.size,
       })
-      if (!response.ok) {
-        const detail = (await response.text().catch(() => '')).replaceAll(selected.apiKey, '[redacted]').slice(0, 500)
-        throw new Error(`generate_image failed with model ${selected.model}: `
-          + `HTTP ${response.status} ${detail}`.trim())
-      }
-      const bytes = await bytesFromPayload(await response.json(), signal, 'generate_image')
-      return finish(exec, cwd, bytes, 'image', selected.model)
+      return requestImage(selected, body, exec.signal, options.timeoutMs,
+        bytes => finish(exec, cwd, bytes, 'image', selected.model))
     },
   })
 
@@ -372,14 +416,14 @@ export function apply(ctx, config) {
     },
     output: OUTPUT,
     async execute(args, exec) {
-      if (exec.agent === undefined) throw new Error('edit_image requires an agent Session')
+      if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
-      if (prompt.length === 0) throw new Error('edit_image requires a non-empty prompt')
+      if (prompt.length === 0) throw new Error('请提供图片提示词。')
       if (typeof args.image !== 'string' || args.image.trim().length === 0) {
-        throw new Error('edit_image requires the path of a source image')
+        throw new Error('请提供要编辑的原图路径。')
       }
       const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-      const source = await readInput(args.image.trim(), cwd, exec.signal, 'edit_image')
+      const source = await readInput(args.image.trim(), cwd, exec.signal)
 
       const form = new FormData()
       form.append('prompt', prompt)
@@ -387,29 +431,15 @@ export function apply(ctx, config) {
       form.append('image', new Blob([source.bytes], { type: source.mediaType }), basename(args.image.trim()))
       if (typeof args.size === 'string' && args.size.length > 0) form.append('size', args.size)
       if (typeof args.mask === 'string' && args.mask.trim().length > 0) {
-        const mask = await readInput(args.mask.trim(), cwd, exec.signal, 'edit_image')
-        if (mask.mediaType !== 'image/png') throw new Error('edit_image requires the mask to be a PNG with transparency')
+        const mask = await readInput(args.mask.trim(), cwd, exec.signal)
+        if (mask.mediaType !== 'image/png') throw new Error('遮罩需要使用带透明区域的 PNG 图片。')
         form.append('mask', new Blob([mask.bytes], { type: mask.mediaType }), basename(args.mask.trim()))
       }
-      const selected = await chooseImageModel(ctx, exec, EDITS)
+      const selected = await chooseImageModel(ctx, exec, catalogCache, EDITS, form.has('mask'))
       if (selected === undefined) return { cancelled: true }
       form.append('model', selected.model)
-      const signal = linkedSignal(exec.signal, options.timeoutMs)
-
-      const response = await fetch(`${GATEWAY}${EDITS}`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${selected.apiKey}` },
-        body: form,
-        redirect: 'error',
-        signal,
-      })
-      if (!response.ok) {
-        const detail = (await response.text().catch(() => '')).replaceAll(selected.apiKey, '[redacted]').slice(0, 500)
-        throw new Error(`edit_image failed with model ${selected.model}: `
-          + `HTTP ${response.status} ${detail}`.trim())
-      }
-      const bytes = await bytesFromPayload(await response.json(), signal, 'edit_image')
-      return finish(exec, cwd, bytes, 'edit', selected.model)
+      return requestImage(selected, form, exec.signal, options.timeoutMs,
+        bytes => finish(exec, cwd, bytes, 'edit', selected.model))
     },
   })
 }

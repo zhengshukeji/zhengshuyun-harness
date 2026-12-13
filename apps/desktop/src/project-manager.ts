@@ -29,7 +29,7 @@ const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const ZHENGSHUYUN_BUNDLE = '@zhengshuyun/dsh-brand'
-const ZHENGSHUYUN_IMAGE = '@zhengshuyun/dsh-tool-image'
+const ZHENGSHUYUN_IMAGE = '@zhengshuyun/dsh-image'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
@@ -98,14 +98,14 @@ export class DesktopProjectManager {
         const bundles = [...(manifest.dsh?.profile?.bundles ?? WEB_PROFILE.bundles)]
         const addBrand = !bundles.includes(ZHENGSHUYUN_BUNDLE)
         if (addBrand) bundles.push(ZHENGSHUYUN_BUNDLE)
-        // 只在首次随包提供时默认启用。用户停用会从 bundles 移除插件，不能每次启动都加回来。
-        const initializeImage = !Object.hasOwn(manifest, 'zhengshuyunImageInitialized')
+        // 新插件只在首次随包提供时默认启用，之后尊重用户的开关选择。
+        const initializeImage = !Object.hasOwn(manifest, 'zhengshuyunDshImageInitialized')
           && existsSync(join(this.runtime.dsh, 'node_modules', ZHENGSHUYUN_IMAGE, 'package.json'))
         if (initializeImage) {
           if (!bundles.includes(ZHENGSHUYUN_IMAGE) && !Object.hasOwn(manifest.dependencies ?? {}, ZHENGSHUYUN_IMAGE)) {
             bundles.push(ZHENGSHUYUN_IMAGE)
           }
-          const initialized = { ...manifest, zhengshuyunImageInitialized: true }
+          const initialized = { ...manifest, zhengshuyunDshImageInitialized: true }
           writeProfileBundles(this.paths.profile, initialized, bundles)
         } else if (addBrand) {
           writeProfileBundles(this.paths.profile, manifest, bundles)

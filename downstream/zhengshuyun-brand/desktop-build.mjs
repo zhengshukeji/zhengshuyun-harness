@@ -17,7 +17,7 @@ export const desktopBrand = Object.freeze({
   downloadUrl: appDownloadUrl,
   bundles: [
     { packageName: '@zhengshuyun/dsh-brand', directory: fileURLToPath(new URL('./', import.meta.url)) },
-    { packageName: '@zhengshuyun/dsh-tool-image', directory: fileURLToPath(new URL('../dsh-tool-image/', import.meta.url)) },
+    { packageName: '@zhengshuyun/dsh-image', directory: fileURLToPath(new URL('../dsh-image/', import.meta.url)) },
   ],
   icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
   windowsIcon: fileURLToPath(new URL('./windows/icon.png', import.meta.url)),

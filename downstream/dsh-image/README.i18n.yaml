@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write downstream/dsh-image/README.md
+/:
+  en: c28335dc7a118d8a
+  zh: ef0b54bb7ada7f17
+/integer-cloud-image-tool:
+  en: 069eb913b1cae497
+  zh: 402b7cc69f9d1023
+/integer-cloud-image-tool/summary:
+  en: 21ffcb3e9b0b2527
+  zh: b9e6aadd5aa09538
+/integer-cloud-image-tool/table-of-contents:
+  en: 122f0d41696980b1
+  zh: edd92987de1f7bb7
+/integer-cloud-image-tool/use-this-package:
+  en: cfaf3cdd6b7faa45
+  zh: b3c8f17331a7d928
+/integer-cloud-image-tool/understand-the-implementation:
+  en: 19af38dc5081dc30
+  zh: 0e9daf80cc296e13
+/integer-cloud-image-tool/model-experience:
+  en: 51bd0b1b055d9540
+  zh: 79e2bbbd993d3a1a
+/integer-cloud-image-tool/known-limitations-and-deferred-work:
+  en: 87ea766d62296236
+  zh: 5a97ba8fa3201638
+/integer-cloud-image-tool/dev-note:
+  en: 3cc7a924a9babb18
+  zh: 8859e9c9185f2dae
