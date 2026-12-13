@@ -3,7 +3,7 @@ description: "在整数云桌面端生成、编辑和找回图片，以及维护
 kind: "package-bundle"
 ---
 
-# 整数云图片工具
+# 整数云 AI 图片
 
 [English](README.md) | 中文
 
@@ -22,7 +22,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用图片工具
 
-升级前请按[升级指南](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.zh.md)处理旧版。登录整数云，选择有图片模型权限的 API Key，直接在对话中提出要求。
+桌面端[自动迁移旧版设置](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.zh.md)，无需卸载或重装。登录整数云，选择有图片模型权限的 API Key，直接在对话中提出要求。
 
 - 生图（`generate_image`）可以说「画一张竖版咖啡店海报，浅米色背景，阳光照在一杯冰美式上，顶部写『今天慢一点』」。
 - 改图（`edit_image`）可以说「把会话目录里的咖啡.png 改成水彩风格，保留杯子上的标志和原来的构图」。

@@ -1,18 +1,17 @@
 ---
 kind: upgrade-guide
-description: "Integer Cloud Image 0.2.0 uses a new package name and plugin ID and does not import the old enablement setting."
+description: "Integer Cloud AI Image 0.2.0 changes the package name and plugin ID, and the desktop app migrates existing settings automatically."
 ---
 
-# Integer Cloud Image plugin upgrade
+# Integer Cloud AI Image plugin upgrade
 
 English | [中文](guide.zh.md)
 
 ## Change
 
-The package name changes from `@zhengshuyun/dsh-tool-image` to `@zhengshuyun/dsh-image`. The plugin ID changes from `tool-image` to `dsh-image`. Integer Cloud Desktop enables the new bundled plugin on first use, even if you disabled the previous version.
+Integer Cloud Desktop changes the image package name from `@zhengshuyun/dsh-tool-image` to `@zhengshuyun/dsh-image` and the plugin ID from `tool-image` to `dsh-image`. The app automatically switches both bundled and manually installed copies to the new version. Disabled copies stay disabled. The tool is enabled by default on first use.
 
 ## Migration
 
-1. Before upgrading, open Settings → Plugin Management. Disable the old bundled plugin or uninstall the old plugin if you installed it manually.
-2. If you maintain a custom desktop profile, replace the old package name in `package.json` under `dsh.profile.bundles` and the old plugin ID in `cordis.patch.yml` wherever you refer to the image plugin.
-3. After upgrading, check that Plugin Management lists only one copy of the image plugin. Turn it off if you want to keep it disabled.
+1. Start the desktop app as usual after upgrading. You can leave the old plugin installed and keep its current settings. Before loading plugins, the app updates the desktop profile’s `package.json` and `cordis.patch.yml` and removes the old dependency declaration. Migration works offline.
+2. To check the result, open Settings → Plugin Management and look for “整数云 AI 图片”. Only one entry for the new version should appear. If the new version already has an enablement setting, it takes precedence.

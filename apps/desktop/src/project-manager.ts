@@ -14,6 +14,7 @@ import {
   writeSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { CORE_SCHEMA, load, Type } from 'js-yaml'
 import {
   DESKTOP_HOST_PACKAGE,
   desktopCorePackageOverrides,
@@ -22,7 +23,11 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile, PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles,
+  removeLinkProjections, sanitizeProfile, type ProfileManifest,
+} from '@deepseek-ai/dsh-app-boot'
+import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
@@ -30,6 +35,7 @@ const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const ZHENGSHUYUN_BUNDLE = '@zhengshuyun/dsh-brand'
 const ZHENGSHUYUN_IMAGE = '@zhengshuyun/dsh-image'
+const LEGACY_IMAGE = '@zhengshuyun/dsh-tool-image'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 const DESKTOP_BUNDLES = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE]
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
@@ -57,6 +63,96 @@ function migrateProfileSettings(projectDir: string): void {
   if (readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === legacy) {
     writeFileSync(path, workspaceFile())
   }
+}
+
+type DesktopProfile = ProfileManifest & {
+  zhengshuyunImageInitialized?: boolean
+  zhengshuyunDshImageInitialized?: boolean
+}
+
+/** 只改桌面配置里的图片插件选择器，保留其余插件、注释及 !!js 表达式的原文。 */
+async function migrateImagePatch(dir: string): Promise<void> {
+  const path = join(dir, PROFILE_PATCH_FILENAME)
+  const source = readFileSync(path, 'utf8')
+  if (!source.includes('tool-image')) return
+
+  // 只定位选择器的标量值，避免重新序列化用户的整份 YAML 或改到其他插件的 config。
+  type Edit = { start: number; end: number; value: string }
+  const edits = new Map<object, Edit[]>()
+  const stack: { start: number; key?: unknown; fields: Edit[] }[] = []
+  const offset = source.startsWith('\uFEFF') ? 1 : 0
+  const patches: unknown = load(source, {
+    filename: path,
+    schema: CORE_SCHEMA.extend([new Type('tag:yaml.org,2002:js', { kind: 'scalar' })]),
+    listener(event, state) {
+      if (event === 'open') {
+        stack.push({ start: state.position + offset, fields: [] })
+        return
+      }
+      const node = stack.pop()
+      if (!node) return
+      const value: unknown = state.result
+      if (state.kind === 'mapping' && value && typeof value === 'object' && node.fields.length) {
+        edits.set(value, node.fields)
+      }
+      const parent = stack.at(-1)
+      if (!parent) return
+      if (!('key' in parent)) {
+        parent.key = value
+        return
+      }
+      const key = parent.key
+      delete parent.key
+      if (!((key === 'id' && value === 'tool-image') || (key === 'name' && value === LEGACY_IMAGE))) return
+      const raw = source.slice(node.start, state.position + offset)
+      const index = raw.lastIndexOf(value)
+      if (index < 0) return
+      const start = node.start + index
+      parent.fields.push({ start, end: start + value.length, value: key === 'id' ? 'dsh-image' : ZHENGSHUYUN_IMAGE })
+    },
+  })
+  if (!Array.isArray(patches)) return
+  const replacements: Edit[] = []
+  for (const row of patches as unknown[]) {
+    if (!row || typeof row !== 'object' || 'insert' in row || !('id' in row) || row.id !== 'tool-image') continue
+    if ('name' in row && row.name !== LEGACY_IMAGE) continue
+    replacements.push(...edits.get(row) ?? [])
+    edits.delete(row)
+  }
+  let updated = source
+  for (const edit of replacements.reverse()) updated = updated.slice(0, edit.start) + edit.value + updated.slice(edit.end)
+  if (updated !== source) await writeFileAtomic(path, updated, { mode: 0o600 })
+}
+
+/** 旧版内置插件停用后只剩初始化标记，手动安装的则还会留下依赖。 */
+async function prepareZhengshuyunProfile(dir: string, runtime: string): Promise<void> {
+  const manifest: DesktopProfile = readProfileManifest('dsh', dir)
+  const bundles = [...(manifest.dsh?.profile?.bundles ?? WEB_PROFILE.bundles)]
+  const addBrand = !bundles.includes(ZHENGSHUYUN_BUNDLE)
+  if (addBrand) bundles.push(ZHENGSHUYUN_BUNDLE)
+
+  const declared = (name: string) => Object.hasOwn(manifest.dependencies ?? {}, name)
+  const legacy = manifest.zhengshuyunImageInitialized === true || declared(LEGACY_IMAGE) || bundles.includes(LEGACY_IMAGE)
+  const initialized = manifest.zhengshuyunDshImageInitialized === true
+  if ((initialized && !legacy) || !existsSync(join(runtime, 'node_modules', ZHENGSHUYUN_IMAGE, 'package.json'))) {
+    if (addBrand) writeProfileBundles(dir, manifest, bundles)
+    return
+  }
+
+  // 新版已有明确选择时优先保留，避免重复升级或回退后重新打开已停用的插件。
+  const current = initialized || declared(ZHENGSHUYUN_IMAGE) || bundles.includes(ZHENGSHUYUN_IMAGE)
+  const next = current
+    ? bundles.filter(name => name !== LEGACY_IMAGE)
+    : bundles.map(name => name === LEGACY_IMAGE ? ZHENGSHUYUN_IMAGE : name)
+  if (!current && !legacy) next.push(ZHENGSHUYUN_IMAGE)
+  const selected = next.filter((name, index) => name !== ZHENGSHUYUN_IMAGE || index === next.indexOf(name))
+  // 先迁移覆盖项，最后写入初始化标记。中途退出后再次运行不会重复添加插件。
+  await migrateImagePatch(dir)
+  delete manifest.dependencies?.[LEGACY_IMAGE]
+  delete manifest.zhengshuyunImageInitialized
+  manifest.zhengshuyunDshImageInitialized = true
+  manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: selected } }
+  await writeFileAtomic(join(dir, 'package.json'), JSON.stringify(manifest, undefined, 2) + '\n', { mode: 0o600 })
 }
 
 /** Initializes the Desktop profile and disables third-party bundles during recovery. */
@@ -88,29 +184,12 @@ export class DesktopProjectManager {
    * Load application metadata and prepare the external plugin profile without installing packages.
    */
   async applyRelease(): Promise<void> {
-    await this.withLock(() => {
+    await this.withLock(async () => {
       // Validation only: an unreadable or mismatched runtime descriptor stops preparation before the Host starts.
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
-      if (this.hasBundledZhengshuyun) {
-        const manifest = readProfileManifest('dsh', this.paths.profile)
-        const bundles = [...(manifest.dsh?.profile?.bundles ?? WEB_PROFILE.bundles)]
-        const addBrand = !bundles.includes(ZHENGSHUYUN_BUNDLE)
-        if (addBrand) bundles.push(ZHENGSHUYUN_BUNDLE)
-        // 新插件只在首次随包提供时默认启用，之后尊重用户的开关选择。
-        const initializeImage = !Object.hasOwn(manifest, 'zhengshuyunDshImageInitialized')
-          && existsSync(join(this.runtime.dsh, 'node_modules', ZHENGSHUYUN_IMAGE, 'package.json'))
-        if (initializeImage) {
-          if (!bundles.includes(ZHENGSHUYUN_IMAGE) && !Object.hasOwn(manifest.dependencies ?? {}, ZHENGSHUYUN_IMAGE)) {
-            bundles.push(ZHENGSHUYUN_IMAGE)
-          }
-          const initialized = { ...manifest, zhengshuyunDshImageInitialized: true }
-          writeProfileBundles(this.paths.profile, initialized, bundles)
-        } else if (addBrand) {
-          writeProfileBundles(this.paths.profile, manifest, bundles)
-        }
-      }
+      if (this.hasBundledZhengshuyun) await prepareZhengshuyunProfile(this.paths.profile, this.runtime.dsh)
       removeLinkProjections(this.paths.profile)
     })
   }

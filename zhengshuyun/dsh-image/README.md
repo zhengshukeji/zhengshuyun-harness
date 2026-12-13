@@ -3,7 +3,7 @@ description: "Generate, edit, and recover images in Integer Cloud Desktop and ma
 kind: "package-bundle"
 ---
 
-# Integer Cloud image tool
+# Integer Cloud AI Image
 
 English | [中文](README.zh.md)
 
@@ -22,7 +22,7 @@ Generate an image in an Integer Cloud Desktop conversation or edit an existing i
 <a id="use-this-package"></a>
 ## Use this package
 
-Before upgrading, follow the [upgrade guide](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.md) for the old plugin. Sign in to Integer Cloud, select an API key with access to image models, and describe the image in chat.
+The desktop app [migrates existing settings automatically](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.md). You can leave the existing plugin installed. Sign in to Integer Cloud, select an API key with access to image models, and describe the image in chat.
 
 - For generation (`generate_image`), try “Create a portrait coffee shop poster with a pale beige background, sunlight falling on an iced Americano, and the words ‘Slow down today’ at the top.”
 - For editing (`edit_image`), try “Turn coffee.png in the session directory into a watercolor. Keep the logo on the cup and the original composition.”

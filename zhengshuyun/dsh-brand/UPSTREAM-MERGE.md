@@ -4,7 +4,7 @@
 
 | 项目 | 保留原因与下次合并规则 | 撤除条件 | 核对位置 |
 | --- | --- | --- | --- |
-| 图片工具 | 源码只在本仓库的 `zhengshuyun/dsh-image/` 维护。合并后核对开发版链接和安装包都使用该目录，并确认首次默认启用、之后保留用户开关。 | 上游支持在品牌配置中声明插件首次启用策略后，可移除桌面启动时的专用判断。 | [图片工具](../dsh-image/README.zh.md)、[品牌构建](desktop-build.mjs)、[开发环境](../../apps/desktop/scripts/development-project.ts)、[桌面启动](../../apps/desktop/src/project-manager.ts) |
+| 图片工具 | 源码只在本仓库的 `zhengshuyun/dsh-image/` 维护。合并后核对开发版链接和安装包都使用该目录，并确认首次默认启用、升级时自动迁移旧版内置和手动安装的插件，保留用户开关。 | 上游支持在品牌配置中声明插件首次启用策略后，可移除桌面启动时的专用判断。 | [图片工具](../dsh-image/README.zh.md)、[品牌构建](desktop-build.mjs)、[开发环境](../../apps/desktop/scripts/development-project.ts)、[桌面启动](../../apps/desktop/src/project-manager.ts) |
 | 整数云桌面端模型与联网服务 | 在桌面环境通过品牌补丁禁用内置 DeepSeek 账号、API、搜索和抓取插件。合并后按上游实际插件 ID 核对，保留 Web 设置、HTTP 抓取和自定义提供商。启动时隔离同名旧配置，用户可以更名或删除。 | 上游提供桌面配置级的同等停用和名称保留机制后，改用上游配置。 | [补丁](cordis.patch.yml)、[名称校验](provider-policy.mjs)、[账号](index.js)、[模型](models.mjs) |
 | 安装包命令与下载 | 下游构建钩子在目标目录修正命令，保留上游启动模板。合并时检查运行时目录、可执行文件名和参数传递。打包任务用隔离目录检查命令和品牌账号服务，发布任务回读带版本号的文件后再更新官网链接。 | 上游启动模板支持传入应用名和默认目录后撤除脚本替换。 | [品牌构建](desktop-build.mjs)、[安装包检查](smoke-packaged.mjs)、[发布](publish-unsigned.mjs) |
 | 版本 | Harness 工作区 `package.json` 版本统一跟随上游，避免全仓包清单冲突。整数云桌面安装包版本由发布标签或 `--build-version` 单独决定。 | 长期策略，无需撤除。 | [桌面打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml) |

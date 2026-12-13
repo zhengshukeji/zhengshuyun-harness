@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-dsh-image/guide.md
 /:
-  en: 7a789eed03332fd9
-  zh: 6c37d6c605bc112b
-/integer-cloud-image-plugin-upgrade:
-  en: a124d01d6a703ab4
-  zh: cc9075d1a9f286ca
-/integer-cloud-image-plugin-upgrade/change:
-  en: a43a2e53f40e5ba8
-  zh: e19d1b9df917712c
-/integer-cloud-image-plugin-upgrade/migration:
-  en: 712124b181bb8aab
-  zh: 19b600a11c351cab
+  en: 06043bbf8e221835
+  zh: da038c63472f8cf5
+/integer-cloud-ai-image-plugin-upgrade:
+  en: eab15da942669a8d
+  zh: 3562aacafd8a18d6
+/integer-cloud-ai-image-plugin-upgrade/change:
+  en: 6393ee250621ed4b
+  zh: 4d85f15e448ebcbb
+/integer-cloud-ai-image-plugin-upgrade/migration:
+  en: 5798f23c008f5eb9
+  zh: 49e31c38a72fa5d1
