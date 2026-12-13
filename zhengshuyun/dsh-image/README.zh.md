@@ -37,7 +37,7 @@ kind: "package-bundle"
 <details>
 <summary>查看加载与请求流程</summary>
 
-[品牌构建配置](../zhengshuyun-brand/desktop-build.mjs)指定本目录。[开发版](../../apps/desktop/scripts/development-project.ts)直接链接此目录，打包时按[包清单](package.json)的 `files` 复制运行文件。[桌面启动逻辑](../../apps/desktop/src/project-manager.ts)记录首次启用状态，后续保留用户的开关选择。[插件补丁](cordis.patch.yml)加载 `dsh-image`。
+[品牌构建配置](../dsh-brand/desktop-build.mjs)指定本目录。[开发版](../../apps/desktop/scripts/development-project.ts)直接链接此目录，打包时按[包清单](package.json)的 `files` 复制运行文件。[桌面启动逻辑](../../apps/desktop/src/project-manager.ts)记录首次启用状态，后续保留用户的开关选择。[插件补丁](cordis.patch.yml)加载 `dsh-image`。
 
 [工具入口](index.js)负责选择模型和保存图片。[请求模块](image-request.js)优先异步提交，每 5 秒按任务号查询一次。提交时网络中断会复用原 Key、接口、请求内容和幂等键重试一次。查单或下载失败不会重新生成。
 
@@ -57,4 +57,4 @@ kind: "package-bundle"
 <a id="dev-note"></a>
 ## 维护说明
 
-只在本仓库的 `downstream/dsh-image/` 维护源码，随整数云桌面端发布。新增运行文件时更新 `package.json` 的 `files`。从仓库根目录运行 `node downstream/dsh-image/check.mjs` 可离线检查插件。检查脚本和文档不随安装包分发。
+只在本仓库的 `zhengshuyun/dsh-image/` 维护源码，随整数云桌面端发布。新增运行文件时更新 `package.json` 的 `files`。从仓库根目录运行 `node zhengshuyun/dsh-image/check.mjs` 可离线检查插件。检查脚本和文档不随安装包分发。

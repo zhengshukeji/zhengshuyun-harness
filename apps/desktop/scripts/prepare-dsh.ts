@@ -37,7 +37,7 @@ import { buildNativePackages, verifyNativePackages } from './native-package-buil
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
-import { resolveDesktopBrand, stageDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { resolveDesktopBrand, stageDesktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()

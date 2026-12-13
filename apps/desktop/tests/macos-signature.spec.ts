@@ -105,7 +105,7 @@ describe('desktop macOS release signature', () => {
     expect(config.productName).toBe('整数云')
     expect(config.protocols).toEqual([{ name: '整数云', schemes: ['zhengshuyun-harness'] }])
     expect(config.artifactName).toBe('zhengshuyun-harness-${version}-${os}-${arch}.${ext}')
-    expect(portablePath(config.mac.icon)).toMatch(/\/zhengshuyun-brand\/macos\/dock\.icns$/u)
+    expect(portablePath(config.mac.icon)).toMatch(/\/zhengshuyun\/dsh-brand\/macos\/dock\.icns$/u)
     expect(portablePath(config.directories.output)).toContain(`/mac-${arch}-zhengshuyun/artifacts`)
     expect(config.publish).toEqual([{
       provider: 'generic',

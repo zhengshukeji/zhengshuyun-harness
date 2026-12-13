@@ -1,7 +1,7 @@
 /** Resolve target-owned Desktop outputs and shared package caches. */
 
 import { isAbsolute, join, resolve } from 'node:path'
-import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { resolveDesktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')

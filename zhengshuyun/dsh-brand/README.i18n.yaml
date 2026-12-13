@@ -1,10 +1,10 @@
 # Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
-#   pnpm run verify-translation-pairing --write downstream/zhengshuyun-brand/README.md
+#   pnpm run verify-translation-pairing --write zhengshuyun/dsh-brand/README.md
 /integer-cloud-branding:
-  en: 77b6e6ad8a8425b2
-  zh: 69d15a29ea1bffab
+  en: ee2aa9cab3d794dd
+  zh: 674381e4fe3528a5
 /integer-cloud-branding/install:
   en: 9f6113634124d855
   zh: a0b9c009c92444b8

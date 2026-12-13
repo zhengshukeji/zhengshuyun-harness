@@ -9,7 +9,7 @@ import {
 } from '../../../scripts/client-build-environment.ts'
 import { releaseFamily } from '../../../scripts/release/families.ts'
 import { packFamilyMembers, parsePackConcurrency } from '../../../scripts/release/pack.ts'
-import { resolveDesktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { resolveDesktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 async function main(): Promise<void> {
   const { values } = parseArgs({

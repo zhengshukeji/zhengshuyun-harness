@@ -1,5 +1,5 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
-import { desktopVersionMetadataFilename, resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { desktopVersionMetadataFilename, resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'

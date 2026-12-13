@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { apply } from '../../../downstream/zhengshuyun-brand/provider-policy.mjs'
+import { apply } from '../../../zhengshuyun/dsh-brand/provider-policy.mjs'
 import { composeProfile, NS } from '../../../packages/llm/llm-pi-ai/tests/composition.ts'
 import { readNewerDownloadVersion } from '../src/download-page-update.ts'
 

@@ -16,7 +16,7 @@ import {
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
 import { verifyMacOSNotarizedApplication, verifyMacOSSignature } from './verify-macos-signature.mjs'
-import { resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 const execute = promisify(execFile)
 

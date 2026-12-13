@@ -10,7 +10,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import * as react from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 
-const bundle = readFileSync('downstream/zhengshuyun-brand/client.js', 'utf8')
+const bundle = readFileSync('zhengshuyun/dsh-brand/client.js', 'utf8')
 const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives': primitives }
 
 usePinnedBrowserLanguages('zh-CN')

@@ -18,7 +18,7 @@ import type { DesktopRelease } from '../src/release.ts'
 import { DESKTOP_RUNTIME_FILE, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { desktopTargetPlatform } from './desktop-build-paths.mjs'
-import { withDesktopBrandDependency, desktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { withDesktopBrandDependency, desktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 interface PackageManifest {
   readonly name?: string

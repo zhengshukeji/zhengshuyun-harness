@@ -22,7 +22,7 @@ const uncoveredLocationsReporter = fileURLToPath(new URL('./scripts/coverage-unc
 // lib/ never loads a second module-singleton copy.
 const pathsPlugin = (): ReturnType<typeof tsconfigPaths> => tsconfigPaths({
   projects: ['./tsconfig.base.json'],
-  importerFilter: importer => /\.[mc]?tsx?$/.test(importer) || importer.includes('/downstream/zhengshuyun-brand/'),
+  importerFilter: importer => /\.[mc]?tsx?$/.test(importer) || importer.includes('/zhengshuyun/dsh-brand/'),
 })
 
 const windowsUnsupportedPackages = process.platform === 'win32'

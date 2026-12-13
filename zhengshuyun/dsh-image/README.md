@@ -37,7 +37,7 @@ The tool saves the image in the session directory and displays it in chat. If th
 <details>
 <summary>Loading and request handling</summary>
 
-The [brand build configuration](../zhengshuyun-brand/desktop-build.mjs) points to this directory. The [development app](../../apps/desktop/scripts/development-project.ts) links it directly. The packaging step copies the runtime files listed in the [manifest](package.json) under `files`. [Desktop startup](../../apps/desktop/src/project-manager.ts) records initialization and respects subsequent user choices. The [bundle patch](cordis.patch.yml) loads `dsh-image`.
+The [brand build configuration](../dsh-brand/desktop-build.mjs) points to this directory. The [development app](../../apps/desktop/scripts/development-project.ts) links it directly. The packaging step copies the runtime files listed in the [manifest](package.json) under `files`. [Desktop startup](../../apps/desktop/src/project-manager.ts) records initialization and respects subsequent user choices. The [bundle patch](cordis.patch.yml) loads `dsh-image`.
 
 The [tool entry point](index.js) handles model selection and saves images. The [request module](image-request.js) prefers asynchronous submission and checks the task ID every five seconds. If submission loses the connection, it retries once with the original API key, endpoint, request content, and idempotency key. A failed query or download never triggers another generation.
 
@@ -57,4 +57,4 @@ The tool descriptions instruct the assistant to include text and layout in the p
 <a id="dev-note"></a>
 ## Dev Note
 
-Maintain the source only in `downstream/dsh-image/` in this repository. The tool ships with Integer Cloud Desktop. List any new runtime files in `package.json` under `files`. Run `node downstream/dsh-image/check.mjs` from the repository root for an offline check. The installer excludes the check script and documentation.
+Maintain the source only in `zhengshuyun/dsh-image/` in this repository. The tool ships with Integer Cloud Desktop. List any new runtime files in `package.json` under `files`. Run `node zhengshuyun/dsh-image/check.mjs` from the repository root for an offline check. The installer excludes the check script and documentation.

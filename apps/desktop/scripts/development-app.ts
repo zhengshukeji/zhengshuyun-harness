@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { desktopBrand } from '../../../downstream/zhengshuyun-brand/desktop-build.mjs'
+import { desktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 
 /** Workspace and runtime settings captured for Launch Services cold starts. */
 export interface DevelopmentAppOptions {
