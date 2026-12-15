@@ -8,13 +8,13 @@ Windows 托盘菜单中的「打开」和「退出」均使用安装包的应用
 
 新会话默认开启「智能体团队协作」。已有会话沿用原设置。
 
-侧栏保留「工具箱」入口，点击展开菜单可直达「技能市场」「无限画布」「模型榜单」和「全部工具」；「更多」菜单包含未固定的侧栏面板、「插件」及「定制服务」入口。桌面端使用默认浏览器打开链接，Web 端使用新标签页打开。
+侧栏的「工具箱」可直达「技能市场」「无限画布」「模型榜单」和「全部工具」。「更多」菜单包含未固定的侧栏面板、「浏览更多插件」「创建你的插件」和「定制服务」。外部链接在桌面端用默认浏览器打开，在 Web 端用新标签页打开。
 
 ## 安装
 
-品牌插件以 DeepSeek Harness `0.2.3-alpha.3` 为基线。桌面登录和模型设置使用本仓库构建的版本。在本目录运行 `pnpm pack` 可生成 `zhengshuyun-dsh-brand-0.1.0.tgz`。
+品牌插件以 DeepSeek Harness `0.3.0-rc.2` 为基线。桌面登录和模型设置使用本仓库构建的版本。在本目录运行 `pnpm pack` 可生成 `zhengshuyun-dsh-brand-0.1.0.tgz`。
 
-在 Web 或桌面工作区打开「设置」→「插件管理」→「添加插件」，输入压缩包的绝对路径，安装后点「立即启用」。也可以用命令行安装。
+在 Web 或桌面工作区打开侧栏「插件」→「添加插件」，输入压缩包的绝对路径，安装后点「立即启用」。也可以用命令行安装。
 
 ```sh
 dsh plugin --profile web add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
@@ -25,7 +25,7 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 ## 插件保护
 
-从设置打开「插件管理」。左侧栏的「更多」可以打开未固定的入口，或将它们固定回侧栏。
+「插件」固定显示在左侧栏。通过「更多」可以打开其他未固定的面板，或将它们重新固定到侧栏。
 
 整数云分支将品牌插件作为内部组件运行，插件页隐藏该组件的卡片和详情，Host 继续保护其启用状态。启用品牌插件后，下游配置会停用随 DeepSeek 官方模型请求发送的 Session Log，并移除对应的设置入口。
 
@@ -39,7 +39,7 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 ## 打包 Apple 芯片 Mac 桌面版
 
-在仓库根目录构建本地安装验证用的应用目录。
+在仓库根目录构建本地安装验证用的应用目录。无签名安装包使用 Xcode 命令行工具编译自动电脑操作辅助应用并进行临时签名。
 
 ```sh
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir

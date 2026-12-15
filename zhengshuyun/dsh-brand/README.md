@@ -8,13 +8,13 @@ In the Windows system tray, both Open and Quit use the app name from the install
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-The sidebar keeps a **Toolbox** menu entry that links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, and **All tools**, while the **More** menu holds unpinned sidebar panels, **Plugins**, and **Custom services**. The links open in the default browser on desktop and in a new tab on Web.
+The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, and **All tools**. The **More** menu lists unpinned panels, **Browse other plugins**, **Create your plugin**, and **Custom services**. External links open in the default browser on desktop and in a new tab on Web.
 
 ## Install
 
-The bundle targets DeepSeek Harness `0.2.3-alpha.3`. Desktop sign-in and model settings use a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
+The bundle targets DeepSeek Harness `0.3.0-rc.2`. Desktop sign-in and model settings use a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
 
-In the Web or desktop workspace, open the plugin manager from Settings, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
+In the Web or desktop workspace, open Plugins in the sidebar, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
 
 ```sh
 dsh plugin --profile web add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
@@ -25,7 +25,7 @@ Before installing into the desktop profile, launch the application once and quit
 
 ## Plugin protection
 
-Open the plugin manager from Settings. The sidebar's **More** menu restores or opens unpinned sidebar entries.
+**Plugins** stays pinned in the left sidebar. Use **More** to open other unpinned panels or pin them again.
 
 The Integer Cloud branch treats branding as a built-in component. The Plugins page hides its card and details, and the Host protects its enabled state. The bundle disables Session Log attachments to official DeepSeek model requests and removes the corresponding settings entry.
 
@@ -39,7 +39,7 @@ The welcome screen and Dock use the Integer Cloud images in `macos/`. The macOS 
 
 ## Package the Apple silicon Mac desktop app
 
-Build an unpacked application for local installation checks from the repository root.
+Build an unpacked application for local installation checks from the repository root. Unsigned builds use Xcode Command Line Tools to compile and ad hoc sign the Computer Use helper app.
 
 ```sh
 DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:arm64:unsigned -- --dir

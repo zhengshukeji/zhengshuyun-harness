@@ -62,8 +62,6 @@ window.__ModuleLoader__.load({
               text-overflow: ellipsis;
               white-space: nowrap;
             }
-            /* 侧栏「更多」已有定制服务入口时隐藏上游空状态文案，并统一弹窗宽度与工具箱一致。 */
-            [role='menu']:has([data-zhengshuyun-more-action]) [role='status'] { display: none; }
             [data-anchor-side]:has([data-zhengshuyun-more-action]) {
               width: max-content;
               min-width: min(anchor-size(width), calc(100vw - 24px));
@@ -651,7 +649,7 @@ window.__ModuleLoader__.load({
       Button, Menu, MenuItemButton, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
       IconChevronsUpDownOutlineRegular, IconDataOutlineRegular, IconDownloadOutlineRegular,
       IconEnhanceOutlineRegular, IconHubOutlineRegular,
-      IconInfoOutlineRegular, IconLayersOutlineRegular, IconPluginPinwheelOutlineRegular,
+      IconInfoOutlineRegular, IconLayersOutlineRegular,
       IconRefreshOutlineRegular, IconQuestionOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
       IconUserOutlineRegular, IconUserOutlineMedium,
       IconUsersOutlineRegular, IconWarningOutlineRegular,
@@ -661,12 +659,12 @@ window.__ModuleLoader__.load({
       zh: {
         name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
         skills: '技能市场', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
-        plugins: '插件', softwareCustomization: '定制服务',
+        softwareCustomization: '定制服务',
       },
       en: {
         name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
         skills: 'Skills marketplace', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
-        plugins: 'Plugins', softwareCustomization: 'Custom services',
+        softwareCustomization: 'Custom services',
       },
     }
     const softwareUrl = 'https://zhengshuyun.com/software'
@@ -1015,27 +1013,15 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SidebarMoreActions({ entries, onDismiss, usePluginNavigation, openPlugins, t }) {
-      const hasUnpinned = Array.isArray(entries) && entries.some(entry => !entry.pinned)
-      const canBrowsePlugins = usePluginNavigation(present => present)
-      return createElement(Fragment, null,
-        canBrowsePlugins && createElement(MenuItemButton, {
-          separatorBefore: hasUnpinned,
-          icon: createElement(IconPluginPinwheelOutlineRegular, { size: 16 }),
-          onSelect: () => {
-            onDismiss()
-            openPlugins()
-          },
-        }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('plugins'))),
-        createElement(MenuItemButton, {
-          separatorBefore: !canBrowsePlugins && hasUnpinned,
-          icon: createElement(IconEnhanceOutlineRegular, { size: 16 }),
-          onSelect: () => {
-            onDismiss()
-            openExternal(softwareUrl)
-          },
-        }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('softwareCustomization'))),
-      )
+    function SidebarMoreActions({ onDismiss, t }) {
+      return createElement(MenuItemButton, {
+        separatorBefore: true,
+        icon: createElement(IconEnhanceOutlineRegular, { size: 16 }),
+        onSelect: () => {
+          onDismiss()
+          openExternal(softwareUrl)
+        },
+      }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('softwareCustomization')))
     }
 
     function resolveDesktopUpdates() {
@@ -1999,20 +1985,9 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
         ctx.slots.inject('sidebar.panellist.shortcuts', () =>
           ctx.slots.register({ name: 'sidebar.panellist.shortcuts', locale }, SidebarShortcuts))
-        const pluginNavigation = createSnapshotStore(false)
-        ctx.inject(['pluginNavigation'], scope => {
-          scope.effect(() => {
-            pluginNavigation.set(true)
-            return () => { pluginNavigation.set(false) }
-          })
-        })
         ctx.slots.inject('sidebar.panellist.actions', () =>
           ctx.slots.register({
             name: 'sidebar.panellist.actions', id: 'zhengshuyun-more', order: 100, locale,
-            inject: () => ({
-              hooks: { pluginNavigation },
-              openPlugins: () => { ctx.get('pluginNavigation')?.openList() },
-            }),
           }, SidebarMoreActions))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__

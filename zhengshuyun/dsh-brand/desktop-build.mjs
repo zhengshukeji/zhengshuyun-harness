@@ -1,4 +1,5 @@
 /** 整数云桌面构建使用的品牌配置。 */
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -85,9 +86,19 @@ function stageLauncher(bin) {
   writeFileSync(launcher, command)
 }
 
-/** @param {string} modules 桌面运行时的 node_modules 目录。 */
-export function stageDesktopBrand(modules) {
+/**
+ * @param {string} modules 桌面运行时的 node_modules 目录。
+ * @param {{ platform: string, arch: 'arm64' | 'x64' }} target 目标平台和架构。
+ */
+export function stageDesktopBrand(modules, target) {
   stageLauncher(join(modules, '..', '..', 'runtime', 'cli', 'bin'))
+  // 无签名安装包不走官方公证流水线。直接编译到当前安装包，避免覆盖源码目录里的签名版本。
+  if (target.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED === '1') {
+    const build = fileURLToPath(new URL('../../packages/computer-use/cua-macos/native/build_app.py', import.meta.url))
+    const output = join(modules, '@deepseek-ai/dsh-cua-macos/native/bin', `darwin-${target.arch}`)
+    execFileSync('/usr/bin/xcrun', ['python3', build, '--arch', target.arch === 'x64' ? 'x86_64' : 'arm64',
+      '--output-directory', output], { stdio: 'inherit' })
+  }
   for (const { directory, packageName } of desktopBrand.bundles) {
     const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
     for (const file of ['package.json', ...manifest.files]) {

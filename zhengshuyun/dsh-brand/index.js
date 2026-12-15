@@ -57,7 +57,6 @@ export function apply(ctx) {
   const canCheckDesktopUpdate = desktopVersion !== undefined && registerDesktopUpdateCheck(ctx, desktopVersion)
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
-    table.push({ kind: 'global', name: '__DSH_SIDEBAR_PLUGIN_SHORTCUTS_DISABLED__', value: true })
     if (desktopVersion !== undefined) {
       table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_VERSION__', value: desktopVersion })
     }
