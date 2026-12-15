@@ -4,6 +4,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { GATEWAY, linkedSignal, requestImage } from './image-request.js'
 
 /** Loader 行标识。 */
@@ -24,6 +25,9 @@ const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接
   + '出图后把结果原样交给用户，不要二次合成、叠字或排版、拼图拼版、放大改图、反复重抽，'
   + '也不要再用脚本（PIL、ImageMagick 之类）对图片做后期处理，除非用户明确要求再改。'
 
+const MODEL_CHOICE = 'The user chooses a model available to the current Harness API key before submission. '
+  + 'If the tool returns "reply", it submitted no image request. Treat the reply as the user’s latest message and reconsider the task before acting. '
+
 const CATALOG_TTL_MS = 600000
 const REFRESH = '刷新模型列表'
 const GENERATIONS = '/v1/images/generations'
@@ -42,6 +46,13 @@ const EXTENSIONS = {
   'image/gif': 'gif',
 }
 
+function replyContent(reply) {
+  return [{
+    type: 'text',
+    text: `本次未提交图片请求。请根据下面的用户原话重新判断需求，不要自动重试或重复要求选择模型。\n\n${reply}`,
+  }]
+}
+
 /** 两个工具共用的输出声明。 */
 const OUTPUT = {
   schema: {
@@ -53,9 +64,11 @@ const OUTPUT = {
       model: { type: 'string' },
       image: { type: 'object' },
       cancelled: { type: 'boolean' },
+      reply: { type: 'string' },
     },
   },
   render(_args, value) {
+    if (value.reply !== undefined) return replyContent(value.reply)
     if (value.cancelled) return [{ type: 'text', text: '已取消，未发起图片请求。' }]
     const blocks = []
     if (value.image !== undefined) blocks.push({ type: 'image', attachment: value.image })
@@ -246,7 +259,7 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
       questions: [{
         id: 'image-model',
         question: changed ? `API Key 已切换，请重新选择${operation}模型` : `这次用哪个模型${operation}？`,
-        detail: `选择模型后将用当前 API Key ${operation}一张并计费。跳过不生成，提交后停止等待不会取消平台任务。`,
+        detail: `选择模型后将用当前 API Key ${operation}一张并计费。输入文字会转给助手，和跳过一样不出图。提交后停止等待不会取消平台任务。`,
         options: choices,
       }],
     }).catch(error => {
@@ -254,8 +267,15 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
       throw error
     })
     const answer = reply?.answers.find(({ id }) => id === 'image-model')
-    if (answer === undefined || (answer.selected.length === 0 && !answer.custom?.trim())) return undefined
-    if (answer.selected.length !== 1 || answer.custom?.trim()) throw new Error('请从列表中选择一个模型，未发起图片请求。')
+    if (answer?.custom?.trim()) {
+      // 脚本调用的纯文本结果只在 inspect 时展示，另交给助手以免脚本忽略用户的新要求。
+      if (exec.parent !== undefined) {
+        exec.deferContext(createUserMessage({ source: { kind: 'ptc-mode' }, content: replyContent(answer.custom) }))
+      }
+      return { cancelled: true, reply: answer.custom }
+    }
+    if (answer === undefined || answer.selected.length === 0) return { cancelled: true }
+    if (answer.selected.length !== 1) throw new Error('请从列表中选择一个模型，未发起图片请求。')
     const [label] = answer.selected
     const current = await selectedCredential(ctx, cache, exec.signal)
     changed = current.ref !== credential.ref || current.apiKey !== credential.apiKey
@@ -346,9 +366,8 @@ export function apply(ctx, config) {
   ctx.tools.register({
     name: 'generate_image',
     description: 'Generate one image from a text prompt, save it into the Session working directory, and show it inline. '
-      + 'The tool asks the user to choose an image model available to the API key currently selected in Harness before generating. '
       + 'Use it when the user asks you to create a picture, illustration, poster, icon, or photo-like render. '
-      + DELIVERY_RULE,
+      + MODEL_CHOICE + DELIVERY_RULE,
     parameters: {
       type: 'object',
       properties: {
@@ -371,7 +390,7 @@ export function apply(ctx, config) {
       if (prompt.length === 0) throw new Error('请提供图片提示词。')
       const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
       const selected = await chooseImageModel(ctx, exec, catalogCache, GENERATIONS)
-      if (selected === undefined) return { cancelled: true }
+      if (selected.cancelled) return selected
       const body = JSON.stringify({
         model: selected.model,
         prompt,
@@ -389,8 +408,7 @@ export function apply(ctx, config) {
       + 'change style, add or remove objects, restyle a photo, or apply a mask-driven edit. '
       + 'Use it when the user points at an image and asks for a change rather than a new picture. '
       + 'The edited copy is saved into the working directory and shown inline; the source file is left untouched. '
-      + 'The tool asks the user to choose an editing model available to the API key currently selected in Harness before editing. '
-      + DELIVERY_RULE,
+      + MODEL_CHOICE + DELIVERY_RULE,
     parameters: {
       type: 'object',
       properties: {
@@ -436,7 +454,7 @@ export function apply(ctx, config) {
         form.append('mask', new Blob([mask.bytes], { type: mask.mediaType }), basename(args.mask.trim()))
       }
       const selected = await chooseImageModel(ctx, exec, catalogCache, EDITS, form.has('mask'))
-      if (selected === undefined) return { cancelled: true }
+      if (selected.cancelled) return selected
       form.append('model', selected.model)
       return requestImage(selected, form, exec.signal, options.timeoutMs,
         bytes => finish(exec, cwd, bytes, 'edit', selected.model))

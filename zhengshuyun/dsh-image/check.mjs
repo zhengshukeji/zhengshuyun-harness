@@ -360,6 +360,24 @@ await tools.edit_image.execute({ image: 'source.png', prompt: '描边' }, exec)
 assert.equal(catalogs(), start + 1)
 assert.notEqual(submissions().at(-2).idempotency, submissions().at(-3).idempotency)
 
+// 直接调用和脚本里的改图都要把用户原话交给助手，不重复提问或提交订单。
+const beforeReply = { questions: asked.length, orders: submissions().length }
+const custom = '先别画了。\n帮我把「今天慢一点」换成两句更短的文案。'
+answer = { answers: [{ id: 'image-model', selected: [], custom }] }
+const redirected = await generate('画一张海报')
+assert.deepEqual(redirected, { cancelled: true, reply: custom })
+assert.ok(tools.generate_image.output.render(null, redirected)[0].text.includes(custom))
+
+const contexts = []
+const editReply = await tools.edit_image.execute({ image: 'source.png', prompt: '换背景' }, {
+  ...exec, parent: {}, deferContext: message => contexts.push(message),
+})
+assert.deepEqual(editReply, { cancelled: true, reply: custom })
+assert.equal(contexts.length, 1)
+assert.ok(contexts[0].content[0].text.includes(custom))
+assert.equal(asked.length, beforeReply.questions + 2)
+assert.equal(submissions().length, beforeReply.orders)
+
 // 刷新不提交；选择后密钥轮换必须重新询问，同一引用下也不能共用旧目录。
 const previousOrders = submissions().length
 let prompts = 0

@@ -13,6 +13,9 @@
     "./icon": "./icon.svg"
   },
   "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*"
+  },
   "files": [
     "index.js",
     "image-request.js",
