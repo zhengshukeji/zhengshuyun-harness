@@ -62,10 +62,6 @@ window.__ModuleLoader__.load({
               text-overflow: ellipsis;
               white-space: nowrap;
             }
-            [data-anchor-side]:has([data-zhengshuyun-more-action]) {
-              width: max-content;
-              min-width: min(anchor-size(width), calc(100vw - 24px));
-            }
             .zhengshuyun-sidebar-brand {
               display: inline-flex;
               align-items: center;
@@ -646,7 +642,7 @@ window.__ModuleLoader__.load({
     const { createElement, Fragment, useEffect, useRef, useState } = require('react')
     const { createSnapshotStore } = require('@deepseek-ai/dsh-client-store')
     const {
-      Button, Menu, MenuItemButton, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
+      Button, Menu, Modal, Tag, Toast, Tooltip, ICON_REGULAR_STROKE,
       IconChevronsUpDownOutlineRegular, IconDataOutlineRegular, IconDownloadOutlineRegular,
       IconEnhanceOutlineRegular, IconHubOutlineRegular,
       IconInfoOutlineRegular, IconLayersOutlineRegular,
@@ -667,12 +663,12 @@ window.__ModuleLoader__.load({
         softwareCustomization: 'Custom services',
       },
     }
-    const softwareUrl = 'https://zhengshuyun.com/software'
     const toolboxLinks = [
       { id: 'skills', url: 'https://zhengshuyun.com/tools/skills', icon: IconSkillOutlineRegular },
       { id: 'canvas', url: 'https://zhengshuyun.com/tools/canvas', icon: IconLayersOutlineRegular },
       { id: 'leaderboard', url: 'https://zhengshuyun.com/ai/leaderboard', icon: IconDataOutlineRegular },
       { id: 'toolboxHome', url: 'https://zhengshuyun.com/tools', icon: IconHubOutlineRegular, separatorBefore: true },
+      { id: 'softwareCustomization', url: 'https://zhengshuyun.com/software', icon: IconEnhanceOutlineRegular },
     ]
     const accountLocale = 'zhengshuyunAccount'
     const accountPath = '/api/zhengshuyun/account'
@@ -1011,17 +1007,6 @@ window.__ModuleLoader__.load({
           },
         }),
       )
-    }
-
-    function SidebarMoreActions({ onDismiss, t }) {
-      return createElement(MenuItemButton, {
-        separatorBefore: true,
-        icon: createElement(IconEnhanceOutlineRegular, { size: 16 }),
-        onSelect: () => {
-          onDismiss()
-          openExternal(softwareUrl)
-        },
-      }, createElement('span', { 'data-zhengshuyun-more-action': '' }, t('softwareCustomization')))
     }
 
     function resolveDesktopUpdates() {
@@ -1985,10 +1970,6 @@ window.__ModuleLoader__.load({
           ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
         ctx.slots.inject('sidebar.panellist.shortcuts', () =>
           ctx.slots.register({ name: 'sidebar.panellist.shortcuts', locale }, SidebarShortcuts))
-        ctx.slots.inject('sidebar.panellist.actions', () =>
-          ctx.slots.register({
-            name: 'sidebar.panellist.actions', id: 'zhengshuyun-more', order: 100, locale,
-          }, SidebarMoreActions))
         if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
         const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__
         if (typeof desktopVersion === 'string') {

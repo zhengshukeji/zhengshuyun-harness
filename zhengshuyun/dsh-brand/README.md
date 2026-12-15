@@ -8,7 +8,7 @@ In the Windows system tray, both Open and Quit use the app name from the install
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, and **All tools**. The **More** menu lists unpinned panels, **Browse other plugins**, **Create your plugin**, and **Custom services**. External links open in the default browser on desktop and in a new tab on Web.
+The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
 
 ## Install
 
