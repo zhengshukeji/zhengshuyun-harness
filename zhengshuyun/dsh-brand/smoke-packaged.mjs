@@ -4,22 +4,19 @@ import { existsSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { desktopTargetBuildPaths } from '../../apps/desktop/scripts/desktop-build-paths.mjs'
+import { desktopTargetBuildPaths, unpackedDesktopPaths } from '../../apps/desktop/scripts/desktop-build-paths.mjs'
 import { DesktopHostProcess } from '../../apps/desktop/src/host-process.ts'
 import { resolveDesktopPaths } from '../../apps/desktop/src/paths.ts'
 import { DesktopProjectManager } from '../../apps/desktop/src/project-manager.ts'
 import { desktopBrand } from './desktop-build.mjs'
 
 const { TARGET: target } = process.env
-if (process.env.DSH_DESKTOP_BRAND !== desktopBrand.id || !['mac-arm64', 'win-x64'].includes(target)) {
+if (process.env.DSH_DESKTOP_BRAND !== desktopBrand.id || !['mac-arm64', 'mac-x64', 'win-x64'].includes(target)) {
   throw new Error('需要整数云 Mac 或 Windows 打包产物')
 }
 const { unsignedArtifacts, dsh } = desktopTargetBuildPaths(target)
 const windows = target === 'win-x64'
-const app = windows ? join(unsignedArtifacts, 'win-unpacked')
-  : join(unsignedArtifacts, target, desktopBrand.name + '.app', 'Contents')
-const resources = join(app, windows ? 'resources' : 'Resources')
-const executable = windows ? join(app, desktopBrand.name + '.exe') : join(app, 'MacOS', desktopBrand.name)
+const { executable, resources } = unpackedDesktopPaths(unsignedArtifacts, target, desktopBrand.name)
 const runtime = join(resources, 'runtime')
 const bin = join(runtime, 'cli', 'bin')
 const home = mkdtempSync(join(tmpdir(), 'zhengshuyun-package-'))

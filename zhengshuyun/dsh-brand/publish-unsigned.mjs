@@ -13,8 +13,8 @@ const version = tag?.startsWith('v') ? valid(tag.slice(1)) : null
 if (!directory || !version || version.includes('-') || tag !== `v${version}`) {
   throw new Error('需要提供 Actions 产物目录和格式为 vX.Y.Z 的正式版标签')
 }
-if (target !== 'mac-arm64' && target !== 'win-x64') {
-  throw new Error('发布平台必须是 mac-arm64 或 win-x64')
+if (target !== 'mac-arm64' && target !== 'mac-x64' && target !== 'win-x64') {
+  throw new Error('发布平台必须是 mac-arm64、mac-x64 或 win-x64')
 }
 
 const manifest = join(directory, desktopVersionMetadataFilename)
