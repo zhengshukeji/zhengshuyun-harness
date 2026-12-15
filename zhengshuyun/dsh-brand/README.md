@@ -27,6 +27,8 @@ Before installing into the desktop profile, launch the application once and quit
 
 **Plugins** stays pinned in the left sidebar. Use **More** to open other unpinned panels or pin them again.
 
+The first time each profile loads this version of the branding plugin, it enables **Custom plugin indexes** and appends the [Integer Cloud extension market](https://zhengshuyun.com/api/v1/public/market/dsh/index.json) to the existing sources. You can disable the plugin or remove the source. Your choice persists across restarts. **Plugins** → **Discover** caches the index for 10 minutes by default. Refresh to check immediately. Updates to Git-installed plugins require your confirmation.
+
 The Integer Cloud branch treats branding as a built-in component. The Plugins page hides its card and details, and the Host protects its enabled state. The bundle disables Session Log attachments to official DeepSeek model requests and removes the corresponding settings entry.
 
 The bundle disables feedback-triggered log uploads and desktop product analytics. It removes the feedback dialog entry, the `/feedback` command, and the feedback action from the account menu.

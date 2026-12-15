@@ -1,5 +1,8 @@
 /** 通过桌面 Host 的鉴权通道提供整数云登录和钱包。 */
 import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { registerDesktopUpdateCheck } from './desktop-updates.mjs'
@@ -14,6 +17,32 @@ export const inject = ['connection', 'credentials']
 const connectMessage = '请先登录整数云。'
 const unavailableModelMessage = '当前 API Key 无法使用此模型，请重新选择模型'
 const reasoningPriority = ['high', 'xhigh', 'max', 'medium', 'low', 'minimal']
+const marketBundle = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
+const marketIndex = 'https://zhengshuyun.com/api/v1/public/market/dsh/index.json'
+
+async function initializeMarket(ctx) {
+  const profile = ctx.get('profileContext')
+  const manager = ctx.get('pluginManager')
+  if (!profile || !manager) return
+  // 每个配置只初始化一次，用户以后关闭插件或移除索引都不会被覆盖。
+  const marker = join(profile.dir, '.zhengshuyun-market-initialized')
+  if (existsSync(marker)) return
+
+  if (!ctx.get('pluginMarket')) {
+    const result = await manager.setBundleEnabled(marketBundle, true)
+    if (result.application === 'restart-required') return
+    if (result.application !== 'applied') {
+      throw new Error(result.error?.diagnostic ?? result.error?.code ?? result.application)
+    }
+  }
+  const market = ctx.get('pluginMarket')
+  if (!market) throw new Error('自定义插件索引服务未启动')
+  const urls = market.listIndexes().map(source => source.url)
+  if (!urls.some(url => URL.parse(url)?.href === marketIndex)) {
+    await market.setIndexes([...urls, marketIndex])
+  }
+  await writeFile(marker, '', { flag: 'wx', mode: 0o600 })
+}
 
 function refreshTokenOf(record) {
   const value = record?.kind === 'grant' ? record.payload?.refreshToken : undefined
@@ -49,6 +78,11 @@ async function* disconnectedStream(message = connectMessage) {
 
 /** @param ctx - 提供桌面鉴权路由并管理登录生命周期的插件上下文。 */
 export function apply(ctx) {
+  // 等 Host 就绪后再走上游的插件启用流程，避免在启动期间重载配置。
+  const ready = ctx.get('appReady')
+  if (ready) ctx.effect(() => ready.onReady(() => {
+    void initializeMarket(ctx).catch(error => ctx.logger.warn('整数云插件索引初始化失败，下次启动时重试', error))
+  }))
   const isDesktopHost = process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected
   // 打包版的桌面外壳通过 DSH_CLIENT_VERSION 将安装版本传给 Host。
   const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'
