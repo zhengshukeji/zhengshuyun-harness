@@ -60,6 +60,9 @@ jobs:
 
       # Windows 使用 PowerShell，避免 Git Bash 的 tar 把盘符当作远程主机。
       - name: 构建无签名安装包
+        env:
+          # 上游投屏组件仍用 C++17，VS 2026 需要显式允许 Windows SDK 引入旧协程头文件。
+          CL: ${{ runner.os == 'Windows' && '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS' || '' }}
         run: pnpm --dir apps/desktop run package "${{ inputs.target }}" --unsigned --build-version "${{ steps.version.outputs.version }}"
 
       - name: 将本版更新日志写入版本清单
