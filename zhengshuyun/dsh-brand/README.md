@@ -12,7 +12,7 @@ The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**
 
 ## Install
 
-The bundle targets DeepSeek Harness `0.3.0-rc.2`. Desktop sign-in and model settings use a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
+The branding bundle ships with Integer Cloud desktop updates. Its manifest sets no DeepSeek Harness version limit. Desktop sign-in and model settings require a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
 
 In the Web or desktop workspace, open Plugins in the sidebar, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
 

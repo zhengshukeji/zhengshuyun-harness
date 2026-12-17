@@ -12,7 +12,7 @@ Windows 托盘菜单中的「打开」和「退出」均使用安装包的应用
 
 ## 安装
 
-品牌插件以 DeepSeek Harness `0.3.0-rc.2` 为基线。桌面登录和模型设置使用本仓库构建的版本。在本目录运行 `pnpm pack` 可生成 `zhengshuyun-dsh-brand-0.1.0.tgz`。
+品牌插件随整数云桌面端更新，安装清单不限制 DeepSeek Harness 版本。桌面登录和模型设置依赖本仓库构建的客户端。在本目录运行 `pnpm pack` 可生成 `zhengshuyun-dsh-brand-0.1.0.tgz`。
 
 在 Web 或桌面工作区打开侧栏「插件」→「添加插件」，输入压缩包的绝对路径，安装后点「立即启用」。也可以用命令行安装。
 
