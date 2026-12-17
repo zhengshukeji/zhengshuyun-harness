@@ -50,7 +50,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:x64:unsigned -- --dir
 
 在 `apps/desktop/.desktop-build/targets/` 下，Apple 芯片版位于 `mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，Intel 版位于 `mac-x64-zhengshuyun/unsigned-artifacts/mac/整数云.app`。两者都内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
-正式签名并公证的版本在应用菜单提供「检查更新」，下载和安装都由用户确认。未签名或未公证的包可通过应用菜单检查版本并打开[整数云桌面端下载页](https://zhengshuyun.com/harness)。
+已签名并公证的版本使用系统更新器。未购买商业证书时，整数云桌面端校验签名清单，下载 DMG，按用户确认退出并打开安装包。
 
 将 `<target>` 替换为 `mac-arm64` 或 `mac-x64`。在 `apps/desktop/.desktop-build/targets/<target>-zhengshuyun/artifacts/` 找到带版本号的 DMG、ZIP、ZIP 的 blockmap 和 `stable-mac.yml`。保留原文件名，上传到 `assets.zhengshuyun.com` 上的 `zhengshuyun-harness/<target>/`。把同目录的 `latest.dmg` 更新为新 DMG，供官网下载。确认带版本号的文件可访问后再发布 `stable-mac.yml`，并刷新 `stable-mac.yml` 和 `latest.dmg` 的 CDN 缓存。历史版本按原文件名保留。
 
@@ -65,15 +65,15 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 在 `apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts/` 找到带版本号的 EXE、对应的 blockmap 和 `stable.yml`。保留 EXE 和 blockmap 的原文件名，上传到 `assets.zhengshuyun.com` 的 `zhengshuyun-harness/win-x64/`。把同目录的 `latest.exe` 更新为新 EXE，供官网下载。确认带版本号的文件可访问后再发布 `stable.yml`，并刷新 `stable.yml` 和 `latest.exe` 的 CDN 缓存。
 
-应用和快捷方式显示为「整数云」，安装目录和更新缓存独立。Harness 配置和聊天记录默认存放在 `%USERPROFILE%\.zhengshuyun-harness`。未签名版可通过应用菜单检查版本并打开官网下载页。
+应用和快捷方式显示为「整数云」，安装目录和更新缓存独立。Harness 配置和聊天记录默认存放在 `%USERPROFILE%\.zhengshuyun-harness`。
 
-## 发布供手动下载安装的版本
+## 发布整数云签名更新
 
-各架构完成安装包打包后，产物目录会生成 `version.json`，内容为本次安装包的版本号。未签名的安装包通过对应的 `package:desktop:*:unsigned` 命令生成，产物位于 `unsigned-artifacts/`。先把对应架构的安装包上传并更新 `latest.dmg` 或 `latest.exe`，确认下载可用后再把 `version.json` 上传到同一 OSS 目录并刷新 CDN 缓存。签名版的应用内更新继续使用 `stable-mac.yml` 或 `stable.yml`。
+各平台的 `package:desktop:*:unsigned` 命令将安装包和初始 `version.json` 写入 `unsigned-artifacts/`。发布任务在上传前用 GitHub Actions 仓库密钥 `ZHENGSHUYUN_UPDATE_PRIVATE_KEY`（Ed25519，PKCS#8 PEM）[签署清单](sign-release.mjs)。签名包含版本、系统、架构、文件名、字节数、SHA-512 和更新日志。私钥只传给签名步骤。私钥缺失、与[内置公钥](../../apps/desktop/src/updates/release-manifest.ts)不匹配或文件校验失败会阻止发布。轮换密钥时先发布能识别新公钥的过渡版。不要直接上传初始清单。商业签名版仍使用 `stable-mac.yml` 或 `stable.yml`。
 
 打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)只接受 `vX.Y.Z` 正式版标签。应用菜单和工作区也跳过预发布版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac、Intel Mac 和 Windows x64 各自构建并发布。[打包任务](../../.github/workflows/zhengshuyun-desktop-target.yml)检查包内的 `dsh`、默认目录、自定义目录及账号服务。[发布脚本](publish-unsigned.mjs) 将带版本号的安装包和官网的 `latest` 文件按 8 MiB 分片上传，每次最多并发上传 4 片。脚本用 `ossutil hash crc64` 计算本地安装包的 CRC64，向官网下载地址发送 `HEAD` 请求，核对文件名、大小和 OSS 返回的整包 CRC64，无需重新下载安装包。带版本号的安装包校验通过后才更新 `latest`，对 `latest` 做同样的校验，通过后才发布 `version.json`。同一版本只允许重试相同内容。工作区下载使用带版本号的地址，拒绝分段响应。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。
 
-标签打包时，[更新日志脚本](write-release-notes.mjs) 读取 `CHANGELOG.md` 中对应 `## vX.Y.Z` 下的每条 `- ` 列表项，按原顺序写入 `version.json` 的 `releaseNotes` 字符串数组。工作区的「发现新版本」弹窗逐条显示纯文本，内容过长时可滚动查看。旧清单或空列表不显示「本次更新」。
+标签打包时，[更新日志脚本](write-release-notes.mjs) 读取 `CHANGELOG.md` 中对应 `## vX.Y.Z` 下的每条 `- ` 列表项，按原顺序写入 `version.json` 的 `releaseNotes` 字符串数组。工作区的「发现新版本」弹窗逐条显示纯文本，内容过长时可滚动查看。空列表不显示「本次更新」。
 
 ## 桌面登录
 
@@ -87,9 +87,9 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 左下角菜单和「账号」页共用整数云登录状态。从欢迎页或账号菜单登录后，侧栏会自动显示头像和昵称，折叠时只显示头像。打开菜单会刷新账号，选择「登录」会打开浏览器。账号资料来自 `/api/v1/me/detail`。「账号」页同时读取 `/api/v1/me/wallet/detail`，余额加载失败时仍显示账号。
 
-「设置 → 通用设置 → 版本与更新」显示已安装的整数云桌面端版本。Apple 芯片 Mac、Intel Mac 和 Windows x64 的手动安装版默认在工作区启动时向 `assets.zhengshuyun.com` 查询本机架构的 `version.json`，每次检查结束后隔 10 分钟再查，每个新版本只提醒一次。发现新版本后，侧栏左下角会保留更新入口，可直接开始下载，下载完成后点击可打开所在文件夹。也可在通用设置或左下角菜单点「检查更新」。安装包默认保存到系统的「下载」文件夹。Windows 的下载目录为 UNC 共享路径（如 Parallels 的 `\\Mac\Home\Downloads`）时，安装包保存在 `%LOCALAPPDATA%\zhengshuyun-harness\Downloads`，以便写入 Windows 下载来源标记。下载完成后，弹窗显示完整路径。弹窗显示实际下载量，下载完成、失败或确认取消前会一直保留。确认「取消下载」后会清理未完成的文件。应用窗口最小化或隐藏时继续下载。下载完成后可选「打开所在文件夹」或「稍后安装」，安装仍由用户手动完成。
+「设置 → 通用设置 → 版本与更新」显示已安装版本。主进程在启动时和此后约每 10 分钟检查当前架构的 `version.json`。更新弹窗每个新版提醒一次，也可从应用菜单、通用设置或侧栏左下角检查更新。下载支持取消和后台运行。Windows 通过 `electron-updater` 缓存完整安装包，macOS 将带隔离标记的 DMG 存入下载目录。下载完成后，选择「继续安装…」进入系统确认窗口，或选择「稍后安装」，之后从侧栏入口继续。正常退出不会安装。
 
-使用 v1.2.8 及更早版本的 Intel Mac 用户，请先在应用菜单点「检查更新」，到官网下载 Intel 版并手动安装一次。之后，工作区会自动提醒新版本。
+下载完成、命中缓存及交给系统安装前都会核对文件摘要。校验失败时可重新检查或前往[官网下载](https://zhengshuyun.com/harness)。安装前会提示任务中断风险，后台服务未正常停止时中止安装。Windows 选择「安装并重启」后由 NSIS 静默更新并重启。Mac 选择「退出并打开安装包」后请将应用拖入「应用程序」文件夹替换旧版，再手动打开。系统仍可能显示安全提示。使用 1.3.1 及更早版本的用户需先手动安装一次支持签名清单的新版。
 
 左下角菜单的「邀请奖励」「帮助文档」「联系客服」「关于我们」分别在系统浏览器打开[邀请奖励页](https://zhengshuyun.com/console/referral)、[帮助文档](https://zhengshuyun.com/docs)、[整数云客服页](https://zhengshuyun.com/contact)和[关于我们](https://zhengshuyun.com/about)。这些入口和更新检查在未登录时也可使用。
 

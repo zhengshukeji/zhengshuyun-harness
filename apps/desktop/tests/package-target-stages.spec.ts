@@ -264,6 +264,15 @@ it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no
   expect(stages.includes('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')).toBe(mode === '--unsigned')
 })
 
+it('passes Windows directory mode to the runtime smoke without publishing a release manifest', async () => {
+  const { run, stages } = supervisor()
+  await packageTarget(parseDesktopPackageInvocation(['win-x64', '--unsigned', '--dir'], 'win32', 'x64'), {
+    ...environment, DSH_DESKTOP_BRAND: 'zhengshuyun',
+  }, run)
+  expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned --dir')
+  expect(writeFileSync).not.toHaveBeenCalled()
+})
+
 it.each(['mac-arm64', 'win-x64'] as const)('writes the version manifest for an unsigned Integer Cloud installer for %s', async (target) => {
   const { run, stages } = supervisor()
   const windows = target === 'win-x64'

@@ -11,6 +11,8 @@ import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/
 
 /** Preload flag for builds that publish only the stable channel. */
 export const STABLE_UPDATES_ONLY = '--dsh-stable-updates-only'
+/** 仅为内置签名清单的品牌包开放更新请求。 */
+export const SIGNED_MANIFEST_UPDATES = '--dsh-signed-manifest-updates'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
@@ -42,6 +44,8 @@ export const DESKTOP_IPC = {
   updatesChannelSet: 'dsh-desktop:updates-channel-set',
   updatesChannelUnlock: 'dsh-desktop:updates-channel-unlock',
   updatesChannelChanged: 'dsh-desktop:updates-channel-changed',
+  updatesRequest: 'dsh-desktop:updates-request',
+  updatesShow: 'dsh-desktop:updates-show',
   updatesStatus: 'dsh-desktop:updates-status',
   updatesOpen: 'dsh-desktop:updates-open',
   updatesPresentation: 'dsh-desktop:updates-presentation',
@@ -60,6 +64,8 @@ export type DesktopUpdatePreparationFailureKind = 'stop-failed' | 'tasks-changed
 export interface DesktopUpdateState {
   readonly phase: 'idle' | 'checking' | 'available' | 'downloading' | 'verifying' | 'installing' | 'ready' | 'error'
   readonly version?: string
+  readonly cancelled?: boolean
+  readonly invalidPackage?: boolean
   readonly message?: string
   /** Main-owned diagnostics without subprocess output or credentials; hidden until expanded. */
   readonly technicalDetails?: string
@@ -93,6 +99,10 @@ export interface DesktopUpdatePresentation {
   readonly phase: DesktopUpdateState['phase']
   readonly version?: string
   readonly percent?: number
+  readonly release?: { readonly releaseNotes: readonly string[]; readonly size: number; readonly id: string }
+  readonly cancelled?: boolean
+  readonly invalidPackage?: boolean
+  readonly failedOperation?: DesktopUpdateState['failedOperation']
   readonly failure?: DesktopUpdateFailureKind
   readonly configurationError?: DesktopChannelState['error']
 }
@@ -117,6 +127,14 @@ export interface DshDesktopProductApi {
   readonly textures: SharedTextureClientExport
   readonly updates: {
     readonly channels?: DesktopChannelBridge
+    readonly brand?: {
+      readonly dmg: boolean
+      check(): Promise<void>
+      download(id: string): Promise<void>
+      cancel(id: string): Promise<void>
+      requestInstall(id: string): Promise<void>
+      onShow(listener: () => void): () => void
+    }
     status(): Promise<DesktopUpdatePresentation>
     open(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void

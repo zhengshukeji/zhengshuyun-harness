@@ -119,10 +119,14 @@ export function apply(ctx: ClientContext): void {
   }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
-  const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
-  const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
+  const carrier = (globalThis as typeof globalThis & {
+    dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge & { readonly brand?: object } }
+  }).dshDesktop
+  const updates = carrier?.protocolVersion === 1 ? carrier.updates : undefined
+  // 品牌插件接管更新入口时，展开和收起的侧栏都不再订阅原生更新提示。
+  const desktopUpdate = new DesktopUpdateSource(updates?.brand ? undefined : updates)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
-  const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
+  const channelBridge = updates?.channels
   if (channelBridge !== undefined) {
     const desktopChannel = new DesktopChannelSource(channelBridge)
     channel = desktopChannel

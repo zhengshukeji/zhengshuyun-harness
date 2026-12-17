@@ -2,6 +2,9 @@ name: Package and publish one Zhengshuyun desktop target
 
 on:
   workflow_call:
+    secrets:
+      ZHENGSHUYUN_UPDATE_PRIVATE_KEY:
+        required: true
     inputs:
       target:
         required: true
@@ -110,6 +113,10 @@ jobs:
         with:
           name: zhengshuyun-harness-${{ inputs.target }}-unsigned
           path: ${{ runner.temp }}/installer
+      - name: 签署并验证桌面更新清单
+        env:
+          ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
+        run: node zhengshuyun/dsh-brand/sign-release.mjs "$RUNNER_TEMP/installer" "$GITHUB_REF_NAME" "$TARGET"
       - name: 安装阿里云 OSS 命令行工具
         shell: bash
         run: |

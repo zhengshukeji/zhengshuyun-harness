@@ -1,6 +1,6 @@
 /** Retires electron-updater 6.x targets only after owned checks and downloads settle. */
 import type { Server } from 'node:http'
-import { readdir, rm } from 'node:fs/promises'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { recordUpdateCleanupFailure } from '../../update-cleanup-log.ts'
@@ -47,7 +47,11 @@ export async function discardDesktopUpdate(updater: AppUpdater): Promise<void> {
   helper._downloadedFileInfo = null
   const directory = helper.cacheDirForPendingUpdate
   let names: string[]
-  try { names = await readdir(directory) } catch (error) {
+  try {
+    // 缓存目录被替换为链接时不能清理其指向的用户文件。
+    if (!(await lstat(directory)).isDirectory()) return
+    names = await readdir(directory)
+  } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
       recordUpdateCleanupFailure(app.getPath('logs'), { operation: 'list', path: directory, error })
     }

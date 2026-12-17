@@ -1,9 +1,10 @@
 /** Generic-provider extension attaching source-identification headers only to feed metadata requests. */
 import type { OutgoingHttpHeaders } from 'node:http'
 import type { URL } from 'node:url'
-import type { AppUpdater, UpdateCheckResult } from 'electron-updater'
+import type { AppUpdater, UpdateCheckResult, UpdateInfo } from 'electron-updater'
 import { GenericProvider } from 'electron-updater/out/providers/GenericProvider.js'
 import type { ProviderRuntimeOptions } from 'electron-updater/out/providers/Provider.js'
+import type { SignedDesktopFeed } from '../signed-feed.ts'
 import type { DesktopUpdateChannel } from '../../update-channel.ts'
 import type { DesktopUpdateConfigVersion } from '../../update-settings.ts'
 
@@ -89,6 +90,7 @@ export class DesktopUpdateProvider extends GenericProvider {
    * @param updater - Owning Electron AppUpdater instance.
    * @param runtimeOptions - Executor and range-request options from AppUpdater.
    * @param readMetadata - Samples current channel, unlock source, and config generation per check.
+   * @param signedFeed - 仅整数云独立签名版使用的稳定版清单。
    * @param readDeviceId - Resolves the persistent `.updaterId` staging UUID.
    */
   constructor(
@@ -97,8 +99,13 @@ export class DesktopUpdateProvider extends GenericProvider {
     runtimeOptions: ProviderRuntimeOptions,
     private readonly readMetadata: () => DesktopFeedMetadata,
     private readonly readDeviceId: () => Promise<string>,
+    private readonly signedFeed?: SignedDesktopFeed,
   ) {
     super(configuration, updater, runtimeOptions)
+  }
+
+  override getLatestVersion(): Promise<UpdateInfo> {
+    return this.signedFeed ? this.signedFeed.latest() : super.getLatestVersion()
   }
 
   protected override async httpRequest(
@@ -116,15 +123,18 @@ export class DesktopUpdateProvider extends GenericProvider {
  * Install DesktopUpdateProvider on an AppUpdater without reading app-update.yml until an active check runs.
  * @param updater - Target AppUpdater whose httpExecutor is already configured.
  * @param readMetadata - Samples current channel, unlock source, and config generation per check.
+ * @param signedFeed - 应用内置的签名更新源，省略时使用原有通道。
  */
 export function installDesktopUpdateProvider(
   updater: AppUpdater,
   readMetadata: () => DesktopFeedMetadata,
+  signedFeed?: SignedDesktopFeed,
 ): void {
   // electron-updater declares clientPromise and runtime option construction private on AppUpdater.
   const owner = updater as object as DesktopProviderUpdater
   const create = (configuration: DiskPublishConfiguration): DesktopUpdateProvider => {
-    if (configuration === null || configuration.provider !== 'generic' || !('url' in configuration)) {
+    if (configuration === null || configuration.provider !== 'generic' || !('url' in configuration)
+      || (signedFeed && configuration.url !== signedFeed.base)) {
       throw new Error(`desktop update: expected generic provider, got ${String(configuration?.provider)}`)
     }
     return new DesktopUpdateProvider(
@@ -133,6 +143,7 @@ export function installDesktopUpdateProvider(
       owner.createProviderRuntimeOptions(),
       readMetadata,
       () => owner.stagingUserIdPromise.value,
+      signedFeed,
     )
   }
   const baseGetUpdateInfoAndProvider = owner.getUpdateInfoAndProvider.bind(owner)

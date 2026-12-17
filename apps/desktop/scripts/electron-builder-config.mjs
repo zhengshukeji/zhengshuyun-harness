@@ -119,7 +119,7 @@ export function createElectronBuilderConfig(
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
   const brandFeed = brand === undefined ? undefined : resolveZhengshuyunUpdateFeed(target)
-  const brandUpdate = unsigned || skipNotarization ? undefined : brandFeed
+  const brandUpdate = (unsigned && !packagesWindows) || skipNotarization ? undefined : brandFeed
   const update = brand === undefined && !unsigned ? resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch) : brandUpdate
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
@@ -136,6 +136,7 @@ export function createElectronBuilderConfig(
       ...(brand === undefined ? {} : {
         productName,
         dshDesktopBrand: {
+          ...(unsigned && (packagesWindows || packagesMacOS) ? { signedManifest: true } : {}),
           name: brand.name,
           englishName: brand.englishName,
           homeDirectoryName: brand.homeDirectoryName,
@@ -318,7 +319,7 @@ export function createElectronBuilderConfig(
       allowElevation: false,
       allowToChangeInstallationDirectory: false,
       installerLanguages: readInstallerLocales().map(locale => locale.id),
-      differentialPackage: true,
+      differentialPackage: !(brand !== undefined && unsigned),
     },
     detectUpdateChannel: false,
     publish: update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],

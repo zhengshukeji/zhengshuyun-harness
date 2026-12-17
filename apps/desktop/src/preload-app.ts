@@ -4,7 +4,7 @@ import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/typ
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { DESKTOP_IPC, SCHEME, STABLE_UPDATES_ONLY, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, SIGNED_MANIFEST_UPDATES, STABLE_UPDATES_ONLY, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
@@ -68,6 +68,20 @@ function createProductApi(): DshDesktopProductApi {
     },
     textures: createSharedTextureClientExport(ipcRenderer),
     updates: {
+      ...(process.argv.includes(SIGNED_MANIFEST_UPDATES) ? {
+        brand: {
+          dmg: process.platform === 'darwin',
+          check: () => ipcRenderer.invoke(DESKTOP_IPC.updatesRequest, 'check') as Promise<void>,
+          download: id => ipcRenderer.invoke(DESKTOP_IPC.updatesRequest, 'download', id) as Promise<void>,
+          cancel: id => ipcRenderer.invoke(DESKTOP_IPC.updatesRequest, 'cancel', id) as Promise<void>,
+          requestInstall: id => ipcRenderer.invoke(DESKTOP_IPC.updatesRequest, 'install', id) as Promise<void>,
+          onShow(listener) {
+            const show = (): void => { listener() }
+            ipcRenderer.on(DESKTOP_IPC.updatesShow, show)
+            return () => { ipcRenderer.off(DESKTOP_IPC.updatesShow, show) }
+          },
+        },
+      } : {}),
       ...(process.argv.includes(STABLE_UPDATES_ONLY) ? {} : {
         channels: {
           get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,

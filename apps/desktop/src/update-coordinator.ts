@@ -2,7 +2,9 @@
 
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { app, shell } from 'electron'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import type { SignedDesktopFeed } from './updates/signed-feed.ts'
 import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
@@ -26,18 +28,20 @@ export class DesktopUpdateCoordinator {
   private downloadGeneration = 0
   private switchTail: Promise<void> = Promise.resolve()
   private cancellation: UpdateCheckResult['cancellationToken']
+  private transfer: AbortController | undefined
   private configurationError: 'startup' | 'cleanup' | undefined
   private checkOperation: Promise<DesktopUpdateState> | undefined
   private downloadOperation: Promise<DesktopUpdateState> | undefined
   private installOperation: Promise<DesktopUpdateState> | undefined
 
   private readonly onProgress = (progress: ProgressInfo): void => {
-    if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || this.downloaded) return
+    if (this.downloadGeneration !== this.generation || !this.downloadOperation || this.downloaded || this.transfer?.signal.aborted) return
     const percent = Math.min(100, Math.max(0, progress.percent))
     this.setState({ phase: percent >= 100 ? 'verifying' : 'downloading', ...this.target(), percent })
   }
 
   private readonly onDownloaded = (info: UpdateInfo): void => {
+    if (this.signedFeed) return
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || info.version !== this.candidate) return
     this.release = { kind: 'downloaded', version: info.version }
   }
@@ -58,6 +62,7 @@ export class DesktopUpdateCoordinator {
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
+   * @param signedFeed - 可选的自有清单，下载和交付前都必须验证。
    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
    */
   constructor(
@@ -74,6 +79,7 @@ export class DesktopUpdateCoordinator {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     },
+    private readonly signedFeed?: SignedDesktopFeed,
   ) {
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
@@ -93,7 +99,11 @@ export class DesktopUpdateCoordinator {
           clientVersion,
           bundledDshVersion: state?.bundledDshVersion ?? clientVersion,
         }
-      })
+      }, signedFeed)
+    }
+    if (signedFeed) {
+      this.updater.disableDifferentialDownload = true
+      this.updater.disableWebInstaller = true
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
@@ -178,11 +188,11 @@ export class DesktopUpdateCoordinator {
     this.assertLive()
     if (this.configurationError !== undefined || this.switching > 0
       || this.downloadOperation !== undefined || this.installOperation !== undefined || this.downloaded) return this.current
-    if (!manual && this.current.phase === 'error' && this.current.failedOperation === 'download') return this.current
+    if (!manual && !this.signedFeed && this.current.phase === 'error' && this.current.failedOperation === 'download') return this.current
     this.checkOperation ??= Promise.resolve().then(() => this.doCheck())
       .finally(() => { this.checkOperation = undefined })
     const result = await this.checkOperation
-    if (manual && result.phase === 'error') this.setState(result)
+    if ((manual || this.signedFeed) && result.phase === 'error') this.setState(result)
     return result
   }
 
@@ -203,21 +213,49 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
+      const transfer = new AbortController()
+      this.transfer = transfer
       this.setState({ phase: 'downloading', version, percent: 0 })
       try {
-        await this.updater.downloadUpdate(this.cancellation)
+        const feed = this.signedFeed
+        if (feed) {
+          const paths = feed.dmg
+            ? [await feed.downloadDmg(app.getPath('downloads'), transfer.signal, (percent) => {
+              if (!transfer.signal.aborted) this.setState({ phase: percent >= 100 ? 'verifying' : 'downloading', version, percent })
+            })]
+            : await this.updater.downloadUpdate(this.cancellation)
+          transfer.signal.throwIfAborted()
+          this.setState({ phase: 'verifying', version, percent: 100 })
+          await feed.verify(this.updater, version, paths[0])
+          this.release = { kind: 'downloaded', version }
+        } else {
+          await this.updater.downloadUpdate(this.cancellation)
+        }
         if (generation !== this.generation || this.disposed) return this.current
         if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
         this.downloadResult?.(true)
         return this.setState({ phase: 'ready', version })
       } catch (error) {
         if (generation !== this.generation || this.disposed) return this.current
-        this.release = { kind: 'checked', version }
+        if (this.signedFeed) {
+          this.release = { kind: 'none' }
+          if (!this.signedFeed.dmg) await this.discard(this.updater).catch((cause: unknown) => { console.error(cause) })
+          if (transfer.signal.aborted) return this.setState({ phase: 'available', version, cancelled: true })
+        } else {
+          this.release = { kind: 'checked', version }
+        }
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
         return this.setState(this.failure(error, 'download'))
       }
-    }).finally(() => { this.downloadOperation = undefined })
+    }).finally(() => { this.transfer = undefined; this.downloadOperation = undefined })
     return this.downloadOperation
+  }
+
+  /** 取消当前用户发起的传输，重新下载时重新检查版本并取得新的取消令牌。 */
+  cancelDownload(): void {
+    if (this.current.phase !== 'downloading' || !this.transfer) return
+    this.transfer.abort()
+    this.cancellation?.cancel()
   }
 
   /**
@@ -234,22 +272,42 @@ export class DesktopUpdateCoordinator {
     this.installOperation ??= Promise.resolve().then(async () => {
       this.setState({ phase: 'installing', version })
       try {
+        if (this.signedFeed) await this.signedFeed.verify(this.updater, version)
         if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
         this.assertLive()
+        const path = this.signedFeed && await this.signedFeed.verify(this.updater, version)
+        this.assertLive()
         this.release = { kind: 'handed-off', version }
-        this.updater.quitAndInstall(true, true)
+        if (this.signedFeed?.dmg && path) {
+          const error = await shell.openPath(path)
+          if (error) throw new HarnessError(error, 'UPDATE_OPEN_FAILED')
+          app.quit()
+        } else {
+          this.updater.quitAndInstall(true, true)
+        }
         return this.current
       } catch (error) {
         if (this.current.phase === 'error' && this.current.failedOperation === 'install') return this.current
+        if (this.signedFeed && error instanceof HarnessError && error.code === 'ERR_UPDATER_INVALID_SIGNATURE') {
+          this.release = { kind: 'none' }
+          if (!this.signedFeed.dmg) await this.discard(this.updater).catch((cause: unknown) => { console.error(cause) })
+        }
         return this.setState(this.failure(error, 'install'))
       }
     }).finally(() => { this.installOperation = undefined })
     return this.installOperation
   }
 
+  /** 普通退出只取消传输，等待临时文件清理，不触发安装。 */
+  async stopDownload(): Promise<void> {
+    this.cancelDownload()
+    await this.downloadOperation
+  }
+
   /** Remove owned listeners and prevent pending library operations from publishing into closed UI. */
   dispose(): void {
     this.disposed = true
+    if (this.signedFeed) this.cancelDownload()
     this.updater.off('download-progress', this.onProgress)
     this.updater.off('update-downloaded', this.onDownloaded)
     // Pending updater promises can still emit EventEmitter errors during shutdown.
@@ -275,6 +333,8 @@ export class DesktopUpdateCoordinator {
 
   private failure(error: unknown, failedOperation: 'check' | 'download' | 'install'): DesktopUpdateState {
     return { phase: 'error', ...this.target(), failedOperation,
+      ...(error instanceof Error && 'code' in error && (error.code === 'ERR_UPDATER_INVALID_SIGNATURE'
+        || error.code === 'ERR_CHECKSUM_MISMATCH') ? { invalidPackage: true } : {}),
       message: error instanceof Error ? error.message : String(error),
       ...(failedOperation === 'download' ? downloadFailureDetails(error) : {}),
       ...(error instanceof DesktopUpdatePreparationError ? {
@@ -291,6 +351,12 @@ export class DesktopUpdateCoordinator {
     const generation = this.generation
     try {
       this.assertLive()
+      if (this.signedFeed?.dmg) {
+        const { version } = await this.signedFeed.latest()
+        if (this.disposed) return this.current
+        this.release = gt(version, this.currentVersion()) ? { kind: 'checked', version } : { kind: 'none' }
+        return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
+      }
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
       const result = await this.updater.checkForUpdates()
       if (generation !== this.generation || this.disposed) return this.current
@@ -303,6 +369,7 @@ export class DesktopUpdateCoordinator {
       return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
     } catch (error) {
       if (generation !== this.generation || this.disposed) return this.current
+      if (this.signedFeed) this.release = { kind: 'none' }
       return this.failure(error, 'check')
     }
   }

@@ -5,6 +5,7 @@ import { openAsBlob, readFileSync, statSync } from 'node:fs'
 import { mkdtempDisposable, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { installerDigest, verifyRelease } from '../../apps/desktop/src/updates/release-manifest.ts'
 import { gt, valid } from 'semver'
 import { desktopVersionMetadataFilename, resolveZhengshuyunUpdateFeed } from './desktop-build.mjs'
 
@@ -18,14 +19,17 @@ if (target !== 'mac-arm64' && target !== 'mac-x64' && target !== 'win-x64') {
 }
 
 const manifest = join(directory, desktopVersionMetadataFilename)
-if (JSON.parse(readFileSync(manifest, 'utf8'))?.version !== version) {
-  throw new Error(`${target} 安装包版本与 tag ${tag} 不一致`)
+const release = verifyRelease(JSON.parse(readFileSync(manifest, 'utf8')), target)
+if (release?.version !== version) {
+  throw new Error(`${target} 清单验签失败或版本与 tag ${tag} 不一致`)
 }
 const extension = target === 'win-x64' ? 'exe' : 'dmg'
 const filename = `zhengshuyun-harness-${version}-${target}-unsigned.${extension}`
 const installer = join(directory, filename)
 const stat = statSync(installer)
-if (!stat.isFile() || stat.size === 0) throw new Error(`${target} 安装包为空`)
+if (!stat.isFile() || stat.size !== release.size || (await installerDigest(installer)).sha512 !== release.sha512) {
+  throw new Error(`${target} 安装包与签名清单不符`)
+}
 
 // 同一平台的发布串行执行，延迟完成的旧标签不能覆盖新版下载入口。
 const base = resolveZhengshuyunUpdateFeed(target).publicUrl

@@ -15,10 +15,11 @@ const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/d
 
 usePinnedBrowserLanguages('zh-CN')
 
-function desktopBrand(fetch: (path: string) => Response | Promise<Response>): Plugin {
+function desktopBrand(fetch: (path: string) => Response | Promise<Response>, updates?: object): Plugin {
   const load = vi.fn<(bundle: { factory(require: (name: keyof typeof modules) => object): Plugin }) => void>()
   runInNewContext(bundle, {
-    window: { __ModuleLoader__: { load } }, location: new URL('dsh-app://app/'), document, fetch, AbortController, console,
+    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates } },
+    location: new URL('dsh-app://app/'), document, fetch, AbortController, console,
   })
   return load.mock.calls[0]![0].factory(name => modules[name])
 }
@@ -133,4 +134,42 @@ it('refreshes the key menu on reopening and displays key names without masked va
   finishRefresh()
   expect(await screen.findByRole('menuitem', { name: '新建密钥' })).toBeTruthy()
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
+})
+
+it.each([true, false])('shows one signed Mac update shortcut in the sidebar (wide=%s)', async (wide) => {
+  const client = await accountRuntime()
+  await client.declare({
+    'settings.launcher': { kind: 'single', scope: 'root' },
+    'sidebar.footer.action': { kind: 'list', scope: 'root' },
+    'shell.overlay': { kind: 'list', scope: 'root' },
+  })
+  const release = { id: 'release', releaseNotes: [], size: 100 }
+  const update = { version: '1.4.0', release }
+  let publish: (value: typeof update & { phase: string }) => void
+  const download = vi.fn()
+  const requestInstall = vi.fn()
+  const updates = {
+    open: vi.fn(),
+    brand: { dmg: true, onShow: () => vi.fn(), download, requestInstall },
+    status: async () => ({ ...update, phase: 'available' }),
+    subscribe(listener: typeof publish) { publish = listener; return vi.fn() },
+  }
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), updates))
+  client.renderSlot('settings.launcher', { wide, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
+  client.renderSlot('sidebar.footer.action', { wide })
+  const shortcut = await screen.findByRole('button', { name: '发现新版本 1.4.0，点击下载更新' })
+  expect(shortcut.textContent).toBe(wide ? '立即更新' : '')
+  fireEvent.click(shortcut)
+  expect(download).toHaveBeenCalledWith(release.id)
+  publish!({ ...update, phase: 'ready' })
+  const ready = await screen.findByRole('button', { name: '版本 1.4.0 已准备好，点击查看安装选项' })
+  expect(ready.textContent).toBe(wide ? '去安装' : '')
+  client.renderSlot('shell.overlay', {}, { only: 'zhengshuyun-desktop-update-dialog' })
+  expect(await screen.findByText(/退出后会打开安装包/)).toBeTruthy()
+  expect(screen.queryByText(/重启/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '稍后安装' }))
+  expect(requestInstall).not.toHaveBeenCalled()
+  fireEvent.click(ready)
+  fireEvent.click(await screen.findByRole('button', { name: '继续安装…' }))
+  expect(requestInstall).toHaveBeenCalledWith(release.id)
 })

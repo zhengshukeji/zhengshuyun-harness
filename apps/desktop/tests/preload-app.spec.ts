@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installMandatoryUpdateOverlay } from '../src/preload-mandatory-overlay.ts'
 import { syncWindowsAppearance } from '../src/preload-windows.ts'
-import { DESKTOP_IPC, STABLE_UPDATES_ONLY, type DshDesktopProductApi } from '../src/ipc.ts'
+import { DESKTOP_IPC, SIGNED_MANIFEST_UPDATES, STABLE_UPDATES_ONLY, type DshDesktopProductApi } from '../src/ipc.ts'
 
 const electron = vi.hoisted(() => ({
   contextBridge: { exposeInMainWorld: vi.fn() },
@@ -65,6 +65,7 @@ it('limits product documents to update status and a native confirmation action',
   expect(api).not.toHaveProperty('plugins')
   expect(api).not.toHaveProperty('backend')
   expect(api.updates).not.toHaveProperty('install')
+  expect(api.updates.brand).toBeUndefined()
   const listener = vi.fn()
   const dispose = api.updates.subscribe(listener)
   const handler = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.updatesPresentation)?.[1] as
@@ -352,5 +353,21 @@ it('exposes nightly confirmation separately from public channel selection', asyn
   await api.updates.channels?.unlockNightly()
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
     [DESKTOP_IPC.updatesChannelSet, 'develop'], [DESKTOP_IPC.updatesChannelUnlock],
+  ])
+})
+
+it('limits branded updates to main-owned release identifiers and a separate install request', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
+  vi.stubGlobal('process', { ...process, argv: [...process.argv, STABLE_UPDATES_ONLY, SIGNED_MANIFEST_UPDATES] })
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  const bridge = api.updates.brand
+  await bridge?.check()
+  await bridge?.download('id')
+  await bridge?.cancel('id')
+  await bridge?.requestInstall('id')
+  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [DESKTOP_IPC.updatesRequest, 'check'], [DESKTOP_IPC.updatesRequest, 'download', 'id'],
+    [DESKTOP_IPC.updatesRequest, 'cancel', 'id'], [DESKTOP_IPC.updatesRequest, 'install', 'id'],
   ])
 })

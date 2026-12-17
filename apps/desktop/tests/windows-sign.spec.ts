@@ -87,7 +87,13 @@ describe('Windows token signing', () => {
       expect(config.nsis).toMatchObject({ differentialPackage: true })
       expect(config.nsis.include.replaceAll('\\', '/')).toContain('/win-x64-zhengshuyun/installer-ui/brand-include.nsh')
       const unsigned = createElectronBuilderConfig({ ...env, DSH_DESKTOP_UNSIGNED: '1' }, 'win32', 'x64')
-      expect(unsigned.publish).toBeNull()
+      expect(unsigned.publish).toEqual(config.publish)
+      expect(unsigned.extraMetadata).toMatchObject({ dshDesktopBrand: {
+        signedManifest: true, versionUrl: 'https://assets.zhengshuyun.com/zhengshuyun-harness/win-x64/version.json',
+      } })
+      expect(config.extraMetadata).not.toHaveProperty('dshDesktopBrand.signedManifest')
+      expect(unsigned.win.forceCodeSigning).toBe(false)
+      expect(unsigned.nsis).toMatchObject({ differentialPackage: false })
       expect(() => createElectronBuilderConfig({ ...env, DSH_DESKTOP_APP_ID: 'com.deepseek.harness' }, 'win32', 'x64'))
         .toThrow('Zhengshuyun requires its own DSH_DESKTOP_APP_ID')
     } finally {

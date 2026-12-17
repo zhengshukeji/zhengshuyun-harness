@@ -75,6 +75,25 @@ describe('ui-settings-general shell', () => {
     expect(row.hooks.desktopUpdate.getSnapshot().presentation).toEqual(status)
   }, COLD_BOOT_TIMEOUT_MS)
 
+  it('leaves both sidebar update controls to the brand while keeping the settings and connection hooks', async ({ start }) => {
+    const updates = {
+      brand: { dmg: true }, status: vi.fn(async () => ({ phase: 'ready', version: '1.4.0' })),
+      subscribe: vi.fn(() => vi.fn()), open: vi.fn(),
+    }
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1, updates })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const c = await start()
+    const row = injectedOf(c)
+    const badge = (c.ctx.slots.entries('sidebar.toggle.badge')[0]!.inject as () => Pick<SettingsRootInjected, 'hooks'>)()
+    expect(badge.hooks.desktopUpdate).toBe(row.hooks.desktopUpdate)
+    expect(badge.hooks.connectionState).toBe(row.hooks.connectionState)
+    expect(row.hooks.connectionState).toBe(c.connection.state)
+    expect(row.hooks.sections.getSnapshot().map(section => section.id)).toContain('general')
+    expect(updates.status).not.toHaveBeenCalled()
+    expect(updates.subscribe).not.toHaveBeenCalled()
+    expect(row.hooks.desktopUpdate.getSnapshot().presentation).toBeUndefined()
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('declares its services', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess'])
   })

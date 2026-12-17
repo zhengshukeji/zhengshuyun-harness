@@ -128,12 +128,13 @@ describe('desktop macOS release signature', () => {
   it.each([
     { DSH_DESKTOP_UNSIGNED: '1' },
     { DSH_DESKTOP_MACOS_SKIP_NOTARIZATION: '1' },
-  ])('uses only the download page update check for local Zhengshuyun build mode %o', async (mode) => {
+  ])('keeps Squirrel disabled for local Zhengshuyun build mode %o', async (mode) => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
     const config = createElectronBuilderConfig({
       ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun', ...mode,
     }, 'darwin', 'arm64')
     expect(config.publish).toBeNull()
+    if ('DSH_DESKTOP_UNSIGNED' in mode) expect(config.extraMetadata).toMatchObject({ dshDesktopBrand: { signedManifest: true } })
     expect(config.extraMetadata).toMatchObject({
       dshDesktopBrand: { versionUrl: 'https://assets.zhengshuyun.com/zhengshuyun-harness/mac-arm64/version.json' },
     })

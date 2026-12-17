@@ -702,7 +702,12 @@ window.__ModuleLoader__.load({
         updateDownloadObsolete: '官网安装包已更新，请重新检查版本',
         updateProgress: '安装包下载进度', updateReceived: '已下载 {received} MB',
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: '暂时无法获取进度，正在重连',
-        updateInstallLater: '稍后安装',
+        updateInstallLater: '稍后安装', updateContinueInstall: '继续安装…',
+        updateRestartHint: '安装时应用会退出，完成后自动重启。你也可以稍后安装。',
+        updateDmgHint: '退出后会打开安装包，请将应用拖入「应用程序」文件夹，替换旧版本后重新打开。',
+        updateVerifying: '正在验证安装包…', updatePreparingInstall: '正在准备安装…',
+        updateInvalid: '无法验证更新来源或文件完整性，已停止更新。请重新检查或前往官网下载。',
+        updateReadyHint: '版本 {version} 已准备好，点击查看安装选项',
         updateReveal: '打开所在文件夹', updateRevealFailed: '无法打开所在文件夹，请按上方路径查找安装包。',
         updateShortcutDownload: '立即更新', updateShortcutInstall: '去安装',
         updateShortcutDownloadHint: '发现新版本 {version}，点击下载更新',
@@ -758,7 +763,12 @@ window.__ModuleLoader__.load({
         updateDownloadObsolete: 'The installer has changed. Check for updates again.',
         updateProgress: 'Installer download progress', updateReceived: '{received} MB downloaded',
         updateTransferred: '{received} MB / {total} MB', updateProgressUnavailable: 'Could not get progress. Reconnecting…',
-        updateInstallLater: 'Install later',
+        updateInstallLater: 'Install later', updateContinueInstall: 'Continue installation…',
+        updateRestartHint: 'The app will quit and reopen automatically after installation. You can also install later.',
+        updateDmgHint: 'After the app quits, drag it from the disk image to Applications, replace the previous version, then reopen it.',
+        updateVerifying: 'Verifying installer…', updatePreparingInstall: 'Preparing installation…',
+        updateInvalid: 'The update could not be verified. Check again or download the installer from the website.',
+        updateReadyHint: 'Version {version} is ready. Click for installation options.',
         updateReveal: 'Show in folder', updateRevealFailed: 'Could not open the folder. Use the path above to find the installer.',
         updateShortcutDownload: 'Update', updateShortcutInstall: 'Install',
         updateShortcutDownloadHint: 'Version {version} is available. Click to download.',
@@ -1015,7 +1025,122 @@ window.__ModuleLoader__.load({
     }
 
     function desktopDownloadInProgress(phase) {
-      return phase === 'starting' || phase === 'downloading' || phase === 'cancelling' || phase === 'saving'
+      return phase === 'installing' || phase === 'starting' || phase === 'downloading' || phase === 'cancelling' || phase === 'saving'
+    }
+
+    // 只展示主进程发布的状态，用户操作带回原清单标识，不能指定下载地址或安装路径。
+    function createSignedUpdateOperations(view, hint, updates) {
+      const bridge = updates.brand
+      const announced = createSnapshotStore(null, { persist: { name: 'zhengshuyun-desktop-update-announced' } })
+      let disposed = false
+      let received = false
+      let unsubscribe
+      let stopMenu
+      let current
+      let checking = false
+      let busy = false
+
+      function render(state, manual = false) {
+        if (disposed) return
+        current = state
+        const { version, phase, release, invalidPackage } = state
+        const id = release?.id
+        const ready = phase === 'ready' || (state.failedOperation === 'install' && !invalidPackage)
+        const open = view.getSnapshot()
+        if (ready) {
+          hint.set({ phase: 'saved', version, id, signed: true })
+          if (manual || open?.phase !== 'saved') view.set({ phase: 'saved', version, id })
+        } else if (phase === 'available' && release) {
+          hint.set({ phase, version, id })
+          if (state.cancelled && !manual) view.set({ phase: 'cancelled', version })
+          else if (manual || open?.phase === 'available' || open?.phase === 'starting'
+            || (!open && version !== announced.getSnapshot())) {
+            announced.set(version)
+            view.set({ phase, release: { version, releaseNotes: release.releaseNotes } })
+          }
+        } else if (phase === 'downloading' || phase === 'verifying') {
+          hint.set(undefined)
+          const total = release?.size
+          const received = total * (state.percent ?? 0) / 100
+          view.set({ phase: phase === 'verifying' ? 'saving' : phase, version, id, received, total })
+        } else if (phase === 'installing') {
+          hint.set(undefined)
+          view.set({ phase, version })
+        } else if (phase === 'error') {
+          hint.set(undefined)
+          if (manual || open || state.failedOperation === 'download' || state.failedOperation === 'install') {
+            view.set({ phase: 'check-failed', invalidPackage, downloadFailed: state.failedOperation === 'download' })
+          }
+        } else if (phase === 'idle') {
+          hint.set(undefined)
+          if (manual || open?.phase === 'available' || open?.phase === 'starting') view.set({ phase: 'current' })
+        }
+      }
+
+      async function run(action, pending) {
+        if (disposed || busy) return
+        busy = true
+        if (pending) view.set(pending)
+        try {
+          await action()
+        } catch (error) {
+          if (!disposed) view.set({ phase: 'check-failed' })
+          console.warn(error)
+        } finally {
+          busy = false
+        }
+      }
+
+      function check() {
+        if (busy || checking || desktopDownloadInProgress(view.getSnapshot()?.phase)) return
+        checking = true
+        view.set({ phase: 'checking' })
+        return run(async () => {
+          try {
+            await bridge.check()
+            const state = await updates.status()
+            if (checking) render(state, true)
+          } finally {
+            checking = false
+          }
+        })
+      }
+
+      function download(version) {
+        if (current?.version !== version || !current?.release) return check()
+        const id = current.release.id
+        // 传输期间必须能取消，不能等待下载 Promise 才释放按钮。
+        return run(() => bridge.download(id), { phase: 'starting', version })
+      }
+
+      return {
+        signed: true, dmg: bridge.dmg, check, download,
+        cancelDownload: state => run(() => bridge.cancel(state.id), { ...state, phase: 'cancelling' }),
+        install: state => run(() => bridge.requestInstall(state.id)),
+        triggerShortcut() {
+          if (hint.getSnapshot()?.phase === 'saved') render(current, true)
+          else if (current) void download(current.version)
+        },
+        start() {
+          stopMenu = bridge.onShow(check)
+          unsubscribe = updates.subscribe(state => {
+            received = true
+            if (state.phase === 'downloading') busy = false
+            render(state)
+          })
+          void updates.status().then(state => { if (!received) render(state) }).catch(error => console.warn(error))
+        },
+        dismiss() {
+          if (desktopDownloadInProgress(view.getSnapshot()?.phase)) return
+          checking = false
+          view.set(undefined)
+        },
+        dispose() {
+          disposed = true
+          unsubscribe?.()
+          stopMenu?.()
+        },
+      }
     }
 
     function createDesktopUpdateOperations(view, hint, revealFile) {
@@ -1277,7 +1402,8 @@ window.__ModuleLoader__.load({
       const confirm = active && confirming
       const titleKeys = {
         starting: 'updateDownloadPreparing', downloading: 'updateDownloading',
-        cancelling: 'updateCancelling', saving: 'updateSaving',
+        cancelling: 'updateCancelling', saving: operations.signed ? 'updateVerifying' : 'updateSaving',
+        installing: 'updatePreparingInstall',
       }
       const title = t(confirm ? 'updateCancelTitle' : titleKeys[state.phase])
       const rendered = state.received ?? 0
@@ -1294,7 +1420,7 @@ window.__ModuleLoader__.load({
         createElement('p', { className: 'zhengshuyun-update-detail' },
           t(confirm ? 'updateCancelHint' : 'updateAvailable', { version: state.version })),
       ),
-      createElement('div', { className: 'zhengshuyun-update-progress-info' },
+      state.phase !== 'installing' && createElement('div', { className: 'zhengshuyun-update-progress-info' },
         createElement('progress', {
           className: 'zhengshuyun-update-progress-bar', max: 100, value: percent, 'aria-label': t('updateProgress'),
         }),
@@ -1341,16 +1467,18 @@ window.__ModuleLoader__.load({
           title = t('updateCurrent')
           description = currentVersion
           break
-        case 'check-failed':
-          title = t('checkUpdates')
-          error = t('checkUpdatesFailed')
+        case 'check-failed': {
+          title = t(state.downloadFailed ? 'updateDownload' : 'checkUpdates')
+          const failed = state.downloadFailed ? 'updateDownloadFailed' : 'checkUpdatesFailed'
+          error = t(state.invalidPackage ? 'updateInvalid' : failed)
           action = { label: t('retry'), run: () => { void operations.check(true) } }
           break
+        }
         case 'available':
           dismissLabel = t('updateLater')
           title = t('updateAvailable', { version: state.release.version })
           description = currentVersion
-          detail = t('updateDownloadHint')
+          detail = operations.signed ? t(operations.dmg ? 'updateDmgHint' : 'updateRestartHint') : t('updateDownloadHint')
           action = { label: t('updateDownload'), run: () => { void operations.download(state.release.version) } }
           break
         case 'download-failed':
@@ -1370,6 +1498,11 @@ window.__ModuleLoader__.load({
         case 'saved':
           dismissLabel = t('updateInstallLater')
           title = t('updateDownloaded')
+          if (operations.signed) {
+            detail = t(operations.dmg ? 'updateDmgHint' : 'updateRestartHint')
+            action = { label: t('updateContinueInstall'), run: () => { void operations.install(state) } }
+            break
+          }
           detail = state.path
           if (state.revealFailed) error = t('updateRevealFailed')
           action = { label: t('updateReveal'), run: () => { void operations.reveal(state) } }
@@ -1382,7 +1515,7 @@ window.__ModuleLoader__.load({
         footer: createElement(Fragment, null,
           createElement(Button, { variant: 'outline', 'data-modal-autofocus': true, onClick: operations.dismiss },
             dismissLabel),
-          state.phase === 'download-failed' && !state.obsolete && createElement(Button, {
+          ((state.phase === 'download-failed' && !state.obsolete) || (operations.signed && state.phase === 'check-failed')) && createElement(Button, {
             variant: 'outline', onClick: () => openExternal('https://zhengshuyun.com/harness'),
           }, t('updateBrowserDownload')),
           action && createElement(Button, { variant: 'primary', onClick: action.run }, action.label),
@@ -1423,7 +1556,8 @@ window.__ModuleLoader__.load({
       if (hint === undefined) return null
       const saved = hint.phase === 'saved'
       const label = t(saved ? 'updateShortcutInstall' : 'updateShortcutDownload')
-      const tooltip = t(saved ? 'updateShortcutInstallHint' : 'updateShortcutDownloadHint', { version: hint.version })
+      const installHint = hint.signed ? 'updateReadyHint' : 'updateShortcutInstallHint'
+      const tooltip = t(saved ? installHint : 'updateShortcutDownloadHint', { version: hint.version })
       return createElement(Tooltip, { label: tooltip, side: rail ? 'right' : 'top', portal: true },
         createElement('button', {
           type: 'button',
@@ -1983,19 +2117,21 @@ window.__ModuleLoader__.load({
         let openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
         const updateHint = createSnapshotStore(undefined)
         let onUpdateShortcut
-        if (window.__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__ === true) {
+        if (nativeUpdates?.brand || window.__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__ === true) {
           const update = createSnapshotStore(undefined)
           let revealFile
-          ctx.inject(['remote', 'remote.desktopFiles'], scope => {
+          if (!nativeUpdates?.brand) ctx.inject(['remote', 'remote.desktopFiles'], scope => {
             scope.effect(() => {
               revealFile = path => scope.remote.desktopFiles.open({ path, action: 'reveal' })
               return () => { revealFile = undefined }
             })
           })
-          const updateOperations = createDesktopUpdateOperations(update, updateHint, async path => {
-            const result = await revealFile?.(path)
-            if (!result?.ok) throw new Error('无法打开安装包所在文件夹')
-          })
+          const updateOperations = nativeUpdates?.brand
+            ? createSignedUpdateOperations(update, updateHint, nativeUpdates)
+            : createDesktopUpdateOperations(update, updateHint, async path => {
+              const result = await revealFile?.(path)
+              if (!result?.ok) throw new Error('无法打开安装包所在文件夹')
+            })
           openUpdateCheck = async () => updateOperations.check(true)
           onUpdateShortcut = () => updateOperations.triggerShortcut()
           ctx.effect(() => {

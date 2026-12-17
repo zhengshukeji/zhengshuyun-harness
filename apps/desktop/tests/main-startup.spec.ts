@@ -12,7 +12,7 @@ import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
 import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
-import { en, zh } from '../src/locale.ts'
+import { en, resolveDesktopLocale, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
@@ -72,6 +72,7 @@ const harness = await vi.hoisted(async () => {
   let embeddedPolicy: unknown
   let brandDownloadUrl: string | undefined
   let brandVersionUrl: string | undefined
+  let signedManifest = false
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -284,6 +285,8 @@ const harness = await vi.hoisted(async () => {
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
     get brandDownloadUrl() { return brandDownloadUrl },
     set brandDownloadUrl(value: string | undefined) { brandDownloadUrl = value },
+    get signedManifest() { return signedManifest },
+    set signedManifest(value: boolean) { signedManifest = value },
     get brandVersionUrl() { return brandVersionUrl },
     set brandVersionUrl(value: string | undefined) { brandVersionUrl = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
@@ -322,6 +325,7 @@ const harness = await vi.hoisted(async () => {
       embeddedPolicy = undefined
       brandDownloadUrl = undefined
       brandVersionUrl = undefined
+      signedManifest = false
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -384,6 +388,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           protocol: 'zhengshuyun-harness',
           downloadUrl: harness.brandDownloadUrl,
           versionUrl: harness.brandVersionUrl,
+          signedManifest: harness.signedManifest,
         },
       }))
     }
@@ -455,6 +460,7 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
   get state() { return harness.updateState }
   readonly check = harness.updateCheck
   readonly download = harness.updateDownload
+  readonly stopDownload = vi.fn(async () => {})
   readonly install = harness.updateInstall
   readonly dispose = vi.fn()
 } }))
@@ -1945,6 +1951,32 @@ describe('desktop main startup', () => {
     expect(replacement.show).toHaveBeenCalledOnce()
     expect(replacement.moveTop).not.toHaveBeenCalled()
     expect(replacement.setAlwaysOnTop).not.toHaveBeenCalled()
+  })
+
+  it.each(['zh-CN', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'de'])('brands the installer confirmation for %s', async (language) => {
+    const windows = ['zh-CN', 'fr', 'ja', 'de'].includes(language)
+    const target = windows ? 'win-x64' : 'mac-arm64'
+    vi.stubGlobal('process', { ...process, platform: windows ? 'win32' : 'darwin', arch: windows ? 'x64' : 'arm64' })
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([language])
+    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.brandVersionUrl = `https://assets.zhengshuyun.com/zhengshuyun-harness/${target}/version.json`
+    vi.stubEnv('DSH_HOME', harness.app.getPath('userData'))
+    harness.signedManifest = true
+    const host = await readyForUpdate()
+    harness.updateState = { phase: 'ready', version: '1.4.0' }
+    const { messages } = resolveDesktopLocale(language)
+    for (const active of [false, true]) {
+      host.updateTasks.mockResolvedValueOnce(active)
+      harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 1 })
+      await expect(harness.prepareUpdate()).resolves.toBe(false)
+      const { title, message, buttons } = harness.dialog.showMessageBox.mock.lastCall![0] as MessageBoxOptions
+      expect(title).toBe(messages.updateTitle.replace('DeepSeek Harness', '整数云'))
+      expect(message).toContain('整数云')
+      expect(message).toContain(active ? messages.updateActiveTasks : '1.4.0')
+      const windowsAction = active ? messages.updateStopTasks : messages.installAndRestart
+      expect(buttons).toEqual([windows ? windowsAction : messages.updateOpenDmg, messages.updateLater])
+    }
+    expect(host.stop).not.toHaveBeenCalled()
   })
 
   it.each([

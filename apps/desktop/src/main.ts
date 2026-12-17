@@ -37,11 +37,13 @@ import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DESKTOP_IPC, SCHEME, STABLE_UPDATES_ONLY, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+import { DESKTOP_IPC, SCHEME, SIGNED_MANIFEST_UPDATES, STABLE_UPDATES_ONLY, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopLocale, DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
+import { SignedDesktopFeed } from './updates/signed-feed.ts'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
 import { readNewerDownloadVersion } from './download-page-update.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
@@ -111,6 +113,7 @@ function applicationLocale(locale: DesktopLocale): DesktopLocale {
     openApplication: messages.openApplication.replace(aboutProduct, name),
     quitApplication: messages.quitApplication.replace(aboutProduct, name),
     quitTitle: messages.quitTitle.replace(aboutProduct, name),
+    updateTitle: messages.updateTitle.replace(aboutProduct, name),
     startupFailed: messages.startupFailed.replace(aboutProduct, name),
   } }
 }
@@ -285,7 +288,7 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false, stableUpdatesOnly = false): BrowserWindow {
+function createWindow(preload: string, show = false, primary = false, stableUpdatesOnly = false, signedManifest = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -319,7 +322,7 @@ function createWindow(preload: string, show = false, primary = false, stableUpda
       sandbox: true,
       webSecurity: true,
       webviewTag: primary,
-      ...(stableUpdatesOnly ? { additionalArguments: [STABLE_UPDATES_ONLY] } : {}),
+      ...(stableUpdatesOnly ? { additionalArguments: [STABLE_UPDATES_ONLY, ...(signedManifest ? [SIGNED_MANIFEST_UPDATES] : [])] } : {}),
       devTools: true,
     },
   })
@@ -423,6 +426,13 @@ async function main(): Promise<void> {
     if (!process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), brand.homeDirectoryName)
   }
   const packagedBrand = brand !== undefined
+  let signedFeed: SignedDesktopFeed | undefined
+  if (brand && 'signedManifest' in brand && brand.signedManifest === true) {
+    if (!('versionUrl' in brand) || typeof brand.versionUrl !== 'string') {
+      throw new HarnessError('缺少整数云更新清单地址', 'UPDATE_CONFIGURATION_FAILED')
+    }
+    signedFeed = new SignedDesktopFeed(brand.versionUrl)
+  }
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
@@ -482,6 +492,8 @@ async function main(): Promise<void> {
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
   const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+    ...(signedFeed && { release: signedFeed.details(state.version), cancelled: state.cancelled, invalidPackage: state.invalidPackage,
+      failedOperation: state.failedOperation }),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
@@ -590,6 +602,7 @@ async function main(): Promise<void> {
         ...hostEnvironment,
         DSH_CLIENT_VERSION: packagedBrand ? app.getVersion() : desktopClientVersion(),
         DSH_ZHENGSHUYUN_PACKAGED: packagedBrand ? '1' : undefined,
+        DSH_ZHENGSHUYUN_SHELL_UPDATES: signedFeed ? '1' : undefined,
       },
       primaryRuntime,
       packageManager: resources,
@@ -750,7 +763,9 @@ async function main(): Promise<void> {
           if (workspaceRecovery === recovery) workspaceRecovery = undefined
         })
       }
-      void showUpdateFailure(state).catch((error: unknown) => { console.error(error) })
+      if (!signedFeed || (state.failedOperation === 'install' && !state.invalidPackage)) {
+        void showUpdateFailure(state).catch((error: unknown) => { console.error(error) })
+      }
     }
     return state
   }
@@ -818,13 +833,20 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+      const { messages } = applicationLocale(locale)
+      const ready = desktopUpdateReadyConfirmation(messages, updates.state.version ?? '', process.platform)
+      const heading = active ? messages.updateActiveTasks : ready.message
       const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+        type: active ? 'warning' : 'info', title: messages.updateTitle,
+        message: desktopBrandName === undefined ? heading : `${messages.aboutProduct} · ${heading}`,
+        detail: active ? messages.updateActiveTasksDetail : ready.detail,
+        buttons: active ? [messages.updateStopTasks, messages.updateLater]
+          : [messages.installAndRestart, ...(signedFeed ? [messages.updateLater] : [])],
         defaultId: 1, cancelId: 1,
+      }
+      if (signedFeed?.dmg) {
+        confirmation.detail = active ? messages.updateDmgTasks : messages.updateDmgDetail
+        confirmation.buttons = [messages.updateOpenDmg, messages.updateLater]
       }
       if (isMandatory()) {
         if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
@@ -867,6 +889,7 @@ async function main(): Promise<void> {
     updateChannel,
     undefined,
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
+    signedFeed,
   )
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
@@ -1103,6 +1126,36 @@ async function main(): Promise<void> {
   ipcMain.on(DESKTOP_IPC.sharedTextureReleased, (event, id: unknown) => {
     if (fromProductDocument(event) && typeof id === 'number') textures.rendererReleased(id)
   })
+  if (signedFeed) {
+    ipcMain.handle(DESKTOP_IPC.updatesRequest, async (event, action: unknown, id: unknown) => {
+      assertProductSender(event)
+      if (quitting || shuttingDown) return
+      if (action === 'check') {
+        await updateSchedule.check(true)
+        return
+      }
+      const state = updates.state
+      const version = state.version
+      if (!version || typeof id !== 'string' || signedFeed.details(version)?.id !== id) {
+        throw new HarnessError('更新目标已变化，请重新检查', 'UPDATE_STALE')
+      }
+      if (action === 'cancel') { updates.cancelDownload(); return }
+      if (action === 'download') {
+        if (state.phase !== 'available' && state.phase !== 'error') return
+        if (state.cancelled || state.phase === 'error') {
+          const checked = await updateSchedule.check(true)
+          if (checked.phase !== 'available' || signedFeed.details(checked.version)?.id !== id) return
+        }
+        updateJournal?.action('download-requested')
+        await updates.download(version)
+        return
+      }
+      if (action === 'install' && (state.phase === 'ready'
+        || (state.failedOperation === 'install' && !state.invalidPackage))) {
+        await updates.install(version)
+      }
+    })
+  }
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
     await openUpdatePrompt()
@@ -1158,6 +1211,15 @@ async function main(): Promise<void> {
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
+    if (signedFeed) {
+      if (mainWindow && enteredWorkspace) {
+        focusPrimaryWindow()
+        mainWindow.webContents.send(DESKTOP_IPC.updatesShow)
+      } else if (brandDownloadUrl) {
+        return shell.openExternal(brandDownloadUrl)
+      }
+      return Promise.resolve()
+    }
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1319,7 +1381,7 @@ async function main(): Promise<void> {
 
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting && (desktopBrandName === undefined || brandUpdateAvailable)) {
+    if (!quitting && (desktopBrandName === undefined || brandUpdateAvailable || signedFeed)) {
       void updateSchedule.check().catch((error: unknown) => { console.error(error) })
     }
   }
@@ -1510,7 +1572,7 @@ async function main(): Promise<void> {
     }
   }
   const createMainWindow = (): BrowserWindow => {
-    const window = createWindow(appPreload, false, true, packagedBrand)
+    const window = createWindow(appPreload, false, true, packagedBrand, signedFeed !== undefined)
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
@@ -1713,7 +1775,8 @@ async function main(): Promise<void> {
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
-    void Promise.all([stopOperationReports(), Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()),
+    void Promise.all([...(signedFeed ? [updates.stopDownload()] : []),
+      stopOperationReports(), Promise.resolve(mandatoryPolicy?.dispose()).then(() => policyAuth?.dispose()),
       backend.close().then(async () => { await operationJournal?.drain(500) }, async (error: unknown) => {
         await operationJournal?.drain(500)
         throw error
