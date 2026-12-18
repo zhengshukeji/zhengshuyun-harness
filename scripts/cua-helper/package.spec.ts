@@ -40,7 +40,10 @@ vi.mock('../../apps/desktop/scripts/notarize-macos.mjs', () => ({
     })
   },
 }))
-vi.mock('execa', () => ({ execa: async (_command: string, args: string[]) => {
+vi.mock('execa', () => ({ execa: async (command: string, args: string[]) => {
+  if (command === '/usr/bin/lipo') {
+    expect(args).toEqual([expect.stringContaining('DSH Computer Use.app'), '-verify_arch', expect.stringMatching(/^(arm64|x86_64)$/u)])
+  }
   const output = args.indexOf('--output-directory')
   if (output !== -1) await mkdir(args[output + 1]!, { recursive: true })
 } }))

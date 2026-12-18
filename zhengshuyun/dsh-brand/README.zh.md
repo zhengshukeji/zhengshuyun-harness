@@ -50,7 +50,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:x64:unsigned -- --dir
 
 在 `apps/desktop/.desktop-build/targets/` 下，Apple 芯片版位于 `mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，Intel 版位于 `mac-x64-zhengshuyun/unsigned-artifacts/mac/整数云.app`。两者都内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
-[标签工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)统一签名并公证两种架构的电脑操作辅助程序。Apple 芯片版和 Intel 版复用同一份辅助程序产物，分别在 `macos-26` 和 `macos-26-intel` 上构建。各任务核对原生架构，为 `com.zhengshuyun.harness` 签名，检查应用和 DMG 的 Apple 公证结果、装订票据及 Gatekeeper 放行状态。任一检查失败都会阻止对应平台发布。
+[标签工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)统一签名并公证两种架构的电脑操作辅助程序。归档前和解压后均核对电脑操作主程序与投屏程序的架构。Apple 芯片版和 Intel 版复用同一份辅助程序产物，分别在 `macos-26` 和 `macos-26-intel` 上构建。各任务核对原生架构，为 `com.zhengshuyun.harness` 签名，检查应用和 DMG 的 Apple 公证结果、装订票据及 Gatekeeper 放行状态。任一检查失败都会阻止对应平台发布。
 
 GitHub 环境 `zhengshuyun-macos-signing` 只允许发布标签使用。将 Base64 编码的证书包、证书密码和 Base64 编码的团队 API 私钥分别存入环境机密 `MACOS_P12_BASE64`、`MACOS_P12_PASSWORD` 和 `MACOS_P8_BASE64`。配置环境变量 `DSH_DESKTOP_MACOS_SIGNING_IDENTITY`（省略 `Developer ID Application: ` 前缀）、`DSH_DESKTOP_MACOS_TEAM_ID`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`。[签名步骤](package-macos.sh)退出时清理临时凭据目录。
 
