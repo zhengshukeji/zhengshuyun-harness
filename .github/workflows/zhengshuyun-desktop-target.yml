@@ -1,24 +1,10 @@
-name: Package and publish one Zhengshuyun desktop target
+name: Publish a signed Zhengshuyun desktop target
 
 on:
   workflow_call:
-    secrets:
-      # 签名凭据仅由各平台的发布环境提供，调用方不传入。
-      CERTUM_USERNAME:
-        required: false
-      CERTUM_TOTP_SEED:
-        required: false
-      MACOS_P12_BASE64:
-        required: false
-      MACOS_P12_PASSWORD:
-        required: false
-      MACOS_P8_BASE64:
-        required: false
     inputs:
       target:
         required: true
-        type: string
-      helper-id:
         type: string
 
 permissions:
@@ -28,138 +14,12 @@ env:
   TARGET: ${{ inputs.target }}
 
 jobs:
-  package:
-    name: 构建并签名 Windows 安装包
-    if: >-
-      github.repository == 'zhengshukeji/zhengshuyun-harness' && github.event_name == 'push' &&
-      github.ref_type == 'tag' && !github.event.deleted && inputs.target == 'win-x64'
-    runs-on: windows-2025
-    environment: zhengshuyun-windows-signing
-    concurrency:
-      group: zhengshuyun-windows-signing
-      cancel-in-progress: false
-    timeout-minutes: 240
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      DSH_DESKTOP_BRAND: zhengshuyun
-      DSH_TELEMETRY_DISABLED: '1'
-      DSH_TYPESCRIPT_COMPILER: typescript7
-      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/apps/desktop/.desktop-build/pnpm-store
-      ARTIFACTS: apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts
-    steps:
-      - name: 限定正式版本号
-        run: |
-          if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$') {
-            throw 'Windows 签名仅限正式发布标签 vX.Y.Z'
-          }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '^24.22.3'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: 用 SimplySign 签署运行时、应用和安装包并核对时间戳
-        env:
-          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
-          CERTUM_TOTP_SEED: ${{ secrets.CERTUM_TOTP_SEED }}
-          # 上游投屏组件仍用 C++17，VS 2026 需要显式允许 Windows SDK 引入旧协程头文件。
-          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
-        run: ./zhengshuyun/dsh-brand/package-windows.ps1
-      - name: 检查安装包内的品牌命令和账号服务
-        run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
-      - name: 准备签名版安装包和更新清单
-        run: |
-          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$env:ARTIFACTS" "$env:GITHUB_REF_NAME" "$env:TARGET" --prepare
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: zhengshuyun-harness-${{ inputs.target }}-signed
-          overwrite: true
-          path: |
-            ${{ env.ARTIFACTS }}/*.exe
-            ${{ env.ARTIFACTS }}/*.exe.blockmap
-            ${{ env.ARTIFACTS }}/stable.yml
-          include-hidden-files: true
-          if-no-files-found: error
-          compression-level: 0
-
-  mac-package:
-    name: 构建签名安装包
+  upload-oss:
+    name: 发布到整数云 OSS
     if: >-
       github.repository == 'zhengshukeji/zhengshuyun-harness' && github.event_name == 'push' &&
       github.ref_type == 'tag' && !github.event.deleted &&
-      (inputs.target == 'mac-arm64' || inputs.target == 'mac-x64')
-    runs-on: ${{ inputs.target == 'mac-x64' && 'macos-26-intel' || 'macos-26' }}
-    environment: zhengshuyun-macos-signing
-    timeout-minutes: 120
-    env:
-      DSH_DESKTOP_BRAND: zhengshuyun
-      DSH_TELEMETRY_DISABLED: '1'
-      DSH_TYPESCRIPT_COMPILER: typescript7
-      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/apps/desktop/.desktop-build/pnpm-store
-      ARTIFACTS: apps/desktop/.desktop-build/targets/${{ inputs.target }}-zhengshuyun/artifacts
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '^24.22.3'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: 检查辅助程序产物编号
-        env:
-          HELPER_ID: ${{ inputs.helper-id }}
-        run: '[[ "$HELPER_ID" =~ ^[0-9]+$ ]] || { echo "::error::缺少辅助程序产物编号"; exit 1; }'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ inputs.helper-id }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/mac-helper
-      - name: 验证并装入本次发版的辅助程序
-        run: |
-          cd "$RUNNER_TEMP/mac-helper"
-          tar -xzf cua-helper.tgz
-          cd "$GITHUB_WORKSPACE"
-          pnpm exec tsx scripts/cua-helper/stage.ts --from "$RUNNER_TEMP/mac-helper"
-      - name: 签名、公证并校验应用和 DMG
-        env:
-          MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
-          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
-          MACOS_P8_BASE64: ${{ secrets.MACOS_P8_BASE64 }}
-          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
-          DSH_DESKTOP_MACOS_TEAM_ID: ${{ vars.DSH_DESKTOP_MACOS_TEAM_ID }}
-          DSH_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ vars.DSH_DESKTOP_MACOS_SIGNING_IDENTITY }}
-        run: bash zhengshuyun/dsh-brand/package-macos.sh "$TARGET"
-      - name: 检查安装包内的品牌命令和账号服务
-        run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
-      - name: 准备签名版安装包和更新清单
-        run: |
-          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$ARTIFACTS" "$GITHUB_REF_NAME" "$TARGET" --prepare
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: zhengshuyun-harness-${{ inputs.target }}-signed
-          overwrite: true
-          path: |
-            ${{ env.ARTIFACTS }}/*.dmg
-            ${{ env.ARTIFACTS }}/*.zip
-            ${{ env.ARTIFACTS }}/*.zip.blockmap
-            ${{ env.ARTIFACTS }}/stable-mac.yml
-          include-hidden-files: true
-          if-no-files-found: error
-          compression-level: 0
-
-  upload-oss:
-    name: 发布到整数云 OSS
-    needs: [package, mac-package]
-    if: >-
-      !cancelled() && (needs.package.result == 'success' || needs.mac-package.result == 'success')
+      (inputs.target == 'win-x64' || inputs.target == 'mac-arm64' || inputs.target == 'mac-x64')
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.target == 'win-x64' && 25 || 60 }}
     concurrency:

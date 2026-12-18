@@ -2,17 +2,23 @@
 
 ## 未发布
 
-## v1.4.0
+## v1.4.1
 
 ### 2026-12-19
 
 - 使用 1.3.2 及更早版本的用户，请从[整数云官网](https://zhengshuyun.com/harness)手动安装一次新版。即使旧版显示「已是最新版」，也需要手动升级。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.4/zhengshuyun-signed-updates/guide.zh.md)。
-- 从 1.4.0 起，Windows 和 macOS 可在应用内更新。发现新版本后，可先查看更新内容，再确认下载。下载完成后选择「安装并重启」或「稍后更新」。
+- 从 1.4.1 起，Windows 和 macOS 可在应用内更新。发现新版本后，可先查看更新内容，再确认下载。下载完成后选择「安装并重启」或「稍后更新」。
 - 内置 DeepSeek Harness 升级至 0.3.0-rc.4。Bash 工具可省略 `description` 参数。
 - macOS 和 Windows 默认开启「自动电脑操作」，保留用户已设置的开关和授权。可在「插件 → 内置插件配置」中关闭。应用投屏新增虚拟指针，应用访问和系统输入授权请求在无人响应时默认 30 秒后超时。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.2/cua-default-enabled/guide.zh.md)。
 - 内置「聊天」模式只允许调用网页搜索和抓取工具，具体取决于已配置的服务。使用「整数云 AI 图片」生图或改图时，请切换到「标准」模式。
 - Windows x64 正式版使用 Certum 云签名和可信时间戳。Windows 和 macOS 正式版统一使用应用 ID `com.zhengshuyun.harness`。
 - macOS 的 Apple 芯片版和 Intel 版自动完成 Developer ID 签名和 Apple 公证。Intel 版改用原生 Intel 构建机，运行时检查时限从 2 分钟延长到 5 分钟。Windows 云签名预检时限从 1 分钟延长到 6 分钟。
+
+## v1.4.0
+
+### 2026-12-19
+
+- 此版本未上线。Windows 签名任务未能读取凭据，发布已取消。1.4.1 改为各平台的签名任务直接读取专用环境中的凭据。
 
 ## v1.3.2
 
