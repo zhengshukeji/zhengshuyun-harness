@@ -24,4 +24,4 @@
 | 自动生成文档与 API 目录 | `llm-pi-ai` 和 `plugin-manager` 的公开事件/配置字段会体现在生成文件中，合并时不要手工合并，直接按仓库生成器重新生成。 | 随对应上游扩展撤除后自动消失。 | [API 目录](../../packages/extensions/cordis-host-runner/src/api-catalog.ts)、[配置目录](../../docs/config-catalog.md)、[按需生成事件表](../../docs/architecture.md#events) |
 | CI 与仓库元文件 | `.github/workflows/e2e.yml` 去掉 `push`/`pull_request`/`schedule` 触发，避免无上游 `DEEPSEEK_API_KEY` 时 CI 失败；`AGENTS.md` 顶部保留整数云开发约束；`vitest.config.ts` 允许桌面单测解析 `zhengshuyun/dsh-brand/*.mjs`。 | 仓库配置密钥或在 GitHub UI 禁用 `e2e.yml` 后可还原工作流；下游模块改为 `.ts`/`.mts` 后可还原 `vitest.config.ts`。 | [E2E 工作流](../../.github/workflows/e2e.yml)、[仓库指引](../../AGENTS.md)、[Vitest 配置](../../vitest.config.ts) |
 
-最近一次同步合入了上游标签 `dsh-v0.3.0-rc.2`。相同冲突可以尝试复用 Git `rerere` 记录。上游实现变化后，按上表重新核对再接受复用结果。
+最近一次同步合入了上游标签 `dsh-v0.3.0-rc.4`。整数云沿用上游的[自动电脑操作默认设置](../../docs/upgrade-guide/v0.3.0-rc.2/cua-default-enabled/guide.zh.md)。[聊天预设](../../packages/bundle/web-app/presets/chat.patch.yml)只允许网页搜索和抓取工具，核对图片工具时使用标准预设。相同冲突可以尝试复用 Git `rerere` 记录。上游实现变化后，按上表重新核对再接受复用结果。

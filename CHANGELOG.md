@@ -2,6 +2,9 @@
 
 ## 未发布
 
+- 内置 DeepSeek Harness 升级至 0.3.0-rc.4。Bash 工具可省略 `description` 参数。
+- macOS 和 Windows 默认开启「自动电脑操作」，保留用户已设置的开关和授权。可在「插件 → 内置插件配置」中关闭。应用投屏新增虚拟指针，应用访问和系统输入授权请求在无人响应时默认 30 秒后超时。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.2/cua-default-enabled/guide.zh.md)。
+- 内置「聊天」模式只允许调用网页搜索和抓取工具，具体取决于已配置的服务。使用「整数云 AI 图片」生图或改图时，请切换到「标准」模式。
 - Windows x64 正式版使用 Certum 云签名和可信时间戳。Windows 和 macOS 正式版统一使用应用 ID `com.zhengshuyun.harness`，保留旧版更新下载地址。
 - macOS 的 Apple 芯片版和 Intel 版在发版时自动完成 Developer ID 签名和 Apple 公证。Intel 版改用原生 Intel 构建机，保留旧版客户端下载地址。
 
