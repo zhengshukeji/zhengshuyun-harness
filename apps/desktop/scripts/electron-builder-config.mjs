@@ -104,6 +104,8 @@ export function createElectronBuilderConfig(
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
         signTool: env.DSH_DESKTOP_WINDOWS_SIGNTOOL,
         tokenPin: env.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
+        certumJar: env.DSH_DESKTOP_WINDOWS_CERTUM_JAR,
+        certumSecret: env.DSH_DESKTOP_WINDOWS_CERTUM_SECRET,
         keyContainer: env.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
         preserveSignature: async path => {
           for (const [sourceRoot, destinationRoot] of [[join(buildPaths.runtime, 'primary-runtime'), primaryRuntimeDestination], [buildPaths.dsh, dshDestination]]) {
@@ -116,6 +118,7 @@ export function createElectronBuilderConfig(
       })
     : undefined
   if (windowsSigner !== undefined) {
+    if (env === process.env) delete process.env.DSH_DESKTOP_WINDOWS_CERTUM_SECRET
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
   const brandFeed = brand === undefined ? undefined : resolveZhengshuyunUpdateFeed(target)
@@ -310,6 +313,7 @@ export function createElectronBuilderConfig(
       target: ['AppImage'],
     },
     nsis: {
+      ...(packagesWindows && !unsigned && appId === brand?.releaseAppId ? { guid: brand.windowsInstallerGuid } : {}),
       uninstallDisplayName: '${productName}',
       installerSidebar: join(installerUi, 'uninstaller-sidebar.bmp'),
       uninstallerSidebar: join(installerUi, 'uninstaller-sidebar.bmp'),

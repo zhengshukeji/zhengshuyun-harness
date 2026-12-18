@@ -9,11 +9,14 @@ export { desktopVersionMetadataFilename } from './identity.mjs'
 
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
+  releaseAppId: 'com.zhengshuyun.harness',
   name: appName,
   englishName: 'Integer Cloud',
   protocol: appProtocol,
   homeDirectoryName: '.zhengshuyun-harness',
   windowsPackageName: appProtocol,
+  // 固定 1.3.2 的 NSIS 卸载注册表项，避免改用正式应用 ID 后出现第二条记录。
+  windowsInstallerGuid: 'c745ea2d-8397-55ec-9b71-bd8fc9024726',
   windowsCommandOwnerKey: 'Software\\ZhengshuyunHarness\\Command',
   downloadUrl: appDownloadUrl,
   bundles: [

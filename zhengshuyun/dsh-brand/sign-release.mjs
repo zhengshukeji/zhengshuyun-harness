@@ -16,10 +16,12 @@ const path = join(directory, 'version.json')
 const { version, releaseNotes } = JSON.parse(await readFile(path, 'utf8'))
 if (tag !== `v${version}`) throw new Error('清单与发布标签不符')
 const windows = target === 'win-x64'
+// 旧客户端只接受带 -unsigned 的文件名，清单仍签署同一份已签名安装包 的摘要。
 const filename = `zhengshuyun-harness-${version}-${target}-unsigned.${windows ? 'exe' : 'dmg'}`
+const installer = `zhengshuyun-harness-${version}-${target}.${windows ? 'exe' : 'dmg'}`
 const fields = {
   version, releaseNotes, platform: windows ? 'win32' : 'darwin', arch: target === 'mac-arm64' ? 'arm64' : 'x64',
-  filename, ...await installerDigest(join(directory, filename)),
+  filename, ...await installerDigest(join(directory, installer)),
 }
 const signature = sign(null, releasePayload(fields), key).toString('base64')
 const manifest = verifyRelease({ ...fields, signature }, target)

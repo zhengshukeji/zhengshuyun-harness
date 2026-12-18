@@ -14,9 +14,9 @@ const { TARGET: target } = process.env
 if (process.env.DSH_DESKTOP_BRAND !== desktopBrand.id || !['mac-arm64', 'mac-x64', 'win-x64'].includes(target)) {
   throw new Error('需要整数云 Mac 或 Windows 打包产物')
 }
-const { unsignedArtifacts, dsh } = desktopTargetBuildPaths(target)
+const { artifacts, dsh } = desktopTargetBuildPaths(target)
 const windows = target === 'win-x64'
-const { executable, resources } = unpackedDesktopPaths(unsignedArtifacts, target, desktopBrand.name)
+const { executable, resources } = unpackedDesktopPaths(artifacts, target, desktopBrand.name)
 const runtime = join(resources, 'runtime')
 const bin = join(runtime, 'cli', 'bin')
 const home = mkdtempSync(join(tmpdir(), 'zhengshuyun-package-'))

@@ -6,14 +6,65 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
+permissions:
+  contents: read
+
 jobs:
-  desktop:
-    name: ${{ matrix.target }}
+  windows:
+    name: win-x64
     if: ${{ !github.event.deleted }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zhengshuyun-desktop-target.yml
+    secrets:
+      ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
+    with:
+      target: win-x64
+
+  mac-helper:
+    name: 签名和公证双架构电脑操作辅助程序
+    if: ${{ !github.event.deleted && github.repository == 'zhengshukeji/zhengshuyun-harness' }}
+    runs-on: macos-26
+    environment: zhengshuyun-macos-signing
+    timeout-minutes: 120
+    outputs:
+      artifact-id: ${{ steps.helper.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建并验证辅助程序
+        env:
+          MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+          MACOS_P12_PASSWORD: ${{ secrets.MACOS_P12_PASSWORD }}
+          MACOS_P8_BASE64: ${{ secrets.MACOS_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          DSH_DESKTOP_MACOS_TEAM_ID: ${{ vars.DSH_DESKTOP_MACOS_TEAM_ID }}
+          DSH_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ vars.DSH_DESKTOP_MACOS_SIGNING_IDENTITY }}
+        run: bash zhengshuyun/dsh-brand/package-macos.sh helper
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: helper
+        with:
+          name: zhengshuyun-mac-helper-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mac-helper/cua-helper.tgz
+          if-no-files-found: error
+          compression-level: 0
+
+  mac:
+    name: ${{ matrix.target }}
+    needs: mac-helper
     strategy:
       fail-fast: false
       matrix:
-        target: [mac-arm64, mac-x64, win-x64]
+        target: [mac-arm64, mac-x64]
     permissions:
       contents: read
       id-token: write
@@ -22,3 +73,4 @@ jobs:
       ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
     with:
       target: ${{ matrix.target }}
+      helper-id: ${{ needs.mac-helper.outputs.artifact-id }}

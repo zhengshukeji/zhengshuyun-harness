@@ -50,13 +50,15 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:x64:unsigned -- --dir
 
 在 `apps/desktop/.desktop-build/targets/` 下，Apple 芯片版位于 `mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，Intel 版位于 `mac-x64-zhengshuyun/unsigned-artifacts/mac/整数云.app`。两者都内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
-已签名并公证的版本使用系统更新器。未购买商业证书时，整数云桌面端校验签名清单，下载 DMG，按用户确认退出并打开安装包。
+[标签工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)统一签名并公证两种架构的电脑操作辅助程序。Apple 芯片版和 Intel 版复用同一份辅助程序产物，分别在 `macos-26` 和 `macos-26-intel` 上构建。各任务核对原生架构，为 `com.zhengshuyun.harness` 签名，检查应用和 DMG 的 Apple 公证结果、装订票据及 Gatekeeper 放行状态。任一检查失败都会阻止对应平台发布。
 
-将 `<target>` 替换为 `mac-arm64` 或 `mac-x64`。在 `apps/desktop/.desktop-build/targets/<target>-zhengshuyun/artifacts/` 找到带版本号的 DMG、ZIP、ZIP 的 blockmap 和 `stable-mac.yml`。保留原文件名，上传到 `assets.zhengshuyun.com` 上的 `zhengshuyun-harness/<target>/`。把同目录的 `latest.dmg` 更新为新 DMG，供官网下载。确认带版本号的文件可访问后再发布 `stable-mac.yml`，并刷新 `stable-mac.yml` 和 `latest.dmg` 的 CDN 缓存。历史版本按原文件名保留。
+GitHub 环境 `zhengshuyun-macos-signing` 只允许发布标签使用。将 Base64 编码的证书包、证书密码和 Base64 编码的团队 API 私钥分别存入环境机密 `MACOS_P12_BASE64`、`MACOS_P12_PASSWORD` 和 `MACOS_P8_BASE64`。配置环境变量 `DSH_DESKTOP_MACOS_SIGNING_IDENTITY`（省略 `Developer ID Application: ` 前缀）、`DSH_DESKTOP_MACOS_TEAM_ID`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`。[签名步骤](package-macos.sh)退出时清理临时凭据目录。
 
 ## 打包 Windows x64 桌面端
 
-在 Windows x64 打包机上，在 `apps/desktop/.env.windows` 配置整数云专用的 `DSH_DESKTOP_APP_ID` 和代码签名凭据。各版本使用同一个应用 ID 及签名证书发布者身份。按现有流程准备 Windows 签名工具。[Windows 签名配置](../../apps/desktop/windows-signing/README.zh.md)
+正式标签通过 [Windows 打包脚本](package-windows.ps1) 调用 Jsign 7.7 和 SimplySign。GitHub 环境 `zhengshuyun-windows-signing` 只允许数字正式标签（主版本最多两位，次版本和修订号各最多三位），配置 `CERTUM_USERNAME` 和 `CERTUM_TOTP_SEED` 两项机密。种子能生成登录验证码，重新激活后如有变更需同步替换。签名任务核对 JAR 的 SHA-256，从唯一的有效云证书读取发布者，签署探针、运行时、应用和 NSIS 安装包，再用 SignTool 加时间戳。验证失败时停止发布。Windows 和两种架构的 macOS 正式包统一使用[品牌配置](desktop-build.mjs)中的应用 ID `com.zhengshuyun.harness`。Windows 正式包固定使用 1.3.2 的 NSIS GUID，沿用原卸载记录。
+
+本机使用 SafeNet 时，在 `apps/desktop/.env.windows` 配置 `DSH_DESKTOP_APP_ID=com.zhengshuyun.harness` 和代码签名凭据。各版本使用同一个应用 ID 及签名证书发布者身份。按现有流程准备 Windows 签名工具。[Windows 签名配置](../../apps/desktop/windows-signing/README.zh.md)
 
 ```powershell
 $env:DSH_DESKTOP_BRAND = 'zhengshuyun'
@@ -69,9 +71,9 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 ## 发布整数云签名更新
 
-各平台的 `package:desktop:*:unsigned` 命令将安装包和初始 `version.json` 写入 `unsigned-artifacts/`。发布任务在上传前用 GitHub Actions 仓库密钥 `ZHENGSHUYUN_UPDATE_PRIVATE_KEY`（Ed25519，PKCS#8 PEM）[签署清单](sign-release.mjs)。签名包含版本、系统、架构、文件名、字节数、SHA-512 和更新日志。私钥只传给签名步骤。私钥缺失、与[内置公钥](../../apps/desktop/src/updates/release-manifest.ts)不匹配或文件校验失败会阻止发布。轮换密钥时先发布能识别新公钥的过渡版。不要直接上传初始清单。商业签名版仍使用 `stable-mac.yml` 或 `stable.yml`。
+各平台从 `artifacts/` 上传签名安装包、`version.json` 和更新文件。Windows 使用 EXE、对应的 blockmap 和 `stable.yml`，Mac 使用 DMG、ZIP、ZIP 的 blockmap 和 `stable-mac.yml`。发布任务用 `ZHENGSHUYUN_UPDATE_PRIVATE_KEY`（Ed25519，PKCS#8 PEM）为旧版客户端[签署清单](sign-release.mjs)。兼容地址保留 `-unsigned.exe` 或 `-unsigned.dmg` 文件名，文件内容与官网的签名包相同。[内置公钥](../../apps/desktop/src/updates/release-manifest.ts)验签或文件校验失败会阻止发布。轮换密钥时先发布能识别新公钥的过渡版。
 
-打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)只接受 `vX.Y.Z` 正式版标签。应用菜单和工作区也跳过预发布版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac、Intel Mac 和 Windows x64 各自构建并发布。[打包任务](../../.github/workflows/zhengshuyun-desktop-target.yml)检查包内的 `dsh`、默认目录、自定义目录及账号服务。[发布脚本](publish-unsigned.mjs) 将带版本号的安装包和官网的 `latest` 文件按 8 MiB 分片上传，每次最多并发上传 4 片。脚本用 `ossutil hash crc64` 计算本地安装包的 CRC64，向官网下载地址发送 `HEAD` 请求，核对文件名、大小和 OSS 返回的整包 CRC64，无需重新下载安装包。带版本号的安装包校验通过后才更新 `latest`，对 `latest` 做同样的校验，通过后才发布 `version.json`。同一版本只允许重试相同内容。工作区下载使用带版本号的地址，拒绝分段响应。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。
+打发布标签前先更新[变更日志](../../CHANGELOG.md)。[标签打包工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)只接受 `vX.Y.Z` 正式版标签。应用菜单和工作区也跳过预发布版本。内置 Harness 使用工作区的包版本。手动构建安装包时，通过 `--build-version` 指定发版版本。Apple 芯片 Mac、Intel Mac 和 Windows x64 各自构建并发布。[打包任务](../../.github/workflows/zhengshuyun-desktop-target.yml)检查包内的 `dsh`、默认目录、自定义目录及账号服务。[发布脚本](publish-release.mjs) 将带版本号的安装包和官网的 `latest` 文件按 8 MiB 分片上传，每次最多并发上传 4 片。脚本用 `ossutil hash crc64` 计算本地安装包的 CRC64，向官网下载地址发送 `HEAD` 请求，核对文件名、大小和 OSS 返回的整包 CRC64，无需重新下载安装包。带版本号的安装包校验通过后才更新 `latest`，对 `latest` 做同样的校验，通过后才发布 `version.json`。同一版本只允许重试相同内容。工作区下载使用带版本号的地址，拒绝分段响应。下载时浏览器按 `Content-Disposition` 保存带版本号的文件名。仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 指定上传使用的身份提供商和角色。发布前会[核对更新文件和清单](check-desktop-update.mjs)，分块索引等文件全部上传并校验通过后才发布对应的稳定版 YAML 清单。
 
 标签打包时，[更新日志脚本](write-release-notes.mjs) 读取 `CHANGELOG.md` 中对应 `## vX.Y.Z` 下的每条 `- ` 列表项，按原顺序写入 `version.json` 的 `releaseNotes` 字符串数组。工作区的「发现新版本」弹窗逐条显示纯文本，内容过长时可滚动查看。空列表不显示「本次更新」。
 
@@ -87,7 +89,7 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 左下角菜单和「账号」页共用整数云登录状态。从欢迎页或账号菜单登录后，侧栏会自动显示头像和昵称，折叠时只显示头像。打开菜单会刷新账号，选择「登录」会打开浏览器。账号资料来自 `/api/v1/me/detail`。「账号」页同时读取 `/api/v1/me/wallet/detail`，余额加载失败时仍显示账号。
 
-「设置 → 通用设置 → 版本与更新」显示已安装版本。主进程在启动时和此后约每 10 分钟检查当前架构的 `version.json`。更新弹窗每个新版提醒一次，也可从应用菜单、通用设置或侧栏左下角检查更新。下载支持取消和后台运行。Windows 通过 `electron-updater` 缓存完整安装包，macOS 将带隔离标记的 DMG 存入下载目录。下载完成后，选择「继续安装…」进入系统确认窗口，或选择「稍后安装」，之后从侧栏入口继续。正常退出不会安装。
+「设置 → 通用设置 → 版本与更新」显示已安装版本。已签名的 Windows 和 Mac 客户端分别通过 `stable.yml` 和 `stable-mac.yml` 获取更新。以下安装流程适用于使用 `version.json` 的旧版客户端。更新弹窗每个新版提醒一次，也可从应用菜单、通用设置或侧栏左下角检查更新。下载支持取消和后台运行。Windows 通过 `electron-updater` 缓存完整安装包，macOS 将带隔离标记的 DMG 存入下载目录。下载完成后，选择「继续安装…」进入系统确认窗口，或选择「稍后安装」，之后从侧栏入口继续。正常退出不会安装。
 
 下载完成、命中缓存及交给系统安装前都会核对文件摘要。校验失败时可重新检查或前往[官网下载](https://zhengshuyun.com/harness)。安装前会提示任务中断风险，后台服务未正常停止时中止安装。Windows 选择「安装并重启」后由 NSIS 静默更新并重启。Mac 选择「退出并打开安装包」后请将应用拖入「应用程序」文件夹替换旧版，再手动打开。系统仍可能显示安全提示。使用 1.3.1 及更早版本的用户需先手动安装一次支持签名清单的新版。
 

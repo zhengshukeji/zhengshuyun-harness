@@ -1,5 +1,10 @@
 # 变更日志
 
+## 未发布
+
+- Windows x64 正式版使用 Certum 云签名和可信时间戳。Windows 和 macOS 正式版统一使用应用 ID `com.zhengshuyun.harness`，保留旧版更新下载地址。
+- macOS 的 Apple 芯片版和 Intel 版在发版时自动完成 Developer ID 签名和 Apple 公证。Intel 版改用原生 Intel 构建机，保留旧版客户端下载地址。
+
 ## v1.3.2
 
 ### 2026-12-17

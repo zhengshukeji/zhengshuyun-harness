@@ -22,7 +22,7 @@ export function buildWindowsSigningEnvironment(environment: NodeJS.ProcessEnv, i
 export function resolveWindowsUpdatePublisher(certificateFile: string | undefined): string
 
 /**
- * Serialize hardware-token signing and stop all queued tasks after the first failure.
+ * 串行执行 SafeNet 或 Certum 签名，首次失败后停止队列。
  *
  * @param options Release signing configuration.
  * @returns The signing hook.
@@ -30,6 +30,8 @@ export function resolveWindowsUpdatePublisher(certificateFile: string | undefine
 export function createWindowsTokenSigner(options: {
   certificateFile?: string | undefined
   signTool?: string | undefined
+  certumJar?: string | undefined
+  certumSecret?: string | undefined
   tokenPin?: string | undefined
   keyContainer?: string | undefined
   commandInterpreter?: string | undefined

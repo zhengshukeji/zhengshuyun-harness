@@ -8,13 +8,13 @@
 export function localUnsignedPackageEnvironment(environment?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
 
 /**
- * Read a machine preset when selected, otherwise the target's required dotenv; no ambient release fallback.
+ * 从预设或平台文件读取发布配置。整数云显式选择 Certum 时从签名任务读取动态码凭据。
  * PACKAGE_TEST_RELEASE_ID overrides the test preset only; blank retains its configured ID.
  * PACKAGE_MACOS_ZIP_COMPRESSION_LEVEL overrides the Mac file setting with 3 or 7; an empty value is invalid.
  * Any defined Mac ZIP override rejects Windows, including an empty value; nonempty Windows overrides reject macOS.
  * PACKAGE_WINDOWS_COMPRESSION_LEVEL selects 3 or 7 for Windows workflow builds; blank retains the file setting.
  * @param platform Target platform.
- * @param environment Parent environment, retained only for unrelated build tools.
+ * @param environment 父进程环境，提供构建工具配置和显式选择的 Certum 凭据。
  * @param appRoot Desktop application directory; relative credential paths resolve here.
  * @param options Unsigned presets and Windows preparation-only presets never read signing credentials.
  * @returns Isolated environment with file-owned release settings.

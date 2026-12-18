@@ -59,8 +59,12 @@ async function main(): Promise<void> {
     await withWindowsSigningStage({ stage: process.argv.includes('--dsh') ? 'dsh-runtime' : 'primary-runtime', record }, async () => {
       const paths = resolveDesktopTargetBuildPaths()
       const sign = createWindowsTokenSigner({ certificateFile, signTool: process.env.DSH_DESKTOP_WINDOWS_SIGNTOOL,
+        certumJar: process.env.DSH_DESKTOP_WINDOWS_CERTUM_JAR,
+        certumSecret: process.env.DSH_DESKTOP_WINDOWS_CERTUM_SECRET,
         keyContainer: process.env.DSH_DESKTOP_WINDOWS_KEY_CONTAINER, tokenPin: process.env.DSH_DESKTOP_WINDOWS_TOKEN_PIN })
+      delete process.env.DSH_DESKTOP_WINDOWS_CERTUM_SECRET
       const identity = await signatureCacheIdentity([
+        ...(process.env.DSH_DESKTOP_WINDOWS_CERTUM_JAR ? [await realpath(process.env.DSH_DESKTOP_WINDOWS_CERTUM_JAR)] : []),
         await realpath(certificateFile), await realpath(process.env.DSH_DESKTOP_WINDOWS_SIGNTOOL!),
         join(import.meta.dirname, 'windows-sign.cmd'), join(import.meta.dirname, 'windows-sign.mjs'),
         join(import.meta.dirname, 'windows-timestamp.mjs'),

@@ -27,13 +27,17 @@ const { executable, resources } = unpackedDesktopPaths(artifacts, target, name)
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 // electron-builder 只为安装器目标写入更新配置，目录构建仍需检查运行时。
-if (windows && values.unsigned && !values.dir && name !== undefined) {
+if (windows && !values.dir && name !== undefined) {
   const feed = resolveZhengshuyunUpdateFeed(target)
   const config = load(await readFile(join(resources, 'app-update.yml'), 'utf8'))
   if (!config || typeof config !== 'object' || !('provider' in config) || config.provider !== 'generic'
     || !('url' in config) || config.url !== feed.publicUrl || !('channel' in config) || config.channel !== feed.channel
     || !('updaterCacheDirName' in config) || config.updaterCacheDirName !== feed.updaterCacheDirName) {
     throw new Error('整数云 Windows 安装包内的更新源或缓存目录不匹配')
+  }
+  if (!values.unsigned && (!('publisherName' in config) || !Array.isArray(config.publisherName)
+    || config.publisherName.length !== 1 || !config.publisherName[0])) {
+    throw new Error('整数云 Windows 更新配置缺少唯一的签名发布者')
   }
 }
 if (windows && !values.unsigned) await verifyWindowsCode(dirname(executable))

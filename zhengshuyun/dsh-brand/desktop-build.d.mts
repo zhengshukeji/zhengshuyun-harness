@@ -1,11 +1,13 @@
 /** 桌面品牌构建配置。 */
 export const desktopBrand: Readonly<{
   id: string
+  releaseAppId: string
   name: string
   englishName: string
   protocol: string
   homeDirectoryName: string
   windowsPackageName: string
+  windowsInstallerGuid: string
   windowsCommandOwnerKey: string
   downloadUrl: string | undefined
   bundles: readonly { readonly packageName: string; readonly directory: string }[]

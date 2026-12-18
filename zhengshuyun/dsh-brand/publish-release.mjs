@@ -1,4 +1,4 @@
-/** 将指定平台的试装包发布到整数云 OSS，安装包上传成功后更新该平台的版本清单。 */
+/** 上传并校验当前平台的发布文件，再更新官网和客户端使用的下载入口。 */
 
 import { execFile } from 'node:child_process'
 import { openAsBlob, readFileSync, statSync } from 'node:fs'
@@ -24,7 +24,8 @@ if (release?.version !== version) {
   throw new Error(`${target} 清单验签失败或版本与 tag ${tag} 不一致`)
 }
 const extension = target === 'win-x64' ? 'exe' : 'dmg'
-const filename = `zhengshuyun-harness-${version}-${target}-unsigned.${extension}`
+const stem = `zhengshuyun-harness-${version}-${target}`
+const filename = `${stem}.${extension}`
 const installer = join(directory, filename)
 const stat = statSync(installer)
 if (!stat.isFile() || stat.size !== release.size || (await installerDigest(installer)).sha512 !== release.sha512) {
@@ -59,8 +60,8 @@ async function oss(operation, key, ...options) {
   return stdout
 }
 
-async function uploadInstaller(key, immutable) {
-  const source = await openAsBlob(installer)
+async function uploadFile(key, path, filename, immutable) {
+  const source = await openAsBlob(path)
   const count = Math.ceil(source.size / partSize)
   await using scratch = await mkdtempDisposable(join(directory, 'oss-parts-'))
   const overwrite = immutable ? ['--forbid-overwrite', 'true'] : []
@@ -96,17 +97,17 @@ async function uploadInstaller(key, immutable) {
   }
 }
 
-async function installerHeaders(name) {
+async function fileHeaders(name) {
   return fetch(new URL(name, base), {
     method: 'HEAD', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15_000),
   })
 }
 
-function verifyInstaller(name, response, crc64) {
+function verifyFile(name, response, crc64, filename, size) {
   if (response.status !== 200) throw new Error(`无法校验 ${name}，HTTP ${response.status}`)
   const headers = response.headers
   if (headers.get('content-disposition') !== `attachment; filename="${filename}"`
-    || headers.get('content-length') !== String(stat.size)) {
+    || headers.get('content-length') !== String(size)) {
     throw new Error(`${name} 文件名或大小不符，停止发布`)
   }
   const actual = headers.get('x-oss-hash-crc64ecma')
@@ -114,21 +115,33 @@ function verifyInstaller(name, response, crc64) {
   console.log(`${name} CRC64 校验通过`)
 }
 
-// ossutil 输出首列是无符号 64 位十进制数，保留字符串避免丢失精度。
-const { stdout } = await run('ossutil', ['hash', 'crc64', installer, '--region', region], { timeout: 60_000 })
-const crc64 = /^(\d+)\s/u.exec(stdout.trim())?.[1]
-if (!crc64) throw new Error(`无法读取 ${filename} 的本地 CRC64`)
-
-// 允许同一份产物重试中断的发布。已发版文件不能被另一次构建覆盖。
 const prefix = `zhengshuyun-harness/${target}/`
-let versioned = await installerHeaders(filename)
-if (versioned.status === 404) {
-  await uploadInstaller(prefix + filename, true)
-  versioned = await installerHeaders(filename)
+
+// 同一版本只允许用相同内容重试，入口文件则在带版本号的文件全部校验通过后更新。
+async function publishFile(sourceName, name = sourceName, immutable = true) {
+  const path = join(directory, sourceName)
+  const size = statSync(path).size
+  const downloadName = immutable ? name : sourceName
+  const { stdout } = await run('ossutil', ['hash', 'crc64', path, '--region', region], { timeout: 60_000 })
+  const crc64 = /^(\d+)\s/u.exec(stdout.trim())?.[1]
+  if (!crc64) throw new Error(`无法读取 ${sourceName} 的本地 CRC64`)
+  let response = immutable ? await fileHeaders(name) : undefined
+  if (!response || response.status === 404) {
+    await uploadFile(prefix + name, path, downloadName, immutable)
+    response = await fileHeaders(name)
+  }
+  verifyFile(name, response, crc64, downloadName, size)
 }
-verifyInstaller(filename, versioned, crc64)
-const latest = `latest.${extension}`
-await uploadInstaller(prefix + latest, false)
-verifyInstaller(latest, await installerHeaders(latest), crc64)
+
+await publishFile(filename)
+// 旧客户端同时核对兼容地址、文件名和文件摘要。
+await publishFile(filename, release.filename)
+const payload = target === 'win-x64' ? filename : `${stem}.zip`
+if (payload !== filename) await publishFile(payload)
+await publishFile(`${payload}.blockmap`)
+await publishFile(filename, `latest.${extension}`, false)
 console.log(`发布 ${target} 的版本清单 ${version}`)
 await oss('put-object', prefix + desktopVersionMetadataFilename, '--body', `file://${manifest}`, '--cache-control', 'no-cache')
+const channel = target === 'win-x64' ? 'stable.yml' : 'stable-mac.yml'
+await oss('put-object', prefix + channel, '--body', `file://${join(directory, channel)}`,
+  '--content-type', 'application/yaml', '--cache-control', 'no-cache')

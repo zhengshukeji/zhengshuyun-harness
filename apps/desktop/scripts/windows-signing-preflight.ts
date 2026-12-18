@@ -30,7 +30,7 @@ async function compileProbe(compiler: string, source: string, output: string, en
 }
 
 /**
- * Match public container keys before signing one never-executed probe and verifying its certificate and timestamp.
+ * 校验硬件容器（仅 SafeNet），再签署不会执行的探针并核对证书和时间戳。
  * @param options Supervised evidence directory, file-owned settings and isolated test adapters.
  * @returns Resolves after one signature and verification; failures retain evidence; timestamp attempts never repeat hardware signing.
  */
@@ -40,6 +40,8 @@ export async function preflightWindowsSigning(options: SigningPreflightOptions):
   const signer = createWindowsTokenSigner({
     certificateFile: environment.DSH_DESKTOP_WINDOWS_CER_FILE,
     signTool: environment.DSH_DESKTOP_WINDOWS_SIGNTOOL,
+    certumJar: environment.DSH_DESKTOP_WINDOWS_CERTUM_JAR,
+    certumSecret: environment.DSH_DESKTOP_WINDOWS_CERTUM_SECRET,
     keyContainer: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER,
     tokenPin: environment.DSH_DESKTOP_WINDOWS_TOKEN_PIN,
     runDirectory,
@@ -73,12 +75,15 @@ export async function preflightWindowsSigning(options: SigningPreflightOptions):
     compilerSha256: createHash('sha256').update(await readFile(compiler)).digest('hex'),
     signToolSha256: createHash('sha256').update(await readFile(environment.DSH_DESKTOP_WINDOWS_SIGNTOOL!)).digest('hex'),
     certificateSha256: createHash('sha256').update(certificate).digest('hex') })
-  const identity = await (options.inspectIdentity ?? inspectWindowsTokenIdentity)({
-    certificate, container: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER!.trim(),
-    environment: scrubWindowsSigningEnvironment(environment),
-  })
-  record({ type: 'signing-preflight-public-identity', result: identity, pinSupplied: false })
-  if (identity !== 'matched') throw new Error(windowsTokenIdentityFailure(identity))
+  // SafeNet 先核对硬件容器。云签名用下方同一个探针校验取回的叶证书与实际签名。
+  if (environment.DSH_DESKTOP_WINDOWS_CERTUM_JAR === undefined) {
+    const identity = await (options.inspectIdentity ?? inspectWindowsTokenIdentity)({
+      certificate, container: environment.DSH_DESKTOP_WINDOWS_KEY_CONTAINER!.trim(),
+      environment: scrubWindowsSigningEnvironment(environment),
+    })
+    record({ type: 'signing-preflight-public-identity', result: identity, pinSupplied: false })
+    if (identity !== 'matched') throw new Error(windowsTokenIdentityFailure(identity))
+  }
   await (options.compile ?? compileProbe)(compiler, source, output, environment)
   const inspect = options.inspect ?? inspectWindowsRuntimeSignature
   if ((await inspect(output)).status !== 'NotSigned') throw new Error('Windows signing preflight requires a new unsigned probe')

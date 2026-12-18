@@ -160,15 +160,20 @@ export function buildWindowsSigningEnvironment(environment, input) {
 }
 
 /**
- * Serialize SafeNet signing and stop all queued tasks after the first failure.
+ * 串行执行 SafeNet 或 Certum 签名，首次失败后停止队列。
  *
- * @param {{ certificateFile?: string, signTool?: string, tokenPin?: string, keyContainer?: string, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
+ * @param {{ certificateFile?: string, signTool?: string, certumJar?: string, certumSecret?: string, tokenPin?: string, keyContainer?: string, commandInterpreter?: string, runDirectory?: string, stateDirectory?: string, preserveSignature?: (path: string) => Promise<boolean> }} options Release identity, supervised run, verified-copy preservation, and test-only isolated interlock directory.
  * @returns {(configuration: { path: string, hash: string, isNest: boolean }) => Promise<void>} The signing hook.
  */
 export function createWindowsTokenSigner(options) {
   const { path: certificateFile, certificate } = resolveCertificateFile(options.certificateFile)
   const signTool = resolveSignTool(options.signTool)
-  const { keyContainer, tokenPin } = resolveTokenIdentity(options)
+  const cloud = options.certumJar !== undefined
+  const token = cloud ? undefined : resolveTokenIdentity(options)
+  if (cloud && (options.tokenPin !== undefined || options.keyContainer !== undefined || !options.certumSecret
+    || !statSync(options.certumJar).isFile() || !process.env.JAVA_HOME_21_X64)) {
+    throw new Error('Certum 签名需要独立的 Jsign 配置、动态码凭据和 JDK 21')
+  }
   const commandInterpreter = options.commandInterpreter
     ?? process.env.ComSpec
     ?? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
@@ -180,7 +185,7 @@ export function createWindowsTokenSigner(options) {
       }
       if (configuration.isNest) throw new Error('Windows release signing does not support appended signatures')
       if (await options.preserveSignature?.(configuration.path)) return
-      const secrets = [tokenPin]
+      const secrets = token ? [token.tokenPin] : []
       const runDirectory = options.runDirectory ?? process.env.DSH_DESKTOP_PACKAGING_RUN_DIR
       if (!runDirectory) throw new Error('Windows hardware signing requires a supervised packaging run')
       const { inspectWindowsRuntimeSignature: inspect } = await import('./windows-runtime-signature.mjs')
@@ -195,6 +200,25 @@ export function createWindowsTokenSigner(options) {
           }) },
           sign: async (path) => {
             await repairDanglingAuthenticodeDirectory(path)
+            if (cloud) {
+              // 只交给 Jsign 做主签名，复用上游的时间戳重试、验签和原子替换。
+              try {
+                await execFileAsync(join(process.env.JAVA_HOME_21_X64, 'bin', 'java.exe'), [
+                  `-Djsign.cachedir=${dirname(options.certumJar)}`, '-jar', options.certumJar,
+                  '--storetype', 'CERTUMCLOUD', '--storepass', 'env:JSIGN_SECRET',
+                  '--alias', thumbprint, '--alg', 'SHA-256', '--replace', path,
+                ], { env: { ...scrubWindowsSigningEnvironment(process.env), JSIGN_SECRET: options.certumSecret },
+                  windowsHide: true, timeout: 90_000 })
+              } catch (error) {
+                // 不转发 Java 命令输出，防止云端认证错误泄露凭据。
+                throw new Error(`Certum 云签名失败 (${error.code ?? error.signal ?? 'unknown'}): ${configuration.path}`)
+              }
+              const signature = await inspect(path)
+              if (signature.status !== 'Valid' || signature.timestamped || signature.thumbprint?.toUpperCase() !== thumbprint.toUpperCase()) {
+                throw new Error('Certum 主签名未通过证书指纹或 Windows 信任验证')
+              }
+              return
+            }
             const attempt = beginWindowsSigningAttempt({ runDirectory,
               stateDirectory: options.stateDirectory, target: path })
             let result
@@ -211,8 +235,7 @@ export function createWindowsTokenSigner(options) {
                   signTool,
                   path,
                   isNest: false,
-                  tokenPin,
-                  keyContainer,
+                  ...token,
                 }),
                 windowsHide: true,
               })
