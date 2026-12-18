@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 The Web and desktop workspaces show the Integer Cloud name and logo in the sidebar. The empty home screen asks what you would like to do today. The sidebar toggle stays available when the sidebar is collapsed. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
 
-In the Windows system tray, both Open and Quit use the app name from the installed package.
+On Windows, the About dialog, the background notice shown when you first close the window, the system tray menu, and the extraction failure and uninstall reports all use the packaged app name. When Office preview is unavailable, the message uses the product title set during the client build.
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 

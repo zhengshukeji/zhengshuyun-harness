@@ -1,14 +1,10 @@
 #pragma once
 #include <algorithm>
 #include <new>
+#include "installer-product.h"
 #include "restart-text.h"
 namespace restart_banner {
 constexpr wchar_t stateKey[] = L"HarnessInstaller.RestartBanner";
-#ifdef DSH_INSTALLER_PRODUCT_NAME
-constexpr wchar_t productName[] = DSH_INSTALLER_PRODUCT_NAME;
-#else
-constexpr wchar_t productName[] = L"DeepSeek Harness";
-#endif
 constexpr int iconId = 0xffff, titleId = 76, bodyId = 1030;
 struct Style {
     DLGPROC previous;
@@ -118,7 +114,7 @@ static void InstallerStyleRestartBanner(HWND window, LPCWSTR text,
         (outer.top + outer.bottom - newHeight) / 2, newWidth, newHeight, SWP_NOACTIVATE | SWP_NOZORDER);
     const HWND title = GetDlgItem(window, restart_banner::titleId);
     SetWindowLongPtrW(title, GWL_STYLE, (GetWindowLongPtrW(title, GWL_STYLE) & ~SS_TYPEMASK) | SS_LEFT | SS_NOPREFIX);
-    SetWindowTextW(title, restart_banner::productName);
+    SetWindowTextW(title, installer_product::name);
     SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(state->titleFont), FALSE);
     SetWindowPos(title, nullptr, padding + iconSize + gap, (height - textHeight) / 2,
         width - 2 * padding - gap - iconSize, titleHeight, SWP_NOZORDER | SWP_SHOWWINDOW);
