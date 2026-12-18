@@ -3,8 +3,6 @@ name: Package and publish one Zhengshuyun desktop target
 on:
   workflow_call:
     secrets:
-      ZHENGSHUYUN_UPDATE_PRIVATE_KEY:
-        required: true
       # 签名凭据仅由各平台的发布环境提供，调用方不传入。
       CERTUM_USERNAME:
         required: false
@@ -76,9 +74,7 @@ jobs:
         run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
       - name: 准备签名版安装包和更新清单
         run: |
-          node zhengshuyun/dsh-brand/write-release-notes.mjs "$env:ARTIFACTS/version.json"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$env:ARTIFACTS" "$env:GITHUB_REF_NAME" "$env:TARGET"
+          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$env:ARTIFACTS" "$env:GITHUB_REF_NAME" "$env:TARGET" --prepare
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: zhengshuyun-harness-${{ inputs.target }}-signed
@@ -87,7 +83,6 @@ jobs:
             ${{ env.ARTIFACTS }}/*.exe
             ${{ env.ARTIFACTS }}/*.exe.blockmap
             ${{ env.ARTIFACTS }}/stable.yml
-            ${{ env.ARTIFACTS }}/version.json
           include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
@@ -146,8 +141,7 @@ jobs:
         run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
       - name: 准备签名版安装包和更新清单
         run: |
-          node zhengshuyun/dsh-brand/write-release-notes.mjs "$ARTIFACTS/version.json"
-          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$ARTIFACTS" "$GITHUB_REF_NAME" "$TARGET"
+          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$ARTIFACTS" "$GITHUB_REF_NAME" "$TARGET" --prepare
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: zhengshuyun-harness-${{ inputs.target }}-signed
@@ -157,7 +151,6 @@ jobs:
             ${{ env.ARTIFACTS }}/*.zip
             ${{ env.ARTIFACTS }}/*.zip.blockmap
             ${{ env.ARTIFACTS }}/stable-mac.yml
-            ${{ env.ARTIFACTS }}/version.json
           include-hidden-files: true
           if-no-files-found: error
           compression-level: 0
@@ -193,10 +186,6 @@ jobs:
           path: ${{ runner.temp }}/installer
       - name: 核对更新包与架构
         run: node zhengshuyun/dsh-brand/check-desktop-update.mjs "$RUNNER_TEMP/installer" "$GITHUB_REF_NAME" "$TARGET"
-      - name: 签署并验证桌面更新清单
-        env:
-          ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
-        run: node zhengshuyun/dsh-brand/sign-release.mjs "$RUNNER_TEMP/installer" "$GITHUB_REF_NAME" "$TARGET"
       - name: 安装阿里云 OSS 命令行工具
         shell: bash
         run: |

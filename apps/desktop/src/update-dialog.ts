@@ -16,6 +16,7 @@ export interface UpdateDialogView {
   readonly title: string
   readonly message: string
   readonly detail: string
+  readonly releaseNotes?: { readonly label: string; readonly items: readonly string[] }
   readonly buttons: readonly string[]
   readonly cancelId: number
   readonly closeLabel: string
@@ -25,6 +26,7 @@ export interface UpdateDialogView {
 
 /** Electron message options with separately expandable, main-owned diagnostics. */
 export interface UpdateDialogOptions extends MessageBoxOptions {
+  readonly releaseNotes?: readonly string[] | undefined
   readonly technicalDetails?: string
   /** Synchronous auxiliary action that leaves the current prompt and choices open. */
   readonly keepOpenAction?: { index: number; run: () => void }
@@ -107,6 +109,7 @@ export class DesktopUpdateDialog {
     this.view = surface
     this.parent = parent
     let view: UpdateDialogView = { revision: ++this.revision, locale: locale.id, title: options.title ?? '', message: options.message,
+      ...(options.releaseNotes?.length ? { releaseNotes: { label: locale.messages.updateReleaseNotes, items: options.releaseNotes } } : {}),
       detail: options.detail ?? '', buttons, cancelId, closeLabel: locale.messages.updateClose,
       technicalDetails: options.technicalDetails ?? '', technicalDetailsLabel: locale.messages.updateTechnicalDetails }
     return new Promise((resolve) => {

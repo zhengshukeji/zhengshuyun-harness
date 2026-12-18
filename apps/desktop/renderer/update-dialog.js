@@ -1,5 +1,11 @@
 /** Main-owned copy and responses; Escape is cancellation, never acceptance. */
 const api = window.dshUpdateDialog
+const notes = document.getElementById('release-notes-list')
+function showMoreNotes() {
+  notes.classList.toggle('more', notes.scrollTop + notes.clientHeight < notes.scrollHeight - 1)
+}
+notes.addEventListener('scroll', showMoreNotes)
+window.addEventListener('resize', showMoreNotes)
 let view
 let responding = false
 function respond(index) {
@@ -11,7 +17,7 @@ document.getElementById('close').addEventListener('click', () => { respond(view.
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && view !== undefined) { event.preventDefault(); respond(view.cancelId) }
   if (event.key !== 'Tab') return
-  const controls = [...document.querySelectorAll('button:not(:disabled), details:not([hidden]) > summary, details[open]:not([hidden]) > pre')]
+  const controls = [...document.querySelectorAll('button:not(:disabled), #release-notes:not([hidden]) > ul, details:not([hidden]) > summary, details[open]:not([hidden]) > pre')]
   if (controls.length === 0) { event.preventDefault(); return }
   const current = controls.indexOf(document.activeElement)
   const next = current < 0 ? (event.shiftKey ? controls.length - 1 : 0)
@@ -33,6 +39,15 @@ function render(state) {
   document.getElementById('title').textContent = state.message
   document.getElementById('detail').textContent = state.detail
   document.getElementById('detail').hidden = state.detail === ''
+  document.getElementById('release-notes').hidden = !state.releaseNotes
+  document.getElementById('release-notes-label').textContent = state.releaseNotes?.label ?? ''
+  notes.replaceChildren()
+  for (const item of state.releaseNotes?.items ?? []) {
+    const row = document.createElement('li')
+    row.textContent = item
+    notes.append(row)
+  }
+  notes.scrollTop = 0
   document.getElementById('close').disabled = state.busyButton !== undefined
   document.getElementById('close').setAttribute('aria-label', state.closeLabel)
   document.getElementById('technical-details').hidden = state.technicalDetails === ''
@@ -51,6 +66,7 @@ function render(state) {
     document.getElementById('actions').append(button)
   }
   document.querySelector('main').hidden = false
+  showMoreNotes()
   document.getElementById('dialog').scrollTop = 0
   document.body.classList.add('visible')
   document.getElementById('dialog').focus()

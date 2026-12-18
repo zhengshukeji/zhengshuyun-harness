@@ -145,7 +145,8 @@ export function createElectronBuilderConfig(
           homeDirectoryName: brand.homeDirectoryName,
           protocol: brand.protocol,
           downloadUrl: brand.downloadUrl,
-          versionUrl: brandFeed === undefined ? undefined : new URL(desktopVersionMetadataFilename, brandFeed.publicUrl).href,
+          ...((unsigned || skipNotarization) && brandFeed !== undefined
+            ? { versionUrl: new URL(desktopVersionMetadataFilename, brandFeed.publicUrl).href } : {}),
         },
       }),
       ...(packagesWindows && brand !== undefined ? { name: brand.windowsPackageName } : {}),

@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { packageTarget, parseDesktopPackageInvocation } from '../scripts/package-target.ts'
@@ -273,17 +273,14 @@ it('passes Windows directory mode to the runtime smoke without publishing a rele
   expect(writeFileSync).not.toHaveBeenCalled()
 })
 
-it.each(['mac-arm64', 'win-x64'] as const)('writes the version manifest for an unsigned Integer Cloud installer for %s', async (target) => {
+it.each(['mac-arm64', 'win-x64'] as const)('checks the unsigned Integer Cloud installer for %s without writing a release manifest', async (target) => {
   const { run, stages } = supervisor()
   const windows = target === 'win-x64'
   await packageTarget(parseDesktopPackageInvocation([target, '--unsigned'], windows ? 'win32' : 'darwin', windows ? 'x64' : 'arm64'), {
     ...environment, DSH_DESKTOP_BRAND: 'zhengshuyun',
   }, run)
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts --unsigned')
-  expect(writeFileSync).toHaveBeenCalledExactlyOnceWith(
-    expect.stringContaining(join(`${target}-zhengshuyun`, 'unsigned-artifacts', 'version.json.tmp')),
-    expect.stringMatching(/^\{"version":"[^"]+"\}\n$/u),
-  )
+  expect(writeFileSync).not.toHaveBeenCalled()
 })
 
 it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the signing mode for %s', async (target) => {

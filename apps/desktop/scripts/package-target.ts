@@ -26,7 +26,7 @@ import { desktopBuildCommitEnvironment, readDesktopBuildCommit, resolveDesktopBu
 import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
 import { nativeBuildEnvironment } from './native-package-builds.mjs'
 import { withMacOSNotarizationProxy } from './macos-notarization-proxy.ts'
-import { desktopVersionMetadataFilename, resolveDesktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
+import { resolveDesktopBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 import { CLIENT_BUILD_PROFILE_SELECTOR } from '../../../scripts/client-build-environment.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -499,9 +499,11 @@ export async function packageTarget(
     if (run === undefined) throw new Error('desktop package: signed Windows packaging requires a supervised run')
     await signedStage('preflight', async () => {
       await prepareWindowsSignatureCacheDirectory(resolveWindowsSignatureCacheDirectory(environment))
+      // 云签名预检还要等待主签名、时间戳重试和系统验签。
+      const timeoutMs = electronBuilderEnv.DSH_DESKTOP_WINDOWS_CERTUM_JAR === undefined ? 60_000 : 360_000
       await run.run('preflight:windows-signing', process.execPath,
         ['--import', 'tsx/esm', join(APP_ROOT, 'scripts/windows-signing-preflight.ts')],
-        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
+        { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs })
     })
   }
   const build = brand !== undefined ? ['run', 'build:artifacts', '--stage-dsh-docs']
@@ -616,15 +618,8 @@ export async function packageTarget(
       ...(target.platform === 'win32' && invocation.directory ? ['--dir'] : []),
       ...(invocation.skipNotarization ? ['--skip-notarization'] : [])], targetEnv)
   }
-  if (!invocation.directory) {
-    if (brand !== undefined) {
-      const version = resolveDesktopBuildVersion(environment, packageVersion(join(APP_ROOT, 'package.json'), 'desktop package'))
-      const versionPath = join(artifactsRoot, desktopVersionMetadataFilename)
-      writeFileSync(`${versionPath}.tmp`, `${JSON.stringify({ version })}\n`)
-      renameSync(`${versionPath}.tmp`, versionPath)
-    } else if (!invocation.unsigned && !invocation.skipNotarization) {
-      writeReleaseRecord(target, electronBuilderEnv, buildPaths.artifacts)
-    }
+  if (brand === undefined && !invocation.directory && !invocation.unsigned && !invocation.skipNotarization) {
+    writeReleaseRecord(target, electronBuilderEnv, buildPaths.artifacts)
   }
   if (journal) recordPackagingEvent(journal, { type: 'artifacts', directory: artifactsRoot })
 }

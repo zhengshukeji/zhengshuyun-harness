@@ -21,7 +21,14 @@ button { min-height: 44px; padding: 9px 16px; border: 0; border-radius: 12px; fo
 .close { display: grid; place-items: center; flex: none; width: 28px; min-height: 28px; padding: 7px; border-radius: 50%; background: transparent; }
 .close::before { content: ""; width: 14px; height: 14px; background: currentColor; mask: url("update-close.svg") center / contain no-repeat; }
 
-button:focus-visible, summary:focus-visible, pre:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 3px; }
+main:has(#release-notes:not([hidden])) { width: min(440px, calc(100vw - 32px)); }
+#release-notes { margin-top: 16px; }
+#release-notes-label { margin: 0 0 6px; font-size: 14px; font-weight: 500; line-height: 22px; }
+#release-notes-list { margin: 0; padding: 0 6px 0 18px; max-height: clamp(88px, 100vh - 330px, 300px); overflow: auto; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+#release-notes-list li + li { margin-top: 6px; }
+#release-notes-list li::marker { color: var(--dsw-alias-label-secondary); }
+#release-notes-list.more { mask-image: linear-gradient(black calc(100% - 20px), transparent); }
+button:focus-visible, summary:focus-visible, pre:focus-visible, #release-notes-list:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 3px; }
 details { margin-top: 12px; font-size: 13px; line-height: 20px; }
 summary { cursor: pointer; color: var(--dsw-alias-label-secondary); }
 pre { margin: 8px 0 0; padding: 10px; max-height: min(180px, 30vh); overflow: auto; border-radius: 8px; background: var(--dsw-alias-markdown-code-block); font: 12px/18px monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

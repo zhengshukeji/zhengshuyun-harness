@@ -275,7 +275,7 @@ Use `node apps/desktop/scripts/test-windows-installer.mjs --uninstall-only --com
 
 ## Updates
 
-For the [Integer Cloud distribution](../../zhengshuyun/dsh-brand/README.md), the main process verifies the signed release manifest and installer, including cached downloads. The workspace can request an update for the current release identifier. Only the shell can confirm installation and stop the Host.
+The [Integer Cloud release](../../zhengshuyun/dsh-brand/README.md) uses the stable channel through `electron-updater`. The main process supplies plain-text notes for the selected version to the download and installation dialogs. Missing notes hide that section. Installation still requires checking active tasks and stopping the Host.
 
 On Windows, the downloaded-update confirmation explains that the application closes during installation, reopens automatically, and should not be launched again while updating. An installer restart carrying `--updated` raises and focuses the main window once when startup opens the workspace directly, without enabling always-on-top. Startup into the welcome page discards that request so a later login keeps its normal activation behavior. Ordinary launches and other platforms do not use this foregrounding step.
 

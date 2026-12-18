@@ -5,9 +5,9 @@ import { openAsBlob, readFileSync, statSync } from 'node:fs'
 import { mkdtempDisposable, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { installerDigest, verifyRelease } from '../../apps/desktop/src/updates/release-manifest.ts'
+import { load } from 'js-yaml'
 import { gt, valid } from 'semver'
-import { desktopVersionMetadataFilename, resolveZhengshuyunUpdateFeed } from './desktop-build.mjs'
+import { resolveZhengshuyunUpdateFeed } from './desktop-build.mjs'
 
 const [directory, tag, target] = process.argv.slice(2)
 const version = tag?.startsWith('v') ? valid(tag.slice(1)) : null
@@ -18,23 +18,19 @@ if (target !== 'mac-arm64' && target !== 'mac-x64' && target !== 'win-x64') {
   throw new Error('发布平台必须是 mac-arm64、mac-x64 或 win-x64')
 }
 
-const manifest = join(directory, desktopVersionMetadataFilename)
-const release = verifyRelease(JSON.parse(readFileSync(manifest, 'utf8')), target)
-if (release?.version !== version) {
-  throw new Error(`${target} 清单验签失败或版本与 tag ${tag} 不一致`)
+const channel = target === 'win-x64' ? 'stable.yml' : 'stable-mac.yml'
+const manifest = join(directory, channel)
+const yaml = readFileSync(manifest, 'utf8')
+const metadata = load(yaml)
+if (metadata?.version !== version || typeof metadata.releaseNotes !== 'string' || !metadata.releaseNotes.trim()) {
+  throw new Error(`${channel} 版本或更新说明无效`)
 }
 const extension = target === 'win-x64' ? 'exe' : 'dmg'
 const stem = `zhengshuyun-harness-${version}-${target}`
 const filename = `${stem}.${extension}`
-const installer = join(directory, filename)
-const stat = statSync(installer)
-if (!stat.isFile() || stat.size !== release.size || (await installerDigest(installer)).sha512 !== release.sha512) {
-  throw new Error(`${target} 安装包与签名清单不符`)
-}
-
 // 同一平台的发布串行执行，延迟完成的旧标签不能覆盖新版下载入口。
 const base = resolveZhengshuyunUpdateFeed(target).publicUrl
-const url = new URL(desktopVersionMetadataFilename, base)
+const url = new URL(channel, base)
 const response = await fetch(url, {
   headers: { 'cache-control': 'no-cache' },
   redirect: 'error',
@@ -42,7 +38,7 @@ const response = await fetch(url, {
 })
 if (response.status !== 404) {
   if (!response.ok) throw new Error(`无法读取 ${target} 的发布版本，HTTP ${response.status}`)
-  const published = valid((await response.json())?.version)
+  const published = valid(load(await response.text())?.version)
   if (published === null) throw new Error(`${target} 的线上版本清单无效`)
   if (!published.includes('-') && gt(published, version)) throw new Error(`${target} 已发布更新的版本 ${published}`)
 }
@@ -118,30 +114,30 @@ function verifyFile(name, response, crc64, filename, size) {
 const prefix = `zhengshuyun-harness/${target}/`
 
 // 同一版本只允许用相同内容重试，入口文件则在带版本号的文件全部校验通过后更新。
-async function publishFile(sourceName, name = sourceName, immutable = true) {
+async function publishFile(sourceName, name = sourceName) {
+  const immutable = name === sourceName
   const path = join(directory, sourceName)
   const size = statSync(path).size
-  const downloadName = immutable ? name : sourceName
   const { stdout } = await run('ossutil', ['hash', 'crc64', path, '--region', region], { timeout: 60_000 })
   const crc64 = /^(\d+)\s/u.exec(stdout.trim())?.[1]
   if (!crc64) throw new Error(`无法读取 ${sourceName} 的本地 CRC64`)
   let response = immutable ? await fileHeaders(name) : undefined
   if (!response || response.status === 404) {
-    await uploadFile(prefix + name, path, downloadName, immutable)
+    await uploadFile(prefix + name, path, sourceName, immutable)
     response = await fileHeaders(name)
   }
-  verifyFile(name, response, crc64, downloadName, size)
+  verifyFile(name, response, crc64, sourceName, size)
 }
 
 await publishFile(filename)
-// 旧客户端同时核对兼容地址、文件名和文件摘要。
-await publishFile(filename, release.filename)
 const payload = target === 'win-x64' ? filename : `${stem}.zip`
 if (payload !== filename) await publishFile(payload)
 await publishFile(`${payload}.blockmap`)
-await publishFile(filename, `latest.${extension}`, false)
+await publishFile(filename, `latest.${extension}`)
 console.log(`发布 ${target} 的版本清单 ${version}`)
-await oss('put-object', prefix + desktopVersionMetadataFilename, '--body', `file://${manifest}`, '--cache-control', 'no-cache')
-const channel = target === 'win-x64' ? 'stable.yml' : 'stable-mac.yml'
-await oss('put-object', prefix + channel, '--body', `file://${join(directory, channel)}`,
+await oss('put-object', prefix + channel, '--body', `file://${manifest}`,
   '--content-type', 'application/yaml', '--cache-control', 'no-cache')
+const published = await fetch(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000) })
+if (!published.ok || await published.text() !== yaml) {
+  throw new Error(`${channel} 公网内容与本次发布不一致，请检查 OSS 和 CDN 缓存`)
+}

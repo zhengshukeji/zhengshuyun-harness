@@ -118,9 +118,9 @@ describe('desktop macOS release signature', () => {
       dshDesktopBrand: {
         name: '整数云', homeDirectoryName: '.zhengshuyun-harness', protocol: 'zhengshuyun-harness',
         downloadUrl: 'https://zhengshuyun.com/harness',
-        versionUrl: `https://assets.zhengshuyun.com/zhengshuyun-harness/mac-${arch}/version.json`,
       },
     })
+    expect(config.extraMetadata).not.toHaveProperty('dshDesktopBrand.versionUrl')
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     await validateConfiguration(config, { isEnabled: false })
   })

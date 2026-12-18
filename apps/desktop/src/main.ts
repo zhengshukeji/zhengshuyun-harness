@@ -836,12 +836,13 @@ async function main(): Promise<void> {
       const { messages } = applicationLocale(locale)
       const ready = desktopUpdateReadyConfirmation(messages, updates.state.version ?? '', process.platform)
       const heading = active ? messages.updateActiveTasks : ready.message
-      const confirmation: Electron.MessageBoxOptions = {
+      const confirmation: UpdateDialogOptions = {
+        releaseNotes: packagedBrand ? updates.releaseNotes : undefined,
         type: active ? 'warning' : 'info', title: messages.updateTitle,
         message: desktopBrandName === undefined ? heading : `${messages.aboutProduct} · ${heading}`,
         detail: active ? messages.updateActiveTasksDetail : ready.detail,
         buttons: active ? [messages.updateStopTasks, messages.updateLater]
-          : [messages.installAndRestart, ...(signedFeed ? [messages.updateLater] : [])],
+          : [messages.installAndRestart, ...(packagedBrand ? [messages.updateLater] : [])],
         defaultId: 1, cancelId: 1,
       }
       if (signedFeed?.dmg) {
@@ -1305,11 +1306,12 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        const releaseNotes = packagedBrand ? updates.releaseNotes : undefined
+        if (manual || releaseNotes?.length) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
-            detail: locale.messages.updateDetail,
-            buttons: [locale.messages.updateDownload], cancelId: 1 })
+            detail: locale.messages.updateDetail, releaseNotes,
+            buttons: [locale.messages.updateDownload, ...(packagedBrand ? [locale.messages.updateLater] : [])], cancelId: 1 })
           if (result.response !== 0) return
         }
         if (!isMandatory() && state.version !== undefined) {

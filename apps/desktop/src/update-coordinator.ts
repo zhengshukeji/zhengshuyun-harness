@@ -21,7 +21,11 @@ const { autoUpdater } = electronUpdater
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
-  private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
+  private release: { kind: 'none' } | {
+    kind: 'checked' | 'downloaded' | 'handed-off'
+    version: string
+    notes?: readonly string[]
+  } = { kind: 'none' }
   private disposed = false
   private generation = 0
   private switching = 0
@@ -43,7 +47,7 @@ export class DesktopUpdateCoordinator {
   private readonly onDownloaded = (info: UpdateInfo): void => {
     if (this.signedFeed) return
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || info.version !== this.candidate) return
-    this.release = { kind: 'downloaded', version: info.version }
+    this.release = { ...this.release, kind: 'downloaded', version: info.version }
   }
 
   private readonly onError = (error: Error): void => {
@@ -115,6 +119,11 @@ export class DesktopUpdateCoordinator {
 
   /** Latest observable state; complete download identity remains main-process-owned. */
   get state(): DesktopUpdateState { return this.current }
+
+  /** 当前更新目标的纯文本说明，切换通道或清除目标时一并丢弃。 */
+  get releaseNotes(): readonly string[] | undefined {
+    return this.release.kind === 'none' ? undefined : this.release.notes
+  }
 
   /** Reason ordinary updates are suspended, independently of the last operation result. */
   get configurationFailure(): 'startup' | 'cleanup' | undefined { return this.configurationError }
@@ -242,7 +251,7 @@ export class DesktopUpdateCoordinator {
           if (!this.signedFeed.dmg) await this.discard(this.updater).catch((cause: unknown) => { console.error(cause) })
           if (transfer.signal.aborted) return this.setState({ phase: 'available', version, cancelled: true })
         } else {
-          this.release = { kind: 'checked', version }
+          this.release = { ...this.release, kind: 'checked', version }
         }
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
         return this.setState(this.failure(error, 'download'))
@@ -277,7 +286,7 @@ export class DesktopUpdateCoordinator {
         this.assertLive()
         const path = this.signedFeed && await this.signedFeed.verify(this.updater, version)
         this.assertLive()
-        this.release = { kind: 'handed-off', version }
+        this.release = { ...this.release, kind: 'handed-off', version }
         if (this.signedFeed?.dmg && path) {
           const error = await shell.openPath(path)
           if (error) throw new HarnessError(error, 'UPDATE_OPEN_FAILED')
@@ -362,10 +371,11 @@ export class DesktopUpdateCoordinator {
       if (generation !== this.generation || this.disposed) return this.current
       if (result === null) throw new Error('desktop update: no check result was returned')
       this.cancellation = result.cancellationToken
-      const version = result.updateInfo.version
+      const { version, releaseNotes } = result.updateInfo
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
+      const notes = typeof releaseNotes === 'string' ? releaseNotes.split('\n').map(line => line.trim()).filter(Boolean) : []
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
-        ? { kind: 'checked', version } : { kind: 'none' }
+        ? { kind: 'checked', version, notes } : { kind: 'none' }
       return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
     } catch (error) {
       if (generation !== this.generation || this.disposed) return this.current

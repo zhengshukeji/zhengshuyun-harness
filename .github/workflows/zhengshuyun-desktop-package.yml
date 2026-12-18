@@ -17,8 +17,6 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/zhengshuyun-desktop-target.yml
-    secrets:
-      ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
     with:
       target: win-x64
 
@@ -69,8 +67,6 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/zhengshuyun-desktop-target.yml
-    secrets:
-      ZHENGSHUYUN_UPDATE_PRIVATE_KEY: ${{ secrets.ZHENGSHUYUN_UPDATE_PRIVATE_KEY }}
     with:
       target: ${{ matrix.target }}
       helper-id: ${{ needs.mac-helper.outputs.artifact-id }}

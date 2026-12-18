@@ -28,9 +28,12 @@ export async function smokePreparedRuntime(
   try {
     const archive = runtimeArchivePath(root)
     if (archive !== undefined) await verifyRuntimeArchive(archive, descriptor)
+    const intelMac = process.env.DSH_DESKTOP_BRAND === 'zhengshuyun' && descriptor.platform === 'darwin' && descriptor.arch === 'x64'
+    const timeout = intelMac ? 300_000 : 120_000
+    const started = performance.now()
     const { stdout } = await promisify(execFile)(node, [
       '--expose-internals', resolve(import.meta.dirname, '../tests/fixtures/runtime-payload-smoke.mjs'), root, resourcesRuntime,
-    ], { timeout: 120_000, windowsHide: true,
+    ], { timeout, windowsHide: true,
       env: desktopNodeEnvironment(node, join(resourcesRuntime, 'bin'), environment) }).catch((error: unknown) => {
       if (error instanceof Error) {
         if ('stdout' in error && typeof error.stdout === 'string') process.stdout.write(error.stdout)
@@ -40,6 +43,9 @@ export async function smokePreparedRuntime(
         }
       }
       throw error
+    }).finally(() => {
+      const elapsed = Math.round(performance.now() - started)
+      process.stdout.write(`runtime payload: ${descriptor.platform}-${descriptor.arch} ${elapsed}ms (timeout ${timeout}ms)\n`)
     })
     process.stdout.write(stdout)
     await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime)

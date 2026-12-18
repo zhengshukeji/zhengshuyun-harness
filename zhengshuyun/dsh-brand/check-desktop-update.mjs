@@ -1,19 +1,30 @@
-/** 发布前核对当前架构的更新清单、下载文件和分块索引。 */
-import { readFile, stat } from 'node:fs/promises'
+/** 打包时向稳定通道写入纯文本更新说明，发布前按同一标签重新校验。 */
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { load } from 'js-yaml'
+import { dump, load } from 'js-yaml'
 import { installerDigest } from '../../apps/desktop/src/updates/release-manifest.ts'
 
-const [directory, tag, target] = process.argv.slice(2)
-if (!directory || !/^v\d+\.\d+\.\d+$/u.test(tag) || !['mac-arm64', 'mac-x64', 'win-x64'].includes(target)) {
-  throw new Error('需要提供桌面产物目录、正式版标签和目标架构')
+const [directory, tag, target, mode] = process.argv.slice(2)
+if (!directory || !/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(tag)
+  || !['mac-arm64', 'mac-x64', 'win-x64'].includes(target) || (mode !== undefined && mode !== '--prepare')) {
+  throw new Error('需要提供桌面产物目录、正式版标签和目标架构，可选 --prepare 写入更新说明')
 }
+const changelog = await readFile(new URL('../../CHANGELOG.md', import.meta.url), 'utf8')
+const sections = changelog.split(/^##[ \t]+/mu).slice(1).filter(section => section.split('\n', 1)[0].trim() === tag)
+if (sections.length !== 1) throw new Error(`CHANGELOG.md 必须有且只有一个 ## ${tag} 章节`)
+const releaseNotes = sections[0].split(/\r?\n/u)
+  .filter(line => line.startsWith('- '))
+  .map(line => line.slice(2).replace(/\[([^\]]+)\]\([^)]+\)/gu, '$1').replaceAll('`', '').trim())
+  .filter(Boolean).join('\n')
+if (!releaseNotes) throw new Error(`CHANGELOG.md 的 ${tag} 缺少以 "- " 开头的更新说明`)
+
 const version = tag.slice(1)
 const stem = `zhengshuyun-harness-${version}-${target}`
 const windows = target === 'win-x64'
 const payload = `${stem}.${windows ? 'exe' : 'zip'}`
 const channel = windows ? 'stable.yml' : 'stable-mac.yml'
-const metadata = load(await readFile(join(directory, channel), 'utf8'))
+const path = join(directory, channel)
+const metadata = load(await readFile(path, 'utf8'))
 const entry = metadata?.files?.[0]
 if (metadata?.version !== version || metadata.path !== payload || !Array.isArray(metadata.files)
   || metadata.files.length !== 1 || entry?.url !== payload) {
@@ -29,4 +40,9 @@ for (const name of required) {
   const file = await stat(join(directory, name))
   if (!file.isFile() || !file.size) throw new Error(`缺少有效的 ${name}`)
 }
-console.log(`${target} 更新包与 ${channel} 一致`)
+if (mode === '--prepare') {
+  await writeFile(path, dump({ ...metadata, releaseNotes }, { lineWidth: -1 }))
+} else if (metadata.releaseNotes !== releaseNotes) {
+  throw new Error(`${channel} 的更新说明与 CHANGELOG.md 的 ${tag} 不一致`)
+}
+console.log(`${target} 更新包和 ${tag} 更新说明已核对：${channel}`)
