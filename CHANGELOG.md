@@ -2,7 +2,12 @@
 
 ## 未发布
 
-- 1.3.2 及更早版本需要从[官网](https://zhengshuyun.com/harness)手动安装一次新版。 此后可在应用内更新，下载和安装前可查看本次更新内容。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.4/zhengshuyun-signed-updates/guide.zh.md)。
+## v1.4.0
+
+### 2026-12-19
+
+- 使用 1.3.2 及更早版本的用户，请从[整数云官网](https://zhengshuyun.com/harness)手动安装一次新版。即使旧版显示「已是最新版」，也需要手动升级。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.4/zhengshuyun-signed-updates/guide.zh.md)。
+- 从 1.4.0 起，Windows 和 macOS 可在应用内更新。发现新版本后，可先查看更新内容，再确认下载。下载完成后选择「安装并重启」或「稍后更新」。
 - 内置 DeepSeek Harness 升级至 0.3.0-rc.4。Bash 工具可省略 `description` 参数。
 - macOS 和 Windows 默认开启「自动电脑操作」，保留用户已设置的开关和授权。可在「插件 → 内置插件配置」中关闭。应用投屏新增虚拟指针，应用访问和系统输入授权请求在无人响应时默认 30 秒后超时。详见[升级指南](docs/upgrade-guide/v0.3.0-rc.2/cua-default-enabled/guide.zh.md)。
 - 内置「聊天」模式只允许调用网页搜索和抓取工具，具体取决于已配置的服务。使用「整数云 AI 图片」生图或改图时，请切换到「标准」模式。
