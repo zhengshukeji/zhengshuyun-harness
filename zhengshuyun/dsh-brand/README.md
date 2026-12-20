@@ -8,8 +8,6 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-On desktop, **Settings → Remote connection** opens the same workspace in the default browser or copies a sign-in link for another browser on this computer. The plugin calls `remoteConnection.loginUrl()` only on click and accepts only links to `127.0.0.1`. The link grants full access. Keep it private, leave the desktop app running, and get a new link after restarting the app. This setting does not enable LAN access.
-
 The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
 
 ## Install

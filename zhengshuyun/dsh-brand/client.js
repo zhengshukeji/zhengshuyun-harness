@@ -9,7 +9,6 @@ import {
   resolveDesktopUpdates, createSignedUpdateOperations, createDesktopUpdateOperations, DesktopUpdateDialog,
   DesktopVersionRow, DesktopUpdateRow, DesktopUpdateRailShortcut,
 } from './client/updates.js'
-import { DesktopRemoteConnection } from './client/remote.js'
 import './client/styles.css'
 
 export const inject = ['slots', 'locale']
@@ -35,13 +34,6 @@ export function apply(ctx) {
     }, DesktopVersionRow))
   }
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
-  ctx.inject(['remote', 'remote.remoteConnection'], scope => {
-    scope.slots.inject('settings.section', () => scope.slots.register({
-      name: 'settings.section', id: 'remote-connection', order: 25, locale: accountLocale,
-      label: () => scope.locale.bind(accountLocale)('remoteConnection'),
-      inject: () => ({ loginUrl: () => scope.remote.remoteConnection.loginUrl() }),
-    }, DesktopRemoteConnection))
-  })
   const nativeUpdates = resolveDesktopUpdates()
   let openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
   const updateHint = createSnapshotStore(undefined)
