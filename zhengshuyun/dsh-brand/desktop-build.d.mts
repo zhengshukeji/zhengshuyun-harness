@@ -28,7 +28,10 @@ export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | '
 /** @param env - 构建环境。 @returns 已选择的品牌，未设置时返回 undefined。 */
 export function resolveDesktopBrand(env: NodeJS.ProcessEnv): typeof desktopBrand | undefined
 
-/** @param manifest - 需要解析整数云插件的桌面 CLI 清单。 @returns 含品牌插件依赖的清单。 */
+/** @returns 从当前源码构建的整数云客户端入口路径。 */
+export function buildDesktopBrandClient(): string
+
+/** 构建客户端。@param manifest - 需要解析整数云插件的桌面 CLI 清单。 @returns 含品牌插件依赖的清单。 */
 export function withDesktopBrandDependency<T extends { readonly dependencies?: Readonly<Record<string, string>> }>(manifest: T): T
 
 /**

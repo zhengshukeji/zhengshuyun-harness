@@ -8,11 +8,15 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
+On desktop, **Settings → Remote connection** opens the same workspace in the default browser or copies a sign-in link for another browser on this computer. The plugin calls `remoteConnection.loginUrl()` only on click and accepts only links to `127.0.0.1`. The link grants full access. Keep it private, leave the desktop app running, and get a new link after restarting the app. This setting does not enable LAN access.
+
 The sidebar’s **Toolbox** links to **Skills marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
 
 ## Install
 
 The branding bundle ships with Integer Cloud desktop updates. Its manifest sets no DeepSeek Harness version limit. Desktop sign-in and model settings require a build from this repository. Run `pnpm pack` in this directory to build `zhengshuyun-dsh-brand-0.1.0.tgz`.
+
+The [client.js](client.js) entry registers features. [client/](client/) contains the components, styles, and translations. After installing the repository dependencies, run `pnpm run build` in this directory to generate `lib/client.js` on its own. Desktop development startup, desktop packaging, and `pnpm pack` build this file automatically.
 
 In the Web or desktop workspace, open Plugins in the sidebar, select Add plugin, enter the archive's absolute path, and select Enable now. You can also install from the command line.
 

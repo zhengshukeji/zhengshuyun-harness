@@ -6,10 +6,14 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
+    "./client": "./lib/client.js",
     "./provider-policy": "./provider-policy.mjs"
   },
-  "files": ["index.js", "client.js", "desktop-updates.mjs", "desktop-update-download.mjs", "logto.mjs", "models.mjs", "provider-policy.mjs", "identity.mjs", "cordis.patch.yml", "macos/welcome.svg"],
+  "scripts": {
+    "build": "node build-client.mjs",
+    "prepack": "node build-client.mjs"
+  },
+  "files": ["index.js", "lib/client.js", "desktop-updates.mjs", "desktop-update-download.mjs", "logto.mjs", "models.mjs", "provider-policy.mjs", "identity.mjs", "cordis.patch.yml", "macos/welcome.svg"],
   "dependencies": {
     "semver": "^7.8.5"
   },

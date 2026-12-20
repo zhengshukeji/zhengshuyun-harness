@@ -48,8 +48,19 @@ export function resolveDesktopBrand(env) {
   return desktopBrand
 }
 
-/** @param {{ dependencies?: Record<string, string> }} manifest 需要解析整数云插件的桌面 CLI 清单。 */
+/** @returns {string} 从当前源码构建的整数云客户端入口路径。 */
+export function buildDesktopBrandClient() {
+  execFileSync(process.execPath, [fileURLToPath(new URL('./build-client.mjs', import.meta.url))], { stdio: 'inherit' })
+  return fileURLToPath(new URL('./lib/client.js', import.meta.url))
+}
+
+/**
+ * 开发版和安装包共用客户端构建及插件清单。
+ * @param {{ dependencies?: Record<string, string> }} manifest - 需要解析整数云插件的桌面 CLI 清单。
+ * @returns 含品牌插件依赖的清单。
+ */
 export function withDesktopBrandDependency(manifest) {
+  buildDesktopBrandClient()
   const dependencies = { ...manifest.dependencies }
   for (const { directory, packageName } of desktopBrand.bundles) {
     const { name, version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
@@ -102,6 +113,8 @@ export function stageDesktopBrand(modules, target) {
     execFileSync('/usr/bin/xcrun', ['python3', build, '--arch', target.arch === 'x64' ? 'x86_64' : 'arm64',
       '--output-directory', output], { stdio: 'inherit' })
   }
+  const cliManifest = join(modules, '@deepseek-ai', 'dsh', 'package.json')
+  const configured = withDesktopBrandDependency(JSON.parse(readFileSync(cliManifest, 'utf8')))
   for (const { directory, packageName } of desktopBrand.bundles) {
     const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
     for (const file of ['package.json', ...manifest.files]) {
@@ -110,7 +123,5 @@ export function stageDesktopBrand(modules, target) {
       copyFileSync(join(directory, file), target)
     }
   }
-  const cliManifest = join(modules, '@deepseek-ai', 'dsh', 'package.json')
-  const configured = withDesktopBrandDependency(JSON.parse(readFileSync(cliManifest, 'utf8')))
   writeFileSync(cliManifest, `${JSON.stringify(configured, undefined, 2)}\n`)
 }
