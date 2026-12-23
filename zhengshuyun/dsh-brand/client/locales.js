@@ -3,12 +3,12 @@ export const locale = 'zhengshuyunBrand'
 export const messages = {
   zh: {
     name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
-    skills: '技能市场', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
+    extensionMarket: '扩展市场', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
     softwareCustomization: '定制服务',
   },
   en: {
     name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
-    skills: 'Skills marketplace', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
+    extensionMarket: 'Extension marketplace', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
     softwareCustomization: 'Custom services',
   },
 }

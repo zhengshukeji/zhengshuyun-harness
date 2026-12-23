@@ -7,7 +7,7 @@ import {
 import { openExternal } from './ui.js'
 
 const toolboxLinks = [
-  { id: 'skills', url: 'https://zhengshuyun.com/tools/skills', icon: IconSkillOutlineRegular },
+  { id: 'extensionMarket', url: 'https://zhengshuyun.com/tools/market', icon: IconSkillOutlineRegular },
   { id: 'canvas', url: 'https://zhengshuyun.com/tools/canvas', icon: IconLayersOutlineRegular },
   { id: 'leaderboard', url: 'https://zhengshuyun.com/ai/leaderboard', icon: IconDataOutlineRegular },
   { id: 'toolboxHome', url: 'https://zhengshuyun.com/tools', icon: IconHubOutlineRegular, separatorBefore: true },
