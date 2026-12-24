@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 内置 DeepSeek Harness 升级至 0.3.0-rc.5。PowerShell 工具执行命令时可省略 `description` 参数。Bash 和 PowerShell 命令超时转入后台后，终端卡片不再误报「已完成」。
 - 侧栏「工具箱」中的「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」，点击可打开新页面。
 
 ## v1.4.2
