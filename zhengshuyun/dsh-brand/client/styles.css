@@ -142,7 +142,9 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   gap: 12px 14px;
   min-width: 0;
 }
-.zhengshuyun-account-profile-actions {
+.zhengshuyun-account-profile-actions,
+.zhengshuyun-account-wallet-actions,
+.zhengshuyun-account-key-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -189,7 +191,8 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.zhengshuyun-account-wallet-row {
+.zhengshuyun-account-wallet-row,
+.zhengshuyun-account-key-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -229,90 +232,38 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   height: 18px;
   margin: 2px 0;
 }
-.zhengshuyun-account-wallet-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  margin-inline-start: auto;
-}
 .zhengshuyun-account-topup { min-width: 72px; font-weight: 500; }
-.zhengshuyun-account-key-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.zhengshuyun-account-key-row { min-width: 0; }
+.zhengshuyun-account-key-info {
+  flex: 1 1 128px;
+  min-height: 42px;
+  align-content: center;
 }
-.zhengshuyun-account-key-row > button { flex: none; }
-.zhengshuyun-account-key-anchor { display: block; flex: 1; min-width: 0; }
-.zhengshuyun-account-key-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px 0 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
-    border-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
-}
-@media (hover: hover) {
-  .zhengshuyun-account-key-trigger:hover:not([aria-disabled='true']) {
-    background: var(--dsw-alias-interactive-bg-hover);
-    border-color: var(--dsw-alias-border-l3);
-  }
-}
-.zhengshuyun-account-key-trigger[aria-expanded='true'] {
-  background: var(--dsw-alias-interactive-bg-hover);
-  border-color: var(--dsw-alias-border-l4);
-}
-.zhengshuyun-account-key-trigger:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-.zhengshuyun-account-key-trigger[aria-disabled='true'] { cursor: default; opacity: 0.6; }
 .zhengshuyun-account-key-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .zhengshuyun-account-key-name[data-muted='true'] {
   color: var(--dsw-alias-label-tertiary);
   font-weight: 400;
 }
-.zhengshuyun-account-key-quota {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
 .zhengshuyun-account-key-amount {
   color: var(--dsw-alias-label-secondary);
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
-.zhengshuyun-account-key-chevron {
-  display: inline-flex;
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
+.zhengshuyun-account-key-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
-.zhengshuyun-account-key-menu { overflow-wrap: anywhere; }
+.zhengshuyun-account-key-trigger[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
+.zhengshuyun-account-key-trigger[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+.zhengshuyun-account-key-menu[role='menu'] {
+  min-width: min(280px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+}
 .zhengshuyun-account-key-option {
   display: flex;
   align-items: baseline;

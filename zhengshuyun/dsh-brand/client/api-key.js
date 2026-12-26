@@ -1,6 +1,6 @@
 /** API Key 列表、切换和模型状态。 */
 import { createElement, useEffect, useRef, useState } from 'react'
-import { Button, Menu, Modal, Tag, IconChevronsUpDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, Modal, Tag, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestAccount } from './account-operations.js'
 import { openExternal, AccountAlert } from './ui.js'
 
@@ -128,16 +128,13 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
 
   const keyLoading = view === undefined && loading
   const switching = busy === 'key'
-  const quotaBalance = selected?.id === current?.id ? selected?.quotaBalance : undefined
-  const limitedBalance = typeof quotaBalance === 'string'
-    ? formatCurrency(quotaBalance, 'CNY')
-    : undefined
-  const unlimited = quotaBalance === null
   const switchErrorText = switchError
     && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
   const dismissSwitchError = () => setSwitchError(undefined)
   const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
   const detail = reason(selected)
+  const balance = selected?.id === current?.id ? quotaText(selected) : undefined
+  const showBalance = !switching && !keyLoading && balance !== undefined && (!detail || selected?.quotaBalance !== null)
   const modelMessage = {
     retry: 'modelRetry', key: 'selectedKeyUnavailable', 'no-models': 'noModels',
     balance: 'modelBalance', quota: 'modelQuota', 'select-model': 'selectModel',
@@ -146,47 +143,42 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
     createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('apiKey')),
     createElement('div', { className: 'zhengshuyun-account-card' },
       createElement('div', { className: 'zhengshuyun-account-key-row' },
-        createElement(Menu, {
-          open, portal: true, align: 'start', minWidthFromAnchor: true, autoFocus: !loading,
-          className: 'zhengshuyun-account-key-anchor',
-          listClassName: 'zhengshuyun-account-key-menu',
-          items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
-          selectedId: current && keyId(current),
-          anchor: createElement('button', {
-            type: 'button',
-            ref: keyTrigger,
-            className: 'zhengshuyun-account-key-trigger',
-            'aria-haspopup': 'menu',
-            'aria-expanded': open,
-            'aria-disabled': !!busy || keyLoading,
-            onClick: () => {
-              if (busy || keyLoading) return
-              if (!open) reload()
-              setOpen(!open)
-            },
-          },
-            createElement('span', {
-              className: 'zhengshuyun-account-key-name',
-              'data-muted': switching || keyLoading || current === undefined,
-            }, name),
-            detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail),
-            !switching && !keyLoading && limitedBalance !== undefined && createElement('span', {
-              className: 'zhengshuyun-account-key-quota', title: t('keyBalance'),
-            },
-              createElement('span', null, t('keyBalance')),
-              createElement('span', { className: 'zhengshuyun-account-key-amount' }, limitedBalance),
-            ),
-            !switching && !keyLoading && unlimited && !detail && createElement(Tag, { tone: 'outline' }, t('unlimitedKey')),
-            createElement('span', { className: 'zhengshuyun-account-key-chevron', 'aria-hidden': true },
-              createElement(IconChevronsUpDownOutlineRegular, { size: 14 })),
+        createElement('div', { className: 'zhengshuyun-account-identity zhengshuyun-account-key-info', 'aria-live': 'polite' },
+          createElement('div', {
+            className: 'zhengshuyun-account-title zhengshuyun-account-key-name',
+            'data-muted': switching || keyLoading || current === undefined,
+          }, name, detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail)),
+          showBalance && createElement('div', { className: 'zhengshuyun-account-contact' },
+            t('keyBalance'), ' ', createElement('span', { className: 'zhengshuyun-account-key-amount' }, balance),
           ),
-          onClose: () => setOpen(false),
-          onSelect: id => { if (!busy && !loading) void select(id) },
-        }),
-        (view?.links?.keyUrl ?? manageKeyUrl) && createElement(Button, {
-          variant: 'outline',
-          onClick: () => openExternal(view?.links?.keyUrl ?? manageKeyUrl),
-        }, t('manageKey')),
+        ),
+        createElement('div', { className: 'zhengshuyun-account-key-actions' },
+          createElement(Menu, {
+            open, portal: true, align: 'end', autoFocus: !loading,
+            listClassName: 'zhengshuyun-account-key-menu',
+            items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
+            selectedId: current && keyId(current),
+            anchor: createElement(Button, {
+              variant: 'outline',
+              ref: keyTrigger,
+              className: 'zhengshuyun-account-key-trigger',
+              'aria-haspopup': 'menu',
+              'aria-expanded': open,
+              'aria-disabled': !!busy || keyLoading,
+              onClick: () => {
+                if (busy || keyLoading) return
+                if (!open) reload()
+                setOpen(!open)
+              },
+            }, t('switchKey'), createElement(IconChevronDownOutlineRegular, { size: 14, 'aria-hidden': true })),
+            onClose: () => setOpen(false),
+            onSelect: id => { if (!busy && !loading) void select(id) },
+          }),
+          (view?.links?.keyUrl ?? manageKeyUrl) && createElement(Button, {
+            variant: 'outline',
+            onClick: () => openExternal(view?.links?.keyUrl ?? manageKeyUrl),
+          }, t('manageKey')),
+        ),
       ),
       switchError && !needsSignIn && createElement('div', {
         onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
