@@ -2,7 +2,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { locale, messages, accountLocale, accountMessages } from './client/locales.js'
 import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
-import { SidebarShortcuts } from './client/toolbox.js'
+import { registerToolbox } from './client/toolbox.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection } from './client/account.js'
 import { registerManagedProviders } from './client/providers.js'
@@ -21,8 +21,7 @@ export function apply(ctx) {
     }))
   ctx.slots.inject('conversation.hero.brand.mark', () =>
     ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
-  ctx.slots.inject('sidebar.footer.action', () =>
-    ctx.slots.register({ name: 'sidebar.footer.action', id: 'zhengshuyun-toolbox', locale }, SidebarShortcuts))
+  registerToolbox(ctx)
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
   const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__
   if (typeof desktopVersion === 'string') {

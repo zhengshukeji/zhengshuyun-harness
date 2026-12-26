@@ -5,11 +5,19 @@ export const messages = {
     name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
     extensionMarket: '扩展市场', canvas: '无限画布', leaderboard: '模型榜单', toolboxHome: '全部工具',
     softwareCustomization: '定制服务',
+    extensionMarketDescription: '查找插件、技能与安装指南',
+    canvasDescription: '生成和编辑图片，整理素材',
+    leaderboardDescription: '对比模型得分与任务成本',
+    softwareCustomizationDescription: '软件定制、系统集成与 AI 应用开发',
   },
   en: {
     name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
     extensionMarket: 'Extension marketplace', canvas: 'Infinite Canvas', leaderboard: 'Model leaderboard', toolboxHome: 'All tools',
     softwareCustomization: 'Custom services',
+    extensionMarketDescription: 'Browse plugins, skills, and installation guides.',
+    canvasDescription: 'Generate, edit, and organize images on one canvas.',
+    leaderboardDescription: 'Compare model scores and cost per task.',
+    softwareCustomizationDescription: 'Explore custom software development and AI integration for your business.',
   },
 }
 

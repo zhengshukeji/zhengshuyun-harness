@@ -3,7 +3,7 @@
 ## 未发布
 
 - 内置 DeepSeek Harness 升级至 0.3.0-rc.5。PowerShell 工具执行命令时可省略 `description` 参数。Bash 和 PowerShell 命令超时转入后台后，终端卡片不再误报「已完成」。
-- 侧栏「工具箱」移至「设置」上方，其中的「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」，点击可打开新页面。
+- 侧栏「工具箱」改为独立页面，默认位于「自动化任务」和「更多」之间。原「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」。
 - 整数云账号托管的模型提供商移至「添加模型提供商」下方。使用自定义侧栏入口或模型卡片配置的用户，请按[升级指南](docs/upgrade-guide/v0.3.0-rc.5/zhengshuyun-desktop-plugins/guide.zh.md)调整插件和配置。
 - 未签名的安装包和跳过公证的 Mac 安装包检查更新时打开[官网下载页](https://zhengshuyun.com/harness)。正式版继续在应用内更新。
 

@@ -6,6 +6,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import * as store from '@deepseek-ai/dsh-client-store'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fireEvent, screen } from '@testing-library/react'
 import * as react from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -137,17 +138,32 @@ it('refreshes the key menu on reopening and displays key names without masked va
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
 })
 
-it('keeps the toolbox available when the sidebar collapses', async () => {
+it('registers the toolbox as a sidebar panel with five external links', async () => {
   const client = await accountRuntime()
-  await client.declare({ 'sidebar.footer.action': { kind: 'list', scope: 'root' } })
+  await client.declare({
+    'sidebar.panellist': { kind: 'list', scope: 'root' },
+    main: { kind: 'keyed', scope: 'root' },
+  })
   await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
-  const footer = client.renderSlot('sidebar.footer.action', { wide: true })
-  expect(footer.view.getByRole('button', { name: '工具箱' }).textContent).toBe('工具箱')
-  footer.update({ wide: false })
-  const button = footer.view.getByRole('button', { name: '工具箱' })
-  expect(button.textContent).toBe('')
-  fireEvent.click(button)
-  expect(await screen.findByRole('menuitem', { name: '扩展市场' })).toBeTruthy()
+  const entryKey = 'zhengshuyun-toolbox'
+  const panel = client.slots.entries('sidebar.panellist').find(entry => entry.options.id === entryKey)
+  expect(resolveSlotLabel(panel?.options.label)).toBe('工具箱')
+  const { view } = client.renderSlot('main', {}, { entryKey })
+  expect(view.getByText('工具箱')).toBeTruthy()
+  const links = [
+    ['扩展市场', 'https://zhengshuyun.com/tools/market'],
+    ['无限画布', 'https://zhengshuyun.com/tools/canvas'],
+    ['模型榜单', 'https://zhengshuyun.com/ai/leaderboard'],
+    ['全部工具', 'https://zhengshuyun.com/tools'],
+    ['定制服务', 'https://zhengshuyun.com/software'],
+  ] as const
+  expect(view.getAllByRole('link')).toHaveLength(links.length)
+  for (const [name, href] of links) {
+    const link = view.getByRole('link', { name })
+    expect(link.getAttribute('href')).toBe(href)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')?.split(/\s+/u)).toContain('noreferrer')
+  }
 })
 
 it.each([undefined, '1.4.0'])('hides both channel controls only for an installed version (%s)', async (version) => {
