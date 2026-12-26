@@ -90,8 +90,8 @@ describe('Windows token signing', () => {
       expect(unsigned.publish).toBeNull()
       for (const build of [config, unsigned]) {
         expect(build.extraMetadata).toHaveProperty('dshDesktopBrand', {
-          name: '整数云', englishName: 'Integer Cloud', homeDirectoryName: '.zhengshuyun-harness',
-          protocol: 'zhengshuyun-harness', downloadUrl: 'https://zhengshuyun.com/harness',
+          name: '整数云', homeDirectoryName: '.zhengshuyun-harness',
+          protocol: 'zhengshuyun-harness',
         })
       }
       expect(unsigned.win.forceCodeSigning).toBe(false)

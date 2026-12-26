@@ -23,21 +23,21 @@ export function apply(ctx) {
     ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
   registerToolbox(ctx)
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
-  const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__
-  if (typeof desktopVersion === 'string') {
+  const desktop = window.__ZHENGSHUYUN_DESKTOP__
+  if (typeof desktop?.version === 'string') {
     const name = 'settings.general.group.updates.item'
     ctx.slots.inject(name, function* () {
-      // 安装包只用稳定通道，同时隐藏下拉框和连点版本号解锁入口。
+      // 隐藏通道选择和连点版本号解锁入口。
       yield ctx.slots.register({ name, id: 'desktop-update-channel', priority: -1, order: 100 }, () => null)
       yield ctx.slots.register({
         name, id: 'current-version', priority: -1, order: 101, locale: 'settings',
-        inject: () => ({ version: desktopVersion }),
+        inject: () => ({ version: desktop.version }),
       }, DesktopVersionRow)
     })
   }
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
   registerManagedProviders(ctx)
-  const nativeUpdates = resolveDesktopUpdates()
+  const nativeUpdates = desktop?.updates ? resolveDesktopUpdates() : undefined
   const openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
   const account = createSnapshotStore({ status: 'loading' })
   const action = createSnapshotStore({})

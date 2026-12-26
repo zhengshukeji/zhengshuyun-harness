@@ -2,20 +2,18 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { appDownloadUrl, appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
+import { appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
 
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
   releaseAppId: 'com.zhengshuyun.harness',
   name: appName,
-  englishName: 'Integer Cloud',
   protocol: appProtocol,
   homeDirectoryName: '.zhengshuyun-harness',
   windowsPackageName: appProtocol,
   // 固定 1.3.2 的 NSIS 卸载注册表项，避免改用正式应用 ID 后出现第二条记录。
   windowsInstallerGuid: 'c745ea2d-8397-55ec-9b71-bd8fc9024726',
   windowsCommandOwnerKey: 'Software\\ZhengshuyunHarness\\Command',
-  downloadUrl: appDownloadUrl,
   bundles: [
     { packageName: '@zhengshuyun/dsh-brand', directory: import.meta.dirname },
     { packageName: '@zhengshuyun/dsh-image', directory: join(import.meta.dirname, '../dsh-image/') },
@@ -38,10 +36,6 @@ export function resolveDesktopBrand(env) {
   const name = env.DSH_DESKTOP_BRAND
   if (name === undefined) return undefined
   if (name !== desktopBrand.id) throw new Error(`desktop package: unknown DSH_DESKTOP_BRAND ${name}`)
-  if (desktopBrand.downloadUrl !== undefined) {
-    const url = URL.parse(desktopBrand.downloadUrl)
-    if (url?.protocol !== 'https:' || url.username || url.password) throw new Error('desktop package: 整数云下载页必须是 HTTPS URL')
-  }
   return desktopBrand
 }
 

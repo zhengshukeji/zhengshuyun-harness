@@ -3,7 +3,7 @@ import type { DesktopLocale } from '../locale.ts'
 
 /**
  * @param brand - 安装包清单中的桌面品牌字段。
- * @returns 主进程可以使用的品牌、数据目录、协议和下载地址。
+ * @returns 主进程可以使用的品牌、数据目录和协议。
  */
 export function readPackagedBrand(brand: unknown) {
   if (typeof brand !== 'object' || brand === null
@@ -16,8 +16,6 @@ export function readPackagedBrand(brand: unknown) {
     name: brand.name,
     homeDirectoryName: brand.homeDirectoryName,
     protocol: brand.protocol,
-    englishName: 'englishName' in brand && typeof brand.englishName === 'string' ? brand.englishName : undefined,
-    downloadUrl: 'downloadUrl' in brand && typeof brand.downloadUrl === 'string' ? brand.downloadUrl : undefined,
   }
 }
 

@@ -70,7 +70,7 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
-  let brandDownloadUrl: string | undefined
+  let packagedBrand = false
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -287,8 +287,8 @@ const harness = await vi.hoisted(async () => {
     packageChannel: undefined as string | undefined,
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
-    get brandDownloadUrl() { return brandDownloadUrl },
-    set brandDownloadUrl(value: string | undefined) { brandDownloadUrl = value },
+    get packagedBrand() { return packagedBrand },
+    set packagedBrand(value: boolean) { packagedBrand = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -323,7 +323,7 @@ const harness = await vi.hoisted(async () => {
       policyBlocked = deferred()
       harness.packageChannel = undefined
       embeddedPolicy = undefined
-      brandDownloadUrl = undefined
+      packagedBrand = false
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -377,16 +377,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
       return Promise.resolve(JSON.stringify({
-        dshDesktopAppId: harness.brandDownloadUrl === undefined ? 'com.deepseek.dsh' : 'com.zhengshuyun.harness',
+        dshDesktopAppId: harness.packagedBrand ? 'com.zhengshuyun.harness' : 'com.deepseek.dsh',
         dshMandatoryUpdatePolicy: harness.embeddedPolicy,
         dshDesktopUpdateChannel: harness.packageChannel,
-        dshDesktopBrand: harness.brandDownloadUrl === undefined ? undefined : {
+        dshDesktopBrand: harness.packagedBrand ? {
           name: '整数云',
-          englishName: 'Integer Cloud',
           homeDirectoryName: '.zhengshuyun-harness',
           protocol: 'zhengshuyun-harness',
-          downloadUrl: harness.brandDownloadUrl,
-        },
+        } : undefined,
       }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
@@ -1637,26 +1635,23 @@ describe('desktop main startup', () => {
     ])
   })
 
-  it('opens the Integer Cloud download page from the packaged application menu', async () => {
+  it('omits update commands from the Integer Cloud menu without a feed', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.stubEnv('DSH_HOME', undefined)
     vi.spyOn(harness.app, 'getLocale').mockReturnValue('zh-CN')
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['zh-CN'])
-    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.packagedBrand = true
     await import('../src/main.ts')
     await harness.preparing.promise
     expect(process.env.DSH_HOME).toBe(join(harness.app.getPath('home'), '.zhengshuyun-harness'))
     expect(harness.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('zhengshuyun-harness')
     const items = applicationMenuItems()
     expect(items.map(item => item.label)).not.toContain(zh.checkUpdatesMenu)
-    const open = items.find(item => item.label === '查看整数云下载页')?.click as (() => void) | undefined
-    expect(open).toBeDefined()
-    open?.()
-    expect(harness.openExternal).toHaveBeenCalledWith(harness.brandDownloadUrl)
+    expect(items.map(item => item.label)).not.toContain('查看整数云下载页')
   })
 
   it('uses the packaged brand in both Windows tray commands', async () => {
-    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.packagedBrand = true
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['zh-CN'])
     await readyWorkspace()
 
@@ -1665,15 +1660,15 @@ describe('desktop main startup', () => {
     ])
   })
 
-  it.each(['darwin', 'win32'] as const)('opens the download page directly for an Integer Cloud build without an update feed on %s', async (platform) => {
+  it.each(['darwin', 'win32'] as const)('skips manual checks for an Integer Cloud build without an update feed on %s', async (platform) => {
     vi.stubGlobal('process', { ...process, platform, resourcesPath: harness.app.getPath('userData') })
     vi.stubEnv('DSH_HOME', harness.app.getPath('userData'))
-    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.packagedBrand = true
     const request = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', request)
     await readyForUpdate()
     await invoke(DESKTOP_IPC.updatesOpen, 'app')
-    expect(harness.openExternal).toHaveBeenCalledExactlyOnceWith(harness.brandDownloadUrl)
+    expect(harness.openExternal).not.toHaveBeenCalled()
     expect(request).not.toHaveBeenCalled()
     expect(harness.updateCheck).not.toHaveBeenCalled()
     expect(harness.updateDownload).not.toHaveBeenCalled()
@@ -1690,7 +1685,7 @@ describe('desktop main startup', () => {
       version: '1', updates: { channel: 'nightly', channelUnlocked: true },
     }))
     writeFileSync(join(resourcesPath, 'app-update.yml'), 'provider: generic\nchannel: stable\n')
-    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.packagedBrand = true
     await readyForUpdate()
     const items = applicationMenuItems()
     const check = items.find(item => item.label === en.checkUpdatesMenu)?.click as (() => void) | undefined
@@ -1975,7 +1970,7 @@ describe('desktop main startup', () => {
     const resourcesPath = harness.app.getPath('userData')
     vi.stubGlobal('process', { ...process, platform: windows ? 'win32' : 'darwin', arch: windows ? 'x64' : 'arm64', resourcesPath })
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([language])
-    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    harness.packagedBrand = true
     vi.stubEnv('DSH_HOME', resourcesPath)
     writeFileSync(join(resourcesPath, 'app-update.yml'), 'provider: generic\nchannel: stable\n')
     const host = await readyForUpdate()

@@ -17,10 +17,14 @@ const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/d
 
 usePinnedBrowserLanguages('zh-CN')
 
-function desktopBrand(fetch: (path: string) => Response | Promise<Response>, updates?: object, version?: string): Plugin {
+function desktopBrand(
+  fetch: (path: string) => Response | Promise<Response>,
+  updates?: object,
+  desktop?: { version: string; updates: boolean },
+): Plugin {
   const load = vi.fn<(bundle: { factory(require: (name: keyof typeof modules) => object): Plugin }) => void>()
   runInNewContext(bundle, {
-    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates }, __ZHENGSHUYUN_DESKTOP_VERSION__: version },
+    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates }, __ZHENGSHUYUN_DESKTOP__: desktop },
     location: new URL('dsh-app://app/'), document, fetch, AbortController, console,
   })
   return load.mock.calls[0]![0].factory(name => modules[name])
@@ -166,7 +170,7 @@ it('registers the toolbox as a sidebar panel with five external links', async ()
   }
 })
 
-it.each([undefined, '1.4.0'])('hides both channel controls only for an installed version (%s)', async (version) => {
+it.each([false, true])('hides channel controls and follows desktop update availability (%s)', async (updates) => {
   const client = await accountRuntime()
   const name = 'settings.general.group.updates.item'
   await client.declare({ [name]: { kind: 'list', scope: 'root' } })
@@ -180,12 +184,12 @@ it.each([undefined, '1.4.0'])('hides both channel controls only for an installed
       })
     },
   })
-  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open: vi.fn() }, version))
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open: vi.fn() }, { version: '1.4.0', updates }))
   const { view } = client.renderSlot(name, {})
-  expect(view.queryByText('通道选择') !== null).toBe(version === undefined)
-  expect(view.queryByText('解锁通道') !== null).toBe(version === undefined)
-  if (version !== undefined) expect(view.getByText('当前版本：' + version)).toBeTruthy()
-  expect(view.getByRole('button', { name: '检查更新' })).toBeTruthy()
+  expect(view.queryByText('通道选择')).toBeNull()
+  expect(view.queryByText('解锁通道')).toBeNull()
+  expect(view.getByText('当前版本：1.4.0')).toBeTruthy()
+  expect(view.queryByRole('button', { name: '检查更新' }) !== null).toBe(updates)
 })
 
 it('opens the native updater from the account menu and general settings', async () => {
@@ -195,7 +199,7 @@ it('opens the native updater from the account menu and general settings', async 
     'settings.general.group.updates.item': { kind: 'list', scope: 'root' },
   })
   const open = vi.fn(() => Promise.resolve())
-  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open }))
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open }, { version: '1.4.0', updates: true }))
   const { view } = client.renderSlot('settings.launcher', { wide: true, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
   fireEvent.click(await view.findByRole('button', { name: '未登录' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: '检查更新' }))

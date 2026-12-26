@@ -83,14 +83,13 @@ export function apply(ctx) {
     void initializeMarket(ctx).catch(error => ctx.logger.warn('整数云插件索引初始化失败，下次启动时重试', error))
   }))
   const isDesktopHost = process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected
-  // 打包版的桌面外壳通过 DSH_CLIENT_VERSION 将安装版本传给 Host。
-  const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'
-    ? process.env.DSH_CLIENT_VERSION
-    : undefined
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
-    if (desktopVersion !== undefined) {
-      table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_VERSION__', value: desktopVersion })
+    if (isDesktopHost) {
+      table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP__', value: {
+        version: process.env.DSH_CLIENT_VERSION,
+        updates: process.env.DSH_ZHENGSHUYUN_UPDATES === '1',
+      } })
     }
   })
   if (!isDesktopHost) return

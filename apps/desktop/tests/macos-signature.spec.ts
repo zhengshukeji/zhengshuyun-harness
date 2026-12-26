@@ -98,8 +98,8 @@ describe('desktop macOS release signature', () => {
   })
 
   const desktopBrand = {
-    name: '整数云', englishName: 'Integer Cloud', homeDirectoryName: '.zhengshuyun-harness',
-    protocol: 'zhengshuyun-harness', downloadUrl: 'https://zhengshuyun.com/harness',
+    name: '整数云', homeDirectoryName: '.zhengshuyun-harness',
+    protocol: 'zhengshuyun-harness',
   }
 
   it.each(['arm64', 'x64'] as const)('uses the separate stable feed for a signed Zhengshuyun %s app', async (arch) => {
@@ -129,7 +129,7 @@ describe('desktop macOS release signature', () => {
   it.each([
     { DSH_DESKTOP_UNSIGNED: '1' },
     { DSH_DESKTOP_MACOS_SKIP_NOTARIZATION: '1' },
-  ])('uses the download page for local Zhengshuyun build mode %o', async (mode) => {
+  ])('omits the update feed for local Zhengshuyun build mode %o', async (mode) => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
     const config = createElectronBuilderConfig({
       ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun', ...mode,

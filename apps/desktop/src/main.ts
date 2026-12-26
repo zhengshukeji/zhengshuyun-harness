@@ -434,6 +434,7 @@ async function main(): Promise<void> {
     desktopBrandName = brand.name
     if (!process.env.DSH_HOME?.trim()) process.env.DSH_HOME = join(app.getPath('home'), brand.homeDirectoryName)
   }
+  const updatesEnabled = desktopBrandName === undefined || (packagedBrand && existsSync(join(process.resourcesPath, 'app-update.yml')))
   const defaultChannel = 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
   const desktopSettings = await readDesktopSettings(app.getPath('userData'), defaultChannel)
   void pruneCrashReports(app.getPath('logs'))
@@ -605,6 +606,7 @@ async function main(): Promise<void> {
         ...hostEnvironment,
         DSH_CLIENT_VERSION: packagedBrand ? app.getVersion() : desktopClientVersion(),
         DSH_ZHENGSHUYUN_PACKAGED: packagedBrand ? '1' : undefined,
+        DSH_ZHENGSHUYUN_UPDATES: packagedBrand && updatesEnabled ? '1' : undefined,
       },
       primaryRuntime,
       packageManager: resources,
@@ -800,8 +802,6 @@ async function main(): Promise<void> {
   if (packagedBrand && process.platform === 'win32' && 'dshDesktopAppId' in manifest && typeof manifest.dshDesktopAppId === 'string') {
     app.setAppUserModelId(manifest.dshDesktopAppId)
   }
-  const brandDownloadUrl = brand?.downloadUrl
-  const brandUpdateAvailable = packagedBrand && existsSync(join(process.resourcesPath, 'app-update.yml'))
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'), defaultChannel)
   const initialChannel = packagedBrand
     ? { kind: 'ready', channel: 'stable', unlocked: false, configVersion: '0' } as const
@@ -1123,7 +1123,7 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
-    await openUpdatePrompt()
+    if (updatesEnabled) await openUpdatePrompt()
   })
 
   let configurationPrompt: Promise<void> | undefined
@@ -1176,10 +1176,6 @@ async function main(): Promise<void> {
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
-    if (packagedBrand && !brandUpdateAvailable) {
-      if (!brandDownloadUrl) return Promise.reject(new Error('desktop: missing download URL'))
-      return shell.openExternal(brandDownloadUrl)
-    }
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1321,7 +1317,7 @@ async function main(): Promise<void> {
 
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting && (desktopBrandName === undefined || brandUpdateAvailable)) {
+    if (!quitting && updatesEnabled) {
       void updateSchedule.check().catch((error: unknown) => { console.error(error) })
     }
   }
@@ -1377,16 +1373,6 @@ async function main(): Promise<void> {
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
     : []
-  const updateMenuItems = (): MenuItemConstructorOptions[] => {
-    const current = currentDesktopLocale()
-    if (desktopBrandName === undefined || brandUpdateAvailable) {
-      return [{ label: current.messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } }]
-    }
-    if (brandDownloadUrl === undefined) return []
-    const englishName = brand?.englishName ?? desktopBrandName
-    return [{ label: current.id === 'zh-CN' ? `查看${desktopBrandName}下载页` : `${englishName} downloads`,
-      click: () => { void shell.openExternal(brandDownloadUrl).catch((error: unknown) => { console.error(error) }) } }]
-  }
   const quitMenuItem = (): MenuItemConstructorOptions => {
     const { messages } = currentDesktopLocale()
     switch (process.platform) {
@@ -1405,7 +1391,7 @@ async function main(): Promise<void> {
     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
     { type: 'separator' },
-    ...updateMenuItems(),
+    ...updatesEnabled ? [{ label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } }] : [],
     ...process.platform === 'darwin' || (process.platform === 'win32' && !packagedBrand)
       || (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE && process.getuid?.() !== 0)
       ? [{ label: currentDesktopLocale().messages.cliCommandMenu, click: () => { void commandManager.show() } }] : [],

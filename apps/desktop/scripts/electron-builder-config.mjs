@@ -136,10 +136,8 @@ export function createElectronBuilderConfig(
         productName,
         dshDesktopBrand: {
           name: brand.name,
-          englishName: brand.englishName,
           homeDirectoryName: brand.homeDirectoryName,
           protocol: brand.protocol,
-          downloadUrl: brand.downloadUrl,
         },
       }),
       ...(packagesWindows && brand !== undefined ? { name: brand.windowsPackageName } : {}),
