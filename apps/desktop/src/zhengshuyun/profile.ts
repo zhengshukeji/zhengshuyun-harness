@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CORE_SCHEMA, load, Type } from 'js-yaml'
-import { PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles, type ProfileManifest } from '@deepseek-ai/dsh-app-boot'
+import { PROFILE_PATCH_FILENAME, readProfileManifest, type ProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { DESKTOP_HOST_PACKAGE } from '../core-package-set.ts'
 
@@ -32,6 +32,7 @@ export function hasBundledBrand(runtime: string): boolean {
 }
 
 type DesktopProfile = ProfileManifest & {
+  zhengshuyunOptionalBundlesInitialized?: boolean
   zhengshuyunImageInitialized?: boolean
   zhengshuyunDshImageInitialized?: boolean
 }
@@ -91,7 +92,7 @@ async function migrateImagePatch(dir: string): Promise<void> {
 }
 
 /**
- * 在桌面配置锁内补齐品牌和联网插件，仅在首次配置时启用默认的可选插件。
+ * 在桌面配置锁内补齐品牌和联网插件，为新旧配置各启用一次默认的可选插件。
  * @param dir - 已初始化的桌面配置目录。
  * @param runtime - 内置运行时目录。
  * @param defaultBundles - 配置未声明插件列表时采用的默认列表。
@@ -107,9 +108,9 @@ export async function prepareZhengshuyunProfile(dir: string, runtime: string, de
   // 旧版内置插件停用后只剩初始化标记，手动安装的则还会留下依赖。
   const legacy = manifest.zhengshuyunImageInitialized === true || declared(LEGACY_IMAGE) || bundles.includes(LEGACY_IMAGE)
   const initialized = manifest.zhengshuyunDshImageInitialized === true
-  // 故障恢复会移除品牌插件，但保留图片插件的初始化标记，不能重新开启已停用的可选插件。
-  const firstSetup = addBrand && !initialized && !legacy
-  const defaults = firstSetup ? [ZHENGSHUYUN_WEB, ...INITIAL_OPTIONAL_BUNDLES] : [ZHENGSHUYUN_WEB]
+  // 单独记录这批插件的初始化状态，避免升级或恢复品牌插件时覆盖后续的停用选择。
+  const initializeDefaults = manifest.zhengshuyunOptionalBundlesInitialized !== true
+  const defaults = initializeDefaults ? [ZHENGSHUYUN_WEB, ...INITIAL_OPTIONAL_BUNDLES] : [ZHENGSHUYUN_WEB]
   const additions = defaults.filter(name => !bundles.includes(name) && bundled(runtime, name))
   if (additions.length) {
     // 与桌面 Host 一样，把内置默认值放在第三方插件的覆盖项之前。
@@ -117,23 +118,25 @@ export async function prepareZhengshuyunProfile(dir: string, runtime: string, de
     bundles.splice(index, 0, ...additions)
   }
 
-  if ((initialized && !legacy) || !bundled(runtime, ZHENGSHUYUN_IMAGE)) {
-    if (addBrand || additions.length) writeProfileBundles(dir, manifest, bundles)
-    return
-  }
+  const migrateImage = (!initialized || legacy) && bundled(runtime, ZHENGSHUYUN_IMAGE)
+  if (!addBrand && !additions.length && !initializeDefaults && !migrateImage) return
 
-  // 新版已有明确选择时优先保留，避免重复升级或回退后重新打开已停用的插件。
-  const current = initialized || declared(ZHENGSHUYUN_IMAGE) || bundles.includes(ZHENGSHUYUN_IMAGE)
-  const next = current
-    ? bundles.filter(name => name !== LEGACY_IMAGE)
-    : bundles.map(name => name === LEGACY_IMAGE ? ZHENGSHUYUN_IMAGE : name)
-  if (!current && !legacy) next.push(ZHENGSHUYUN_IMAGE)
-  const selected = next.filter((name, index) => name !== ZHENGSHUYUN_IMAGE || index === next.indexOf(name))
-  // 先迁移覆盖项，最后写入初始化标记。中途退出后再次运行不会重复添加插件。
-  await migrateImagePatch(dir)
-  delete manifest.dependencies?.[LEGACY_IMAGE]
-  delete manifest.zhengshuyunImageInitialized
-  manifest.zhengshuyunDshImageInitialized = true
+  let selected = bundles
+  if (migrateImage) {
+    // 新版已有明确选择时优先保留，避免重复升级或回退后重新打开已停用的插件。
+    const current = initialized || declared(ZHENGSHUYUN_IMAGE) || bundles.includes(ZHENGSHUYUN_IMAGE)
+    const next = current
+      ? bundles.filter(name => name !== LEGACY_IMAGE)
+      : bundles.map(name => name === LEGACY_IMAGE ? ZHENGSHUYUN_IMAGE : name)
+    if (!current && !legacy) next.push(ZHENGSHUYUN_IMAGE)
+    selected = next.filter((name, index) => name !== ZHENGSHUYUN_IMAGE || index === next.indexOf(name))
+    // 先迁移覆盖项，最后写入初始化标记。中途退出后再次运行不会重复添加插件。
+    await migrateImagePatch(dir)
+    delete manifest.dependencies?.[LEGACY_IMAGE]
+    delete manifest.zhengshuyunImageInitialized
+    manifest.zhengshuyunDshImageInitialized = true
+  }
+  manifest.zhengshuyunOptionalBundlesInitialized = true
   manifest.dsh = { ...manifest.dsh, profile: { ...manifest.dsh?.profile, bundles: selected } }
   await writeFileAtomic(join(dir, 'package.json'), JSON.stringify(manifest, undefined, 2) + '\n', { mode: 0o600 })
 }
