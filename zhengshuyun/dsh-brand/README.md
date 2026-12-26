@@ -8,7 +8,7 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-**Toolbox** opens a dedicated page after **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. The page links to **Extension marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
+[Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. Desktop also shows **Referral rewards** below **Toolbox**. Both links open in the default browser. If you unpin either entry, use **More** to open or pin it again. On Web, **Toolbox** opens in a new tab.
 
 ## Install
 

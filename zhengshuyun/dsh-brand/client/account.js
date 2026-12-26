@@ -10,7 +10,8 @@ import { requestAccount } from './account-operations.js'
 import { KeyCard } from './api-key.js'
 import { openExternal, AccountAlert } from './ui.js'
 
-const referralUrl = 'https://zhengshuyun.com/console/referral'
+/** 账号菜单与侧栏共用的邀请奖励页。 */
+export const referralUrl = 'https://zhengshuyun.com/console/referral'
 const docsUrl = 'https://zhengshuyun.com/docs'
 const contactUrl = 'https://zhengshuyun.com/contact'
 const aboutUrl = 'https://zhengshuyun.com/about'
@@ -133,9 +134,13 @@ export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSett
   )
 }
 
-function GiftIcon() {
+/**
+ * @param props - 侧栏传入图标尺寸，账号菜单默认使用 14 像素。
+ * @returns 邀请奖励的礼物图标。
+ */
+export function GiftIcon({ size = 14 }) {
   return createElement('svg', {
-    width: 14, height: 14, viewBox: '-.5 -.5 17 17', fill: 'none',
+    width: size, height: size, viewBox: '-.5 -.5 17 17', fill: 'none',
     'aria-hidden': true, strokeWidth: ICON_REGULAR_STROKE,
   }, createElement('path', {
     vectorEffect: 'non-scaling-stroke', stroke: 'currentColor', strokeLinejoin: 'round',

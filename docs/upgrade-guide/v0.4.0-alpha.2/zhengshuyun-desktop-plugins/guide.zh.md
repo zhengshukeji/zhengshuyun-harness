@@ -9,7 +9,7 @@ description: "整数云移除两个自定义扩展点，仅正式版提供应用
 
 ## 变更
 
-整数云插件将「工具箱」改为独立页面，默认排在侧栏「自动化任务」之后。账号托管的提供商列在「添加模型提供商」下方。侧栏移除了 `sidebar.panellist.shortcuts` 插槽，`ui-settings-models` 移除了 `providerCards` 配置。
+「工具箱」默认排在侧栏「自动化任务」之后，点击后在系统默认浏览器中打开。账号托管的提供商列在「添加模型提供商」下方。侧栏移除了 `sidebar.panellist.shortcuts` 插槽，`ui-settings-models` 移除了 `providerCards` 配置。
 
 只有配置了稳定更新源的正式版提供应用内更新。开发版和没有更新源的安装包隐藏更新入口。
 

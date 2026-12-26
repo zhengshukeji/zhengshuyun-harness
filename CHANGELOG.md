@@ -4,7 +4,8 @@
 
 - 内置 DeepSeek Harness 升级至 0.4.0-alpha.2，支持会话全文搜索和多文件夹工作区，改善长会话滚动和输入体验。自定义模式如使用旧版 workflow 工具，请按[上游迁移说明](docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal/guide.zh.md)移除相关配置。
 - PowerShell 工具执行命令时可省略 `description` 参数。Bash 和 PowerShell 命令超时转入后台后，终端卡片不再误报「已完成」。
-- 侧栏「工具箱」改为独立页面，默认位于「自动化任务」和「更多」之间。原「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」。
+- 桌面端在侧栏「工具箱」下方新增「邀请奖励」，保留左下角账号菜单中的同名入口。
+- 点击侧栏「工具箱」直接在系统默认浏览器中打开[官网工具箱](https://zhengshuyun.com/tools)。原「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」。
 - 整数云账号托管的模型提供商移至「添加模型提供商」下方。使用自定义侧栏入口或模型卡片配置的用户，请按[升级指南](docs/upgrade-guide/v0.4.0-alpha.2/zhengshuyun-desktop-plugins/guide.zh.md)调整插件和配置。
 - 正式版继续在应用内检查和安装更新。开发版和没有更新源的安装包不再显示更新入口，也不会跳转到官网下载页。
 

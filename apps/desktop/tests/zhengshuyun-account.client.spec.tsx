@@ -24,7 +24,9 @@ function desktopBrand(
 ): Plugin {
   const load = vi.fn<(bundle: { factory(require: (name: keyof typeof modules) => object): Plugin }) => void>()
   runInNewContext(bundle, {
-    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates }, __ZHENGSHUYUN_DESKTOP__: desktop },
+    window: {
+      open: window.open, __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates }, __ZHENGSHUYUN_DESKTOP__: desktop,
+    },
     location: new URL('dsh-app://app/'), document, fetch, AbortController, console,
   })
   return load.mock.calls[0]![0].factory(name => modules[name])
@@ -142,32 +144,36 @@ it('refreshes the key menu on reopening and displays key names without masked va
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
 })
 
-it('registers the toolbox as a sidebar panel with five external links', async () => {
+it('opens sidebar links externally and keeps the current panel selected', async () => {
   const client = await accountRuntime()
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { open.mockRestore() })
+  const { panelInfo } = client
+  type PanelId = ReturnType<typeof panelInfo.getSnapshot>['activePanelId']
+  const selectPanel = (activePanelId: PanelId) => { panelInfo.set({ activePanelId }) }
+  client.ctx.provide('layout', {
+    panelInfo, selectPanel, beginNavigation: vi.fn(), toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
+  })
   await client.declare({
     'sidebar.panellist': { kind: 'list', scope: 'root' },
     main: { kind: 'keyed', scope: 'root' },
   })
   await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
-  const entryKey = 'zhengshuyun-toolbox'
-  const panel = client.slots.entries('sidebar.panellist').find(entry => entry.options.id === entryKey)
-  expect(resolveSlotLabel(panel?.options.label)).toBe('工具箱')
-  const { view } = client.renderSlot('main', {}, { entryKey })
-  expect(view.getByText('工具箱')).toBeTruthy()
-  const links = [
-    ['扩展市场', 'https://zhengshuyun.com/tools/market'],
-    ['无限画布', 'https://zhengshuyun.com/tools/canvas'],
-    ['模型榜单', 'https://zhengshuyun.com/ai/leaderboard'],
-    ['全部工具', 'https://zhengshuyun.com/tools'],
-    ['定制服务', 'https://zhengshuyun.com/software'],
-  ] as const
-  expect(view.getAllByRole('link')).toHaveLength(links.length)
-  for (const [name, href] of links) {
-    const link = view.getByRole('link', { name })
-    expect(link.getAttribute('href')).toBe(href)
-    expect(link.getAttribute('target')).toBe('_blank')
-    expect(link.getAttribute('rel')?.split(/\s+/u)).toContain('noreferrer')
-  }
+  const entryKey = 'zhengshuyun-toolbox' as PanelId
+  const referralKey = 'zhengshuyun-referral' as PanelId
+  const links = client.slots.entries('sidebar.panellist')
+  expect(links.map(entry => resolveSlotLabel(entry.options.label))).toEqual(['工具箱', '邀请奖励'])
+  expect(client.slots.entries('main').map(entry => entry.options.key)).toEqual(expect.arrayContaining([entryKey, referralKey]))
+  selectPanel('plugins' as PanelId)
+  expect(open).not.toHaveBeenCalled()
+  selectPanel(entryKey)
+  expect(open).toHaveBeenCalledExactlyOnceWith('https://zhengshuyun.com/tools', '_blank', 'noopener,noreferrer')
+  expect(panelInfo.getSnapshot().activePanelId).toBe('plugins')
+  selectPanel(null)
+  selectPanel(referralKey)
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(open).toHaveBeenLastCalledWith('https://zhengshuyun.com/console/referral', '_blank', 'noopener,noreferrer')
+  expect(panelInfo.getSnapshot().activePanelId).toBeNull()
 })
 
 it.each([false, true])('hides channel controls and follows desktop update availability (%s)', async (updates) => {

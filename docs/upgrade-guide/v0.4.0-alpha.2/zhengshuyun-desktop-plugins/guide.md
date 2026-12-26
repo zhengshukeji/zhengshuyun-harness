@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-Toolbox now opens a dedicated page after Automation tasks in the default sidebar. Account-managed providers appear below Add model provider. The sidebar no longer declares `sidebar.panellist.shortcuts`, and `ui-settings-models` no longer accepts `providerCards`.
+Toolbox follows Automation tasks in the default sidebar and opens in the system browser. Account-managed providers appear below Add model provider. The sidebar no longer declares `sidebar.panellist.shortcuts`, and `ui-settings-models` no longer accepts `providerCards`.
 
 Only release builds with a stable feed offer in-app updates. Development builds and packages without a feed hide update commands.
 
