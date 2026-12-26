@@ -24,6 +24,9 @@ export function apply(ctx) {
     ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
   registerToolbox(ctx)
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
+  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    name: 'plugins.bundle.config', key: '@deepseek-ai/dsh-experimental-session-search', locale,
+  }, ({ t }) => t('sessionSearchNotice')))
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
   const desktop = window.__ZHENGSHUYUN_DESKTOP__
   if (typeof desktop?.version === 'string') {
