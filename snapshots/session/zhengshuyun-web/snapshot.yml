@@ -1,0 +1,12 @@
+version: 1
+scenario: zhengshuyun-web
+profile: headless
+composition: web-search-account-billing
+recording: authored
+header:
+  class: zhengshuyun-web
+  pin: true
+  systemPromptSource: web-search-account-billing
+environment:
+  DSH_SNAPSHOT_SEARCH_KEY: first-snapshot-key
+  DSH_SNAPSHOT_FETCH_KEY: second-snapshot-key

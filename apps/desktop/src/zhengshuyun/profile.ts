@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { CORE_SCHEMA, load, Type } from 'js-yaml'
 import { PROFILE_PATCH_FILENAME, readProfileManifest, writeProfileBundles, type ProfileManifest } from '@deepseek-ai/dsh-app-boot'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { DESKTOP_HOST_PACKAGE } from '../core-package-set.ts'
 
 const ZHENGSHUYUN_BUNDLE = '@zhengshuyun/dsh-brand'
 const ZHENGSHUYUN_IMAGE = '@zhengshuyun/dsh-image'
+const ZHENGSHUYUN_WEB = '@zhengshuyun/dsh-web'
 const LEGACY_IMAGE = '@zhengshuyun/dsh-tool-image'
 
 function bundled(runtime: string, name: string): boolean {
@@ -81,7 +83,7 @@ async function migrateImagePatch(dir: string): Promise<void> {
 }
 
 /**
- * 在桌面配置锁内补齐品牌插件，保留用户对图片插件的启停选择。
+ * 在桌面配置锁内补齐品牌和联网插件，保留用户对图片插件的启停选择。
  * @param dir - 已初始化的桌面配置目录。
  * @param runtime - 内置运行时目录。
  * @param defaultBundles - 配置未声明插件列表时采用的默认列表。
@@ -93,12 +95,19 @@ export async function prepareZhengshuyunProfile(dir: string, runtime: string, de
   const addBrand = !bundles.includes(ZHENGSHUYUN_BUNDLE)
   if (addBrand) bundles.push(ZHENGSHUYUN_BUNDLE)
 
+  const addWeb = !bundles.includes(ZHENGSHUYUN_WEB) && bundled(runtime, ZHENGSHUYUN_WEB)
+  if (addWeb) {
+    // 与桌面 Host 一样，把内置默认值放在第三方插件的覆盖项之前。
+    const index = bundles.findLastIndex(name => defaultBundles.includes(name) || name === DESKTOP_HOST_PACKAGE) + 1
+    bundles.splice(index, 0, ZHENGSHUYUN_WEB)
+  }
+
   const declared = (name: string) => Object.hasOwn(manifest.dependencies ?? {}, name)
   // 旧版内置插件停用后只剩初始化标记，手动安装的则还会留下依赖。
   const legacy = manifest.zhengshuyunImageInitialized === true || declared(LEGACY_IMAGE) || bundles.includes(LEGACY_IMAGE)
   const initialized = manifest.zhengshuyunDshImageInitialized === true
   if ((initialized && !legacy) || !bundled(runtime, ZHENGSHUYUN_IMAGE)) {
-    if (addBrand) writeProfileBundles(dir, manifest, bundles)
+    if (addBrand || addWeb) writeProfileBundles(dir, manifest, bundles)
     return
   }
 

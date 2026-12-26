@@ -17,6 +17,7 @@ export const desktopBrand = Object.freeze({
   bundles: [
     { packageName: '@zhengshuyun/dsh-brand', directory: import.meta.dirname },
     { packageName: '@zhengshuyun/dsh-image', directory: join(import.meta.dirname, '../dsh-image/') },
+    { packageName: '@zhengshuyun/dsh-web', directory: join(import.meta.dirname, '../dsh-web/') },
   ],
   icon: join(import.meta.dirname, 'macos/dock.icns'),
   windowsIcon: join(import.meta.dirname, 'windows/icon.png'),

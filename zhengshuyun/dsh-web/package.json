@@ -1,0 +1,35 @@
+{
+  "name": "@zhengshuyun/dsh-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "整数云网页搜索与抓取",
+  "author": "整数云",
+  "homepage": "https://zhengshuyun.com",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-tool-web": "*",
+    "@deepseek-ai/dsh-web-fetch-http": "*"
+  },
+  "files": [
+    "index.js",
+    "local-fetch.js",
+    "cordis.patch.yml",
+    "locale/en.json",
+    "locale/zh.json",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "listedByDefault": true
+    }
+  }
+}

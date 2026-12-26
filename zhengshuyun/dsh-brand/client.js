@@ -6,6 +6,7 @@ import { registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection } from './client/account.js'
 import { registerManagedProviders } from './client/providers.js'
+import { registerWebProviderHints } from './client/web-settings.js'
 import { resolveDesktopUpdates, DesktopVersionRow, DesktopUpdateRow } from './client/updates.js'
 import './client/styles.css'
 
@@ -37,6 +38,7 @@ export function apply(ctx) {
     })
   }
   registerManagedProviders(ctx)
+  registerWebProviderHints(ctx)
   const nativeUpdates = desktop?.updates ? resolveDesktopUpdates() : undefined
   const openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
   const account = createSnapshotStore({ status: 'loading' })

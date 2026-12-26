@@ -1,0 +1,17 @@
+# 复用已有网页工具和模型配置，替换账号和联网提供方。
+- id: web-search-billing-fixture
+  disabled: true
+- id: credentials
+  disabled: false
+- id: tool-registry-native
+  config:
+    allow: [web_search, web_fetch, web_fetch_local]
+- id: web
+  config:
+    searchProvider: zhengshuyun
+    fetchProvider: zhengshuyun
+- insert:
+    - id: zhengshuyun-web-fixture
+      name: './gateway.mjs'
+    - id: zhengshuyun-web
+      name: '../../../zhengshuyun/dsh-web/index.js'

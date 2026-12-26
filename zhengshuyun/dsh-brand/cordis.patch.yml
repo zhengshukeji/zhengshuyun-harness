@@ -3,8 +3,8 @@
 
 - id: plugin-manager
   config:
-    protectedPlugins: ['@zhengshuyun/dsh-brand']
-    hiddenBundles: ['@zhengshuyun/dsh-brand']
+    protectedPlugins: ['@zhengshuyun/dsh-brand', '@zhengshuyun/dsh-web']
+    hiddenBundles: ['@zhengshuyun/dsh-brand', '@zhengshuyun/dsh-web']
 
 - id: session-log-deepseek
   disabled: true
@@ -56,6 +56,9 @@
   disabled: true
 
 - id: llm-pi-ai
+  inject: [zhengshuyunProviderPolicy]
+
+- id: preset-chat
   inject: [zhengshuyunProviderPolicy]
 
 - insert:

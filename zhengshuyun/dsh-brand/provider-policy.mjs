@@ -1,4 +1,4 @@
-/** 隔离桌面托管提供商和已停用的内置路由。 */
+/** 管理桌面托管提供商和聊天模式可用的网页工具。 */
 import { isDeepStrictEqual } from 'node:util'
 import { isDesktopProvider, retiredProviders } from './models.mjs'
 
@@ -6,6 +6,19 @@ import { isDesktopProvider, retiredProviders } from './models.mjs'
 export function apply(ctx) {
   ctx.provide('zhengshuyunProviderPolicy', true)
   if (process.env.ELECTRON_RUN_AS_NODE !== '1' || !process.connected) return
+
+  // 只扩展已有的网页抓取权限，保留用户对聊天模式的其他修改。
+  ctx.on('internal/config', (fiber, next) => {
+    const config = next()
+    if (fiber.entry?.options.id !== 'preset-chat' || config?.id !== 'chat' || !Array.isArray(config.plugins)) return config
+    const plugins = config.plugins.map(row => {
+      const allow = row?.config?.allow
+      if (row?.name !== '@deepseek-ai/dsh-tool-registry-native' || !Array.isArray(allow)
+        || !allow.includes('web_fetch') || allow.includes('web_fetch_local')) return row
+      return { ...row, config: { ...row.config, allow: [...allow, 'web_fetch_local'] } }
+    })
+    return { ...config, plugins }
+  })
 
   function guardProviderNames(fiber, next) {
     const config = next()

@@ -8,7 +8,7 @@ import { LlmError } from '@deepseek-ai/dsh-llm'
 import { logtoClientId } from './identity.mjs'
 import { isDevelopmentHost, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
-  checkAssignedKey, DesktopKeyRejected, DesktopModelRequestError, isDesktopProvider, isKeyChoice,
+  checkAssignedKey, DesktopKeyRejected, DesktopModelRequestError, formatResponseFailure, isDesktopProvider, isKeyChoice,
   provisionDesktopKey, readDesktopModels, readKeyOptions, rejectGatewayRedirects, retiredProviders, revealSelectedKey, withGatewayMessages,
 } from './models.mjs'
 
@@ -182,6 +182,34 @@ export function apply(ctx) {
     signal.throwIfAborted()
     return result
   }
+
+  async function selectedKey() {
+    const record = await credentials.readRecord(credentialKey)
+    if (baseURL !== 'https://zhengshuyun.com/v1' || account.signal.aborted || refreshTokenOf(record) === undefined) return
+    const id = keyIdOf(record)
+    if (id !== undefined) return { id, ref: `${credentialPrefix}${id}`, assigned: keyChoiceOf(record)?.source === 'assigned' }
+  }
+
+  // 仅向桌面 Host 插件提供凭据引用。工具发现只读本机记录，调用时再确认分配授权。
+  ctx.provide('zhengshuyunGateway', {
+    formatResponseFailure,
+    async hasKey() {
+      return await selectedKey() !== undefined
+    },
+    async authorize(requestSignal) {
+      const signal = AbortSignal.any([lifetime.signal, account.signal, ...(requestSignal ? [requestSignal] : [])])
+      await models?.drain()
+      signal.throwIfAborted()
+      const key = await selectedKey()
+      if (!key || modelStatus === 'key') return undefined
+      if (key.assigned) {
+        const page = await withPlatformSession(signal, token => readKeyOptions('assigned', token, signal))
+        if (page.status !== 'ready' || !page.keys.some(item => item.id === key.id && item.status === 'ready')) return undefined
+      }
+      signal.throwIfAborted()
+      return models?.keyRef() === key.ref ? { baseURL, ref: key.ref, signal } : undefined
+    },
+  })
 
   async function listKeys(request) {
     const signal = AbortSignal.any([request.signal, lifetime.signal, account.signal])

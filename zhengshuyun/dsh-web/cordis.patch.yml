@@ -1,0 +1,9 @@
+- id: web
+  config:
+    searchProvider: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true ? 'zhengshuyun' : undefined"
+    fetchProvider: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true ? 'zhengshuyun' : 'http'"
+
+- insert:
+    - id: zhengshuyun-web
+      name: '@zhengshuyun/dsh-web'
+      disabled: !!js "process.env.ELECTRON_RUN_AS_NODE !== '1' || process.connected !== true"

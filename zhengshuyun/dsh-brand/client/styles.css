@@ -39,6 +39,11 @@
   & > span:first-child { max-width: 100%; }
   & .zhengshuyun-home-title { display: block; }
 }
+/* 保留提供方自己的说明，仅在选中整数云时隐藏第二行通用插件设置提示。 */
+html[data-zhengshuyun-search] #plugin-config-web-search-section + div > p + p:last-child,
+html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last-child {
+  display: none;
+}
 .zhengshuyun-account-launcher {
   display: flex;
   align-items: center;

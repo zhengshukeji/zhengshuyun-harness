@@ -172,7 +172,12 @@ function formatBackendMessage(message, httpStatus) {
   return httpStatus === undefined ? detail : `${httpStatus} - ${detail}`
 }
 
-function formatResponseFailure(message, httpStatus) {
+/**
+ * @param message - 网关返回的错误消息。
+ * @param httpStatus - 请求的 HTTP 状态码。
+ * @returns 隐去凭据的错误信息，成功且无消息时返回 undefined。
+ */
+export function formatResponseFailure(message, httpStatus) {
   const errorStatus = httpStatus >= 400 ? httpStatus : undefined
   return formatBackendMessage(message, errorStatus) ?? (errorStatus === undefined ? undefined : `HTTP ${errorStatus}`)
 }
