@@ -8,7 +8,7 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-[Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. Desktop also shows **Referral rewards** below **Toolbox**. Both links open in the default browser. If you unpin either entry, use **More** to open or pin it again. On Web, **Toolbox** opens in a new tab.
+[Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. Desktop opens the toolbox in the default browser. Web opens it in a new tab.
 
 ## Install
 

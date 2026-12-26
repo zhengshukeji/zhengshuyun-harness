@@ -144,7 +144,7 @@ it('refreshes the key menu on reopening and displays key names without masked va
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
 })
 
-it('opens sidebar links externally and keeps the current panel selected', async () => {
+it('opens the toolbox from the sidebar and offers referral rewards only in the account menu', async () => {
   const client = await accountRuntime()
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   onTestFinished(() => { open.mockRestore() })
@@ -156,21 +156,23 @@ it('opens sidebar links externally and keeps the current panel selected', async 
   })
   await client.declare({
     'sidebar.panellist': { kind: 'list', scope: 'root' },
+    'settings.launcher': { kind: 'single', scope: 'root' },
     main: { kind: 'keyed', scope: 'root' },
   })
   await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
   const entryKey = 'zhengshuyun-toolbox' as PanelId
-  const referralKey = 'zhengshuyun-referral' as PanelId
   const links = client.slots.entries('sidebar.panellist')
-  expect(links.map(entry => resolveSlotLabel(entry.options.label))).toEqual(['工具箱', '邀请奖励'])
-  expect(client.slots.entries('main').map(entry => entry.options.key)).toEqual(expect.arrayContaining([entryKey, referralKey]))
+  expect(links.map(entry => resolveSlotLabel(entry.options.label))).toEqual(['工具箱'])
+  expect(client.slots.entries('main').map(entry => entry.options.key)).toContain(entryKey)
   selectPanel('plugins' as PanelId)
   expect(open).not.toHaveBeenCalled()
   selectPanel(entryKey)
   expect(open).toHaveBeenCalledExactlyOnceWith('https://zhengshuyun.com/tools', '_blank', 'noopener,noreferrer')
   expect(panelInfo.getSnapshot().activePanelId).toBe('plugins')
   selectPanel(null)
-  selectPanel(referralKey)
+  const { view } = client.renderSlot('settings.launcher', { wide: true, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
+  fireEvent.click(await view.findByRole('button', { name: '未登录' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: '邀请奖励' }))
   expect(open).toHaveBeenCalledTimes(2)
   expect(open).toHaveBeenLastCalledWith('https://zhengshuyun.com/console/referral', '_blank', 'noopener,noreferrer')
   expect(panelInfo.getSnapshot().activePanelId).toBeNull()

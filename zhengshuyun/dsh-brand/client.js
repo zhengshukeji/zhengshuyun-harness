@@ -2,7 +2,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { locale, messages, accountLocale, accountMessages } from './client/locales.js'
 import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
-import { registerSidebarLinks } from './client/sidebar-links.js'
+import { registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection } from './client/account.js'
 import { registerManagedProviders } from './client/providers.js'
@@ -21,10 +21,9 @@ export function apply(ctx) {
     }))
   ctx.slots.inject('conversation.hero.brand.mark', () =>
     ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
-  const isDesktop = location.protocol === 'dsh-app:' && location.hostname === 'app'
-  if (isDesktop) ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
-  registerSidebarLinks(ctx, isDesktop)
-  if (!isDesktop) return
+  registerToolbox(ctx)
+  if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
+  ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
   const desktop = window.__ZHENGSHUYUN_DESKTOP__
   if (typeof desktop?.version === 'string') {
     const name = 'settings.general.group.updates.item'
