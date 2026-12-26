@@ -1,8 +1,30 @@
 /** 打包时向稳定通道写入纯文本更新说明，发布前按同一标签重新校验。 */
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { open, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dump, load } from 'js-yaml'
-import { installerDigest } from '../../apps/desktop/src/updates/release-manifest.ts'
+
+/**
+ * @param path - 本机安装包路径。
+ * @returns 从同一文件描述符读取的长度和 electron-updater 所需的 Base64 摘要。
+ */
+async function installerDigest(path) {
+  const file = await open(path, 'r')
+  try {
+    const hash = createHash('sha512')
+    let size = 0
+    const buffer = Buffer.allocUnsafe(1024 * 1024)
+    for (;;) {
+      const { bytesRead } = await file.read(buffer)
+      if (bytesRead === 0) break
+      hash.update(buffer.subarray(0, bytesRead))
+      size += bytesRead
+    }
+    return { size, sha512: hash.digest('base64') }
+  } finally {
+    await file.close()
+  }
+}
 
 const [directory, tag, target, mode] = process.argv.slice(2)
 if (!directory || !/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(tag)

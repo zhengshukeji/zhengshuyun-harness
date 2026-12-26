@@ -71,8 +71,6 @@ const harness = await vi.hoisted(async () => {
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
   let brandDownloadUrl: string | undefined
-  let brandVersionUrl: string | undefined
-  let signedManifest = false
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -285,10 +283,6 @@ const harness = await vi.hoisted(async () => {
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
     get brandDownloadUrl() { return brandDownloadUrl },
     set brandDownloadUrl(value: string | undefined) { brandDownloadUrl = value },
-    get signedManifest() { return signedManifest },
-    set signedManifest(value: boolean) { signedManifest = value },
-    get brandVersionUrl() { return brandVersionUrl },
-    set brandVersionUrl(value: string | undefined) { brandVersionUrl = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -324,8 +318,6 @@ const harness = await vi.hoisted(async () => {
       harness.packageChannel = undefined
       embeddedPolicy = undefined
       brandDownloadUrl = undefined
-      brandVersionUrl = undefined
-      signedManifest = false
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -387,8 +379,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           homeDirectoryName: '.zhengshuyun-harness',
           protocol: 'zhengshuyun-harness',
           downloadUrl: harness.brandDownloadUrl,
-          versionUrl: harness.brandVersionUrl,
-          signedManifest: harness.signedManifest,
         },
       }))
     }
@@ -460,7 +450,6 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
   get state() { return harness.updateState }
   readonly check = harness.updateCheck
   readonly download = harness.updateDownload
-  readonly stopDownload = vi.fn(async () => {})
   readonly install = harness.updateInstall
   readonly dispose = vi.fn()
 } }))
@@ -1632,34 +1621,16 @@ describe('desktop main startup', () => {
     ])
   })
 
-  it.each([
-    ['newer', 200, '1.1.0', 'New version available: 1.1.0'],
-    ['current', 200, '1.0.0', en.updateCurrent],
-    ['unavailable', 404, '', en.updateCheckFailed],
-    ['invalid', 200, 'unknown', en.updateCheckFailed],
-  ] as const)('uses the download page for an unsigned Integer Cloud build when metadata is %s', async (status, httpStatus, version, message) => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: harness.app.getPath('userData') })
+  it.each(['darwin', 'win32'] as const)('opens the download page directly for an Integer Cloud build without an update feed on %s', async (platform) => {
+    vi.stubGlobal('process', { ...process, platform, resourcesPath: harness.app.getPath('userData') })
     vi.stubEnv('DSH_HOME', harness.app.getPath('userData'))
-    const versionUrl = 'https://assets.zhengshuyun.com/zhengshuyun-harness/mac-arm64/version.json'
-    const downloadUrl = 'https://zhengshuyun.com/harness'
-    harness.brandVersionUrl = versionUrl
-    harness.brandDownloadUrl = downloadUrl
-    const request = vi.fn(async () => Response.json({ version }, { status: httpStatus }))
+    harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
+    const request = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', request)
     await readyForUpdate()
+    await invoke(DESKTOP_IPC.updatesOpen, 'app')
+    expect(harness.openExternal).toHaveBeenCalledExactlyOnceWith(harness.brandDownloadUrl)
     expect(request).not.toHaveBeenCalled()
-    harness.dialog.showMessageBox.mockImplementation(async (options: Electron.MessageBoxOptions) => ({
-      response: options.message === message ? 0 : 1, checkboxChecked: false,
-    }))
-    const check = applicationMenuItems().find(item => item.label === en.checkUpdatesMenu)?.click as (() => void) | undefined
-    expect(check).toBeDefined()
-    check?.()
-    await vi.waitFor(() => {
-      expect(harness.dialog.showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ message }))
-      if (status === 'newer') expect(harness.openExternal).toHaveBeenCalledExactlyOnceWith(downloadUrl)
-    })
-    expect(request).toHaveBeenCalledExactlyOnceWith(versionUrl, expect.objectContaining({ redirect: 'error' }))
-    if (status !== 'newer') expect(harness.openExternal).not.toHaveBeenCalled()
     expect(harness.updateCheck).not.toHaveBeenCalled()
     expect(harness.updateDownload).not.toHaveBeenCalled()
     expect(harness.updateInstall).not.toHaveBeenCalled()
@@ -1683,7 +1654,9 @@ describe('desktop main startup', () => {
     check?.()
     await vi.waitFor(() => { expect(harness.updateCheck).toHaveBeenCalledWith(true) })
     expect(await invoke(DESKTOP_IPC.updatesChannelGet, 'app')).toMatchObject({ channel: 'stable', unlocked: false })
+    await expect(invoke(DESKTOP_IPC.updatesChannelSet, 'app', 'develop')).rejects.toThrow('only the stable channel is available')
     await expect(invoke(DESKTOP_IPC.updatesChannelSet, 'app', 'nightly')).rejects.toThrow('only the stable channel is available')
+    await expect(invoke(DESKTOP_IPC.updatesChannelUnlock, 'app')).rejects.toThrow('only the stable channel is available')
     if (platform === 'win32') {
       expect(harness.app.setAppUserModelId).toHaveBeenCalledWith('com.zhengshuyun.harness')
       expect(items.some(item => item.label === en.cliCommandMenu)).toBe(false)
@@ -1955,13 +1928,12 @@ describe('desktop main startup', () => {
 
   it.each(['zh-CN', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'de'])('brands the installer confirmation for %s', async (language) => {
     const windows = ['zh-CN', 'fr', 'ja', 'de'].includes(language)
-    const target = windows ? 'win-x64' : 'mac-arm64'
-    vi.stubGlobal('process', { ...process, platform: windows ? 'win32' : 'darwin', arch: windows ? 'x64' : 'arm64' })
+    const resourcesPath = harness.app.getPath('userData')
+    vi.stubGlobal('process', { ...process, platform: windows ? 'win32' : 'darwin', arch: windows ? 'x64' : 'arm64', resourcesPath })
     vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue([language])
     harness.brandDownloadUrl = 'https://zhengshuyun.com/harness'
-    harness.brandVersionUrl = `https://assets.zhengshuyun.com/zhengshuyun-harness/${target}/version.json`
-    vi.stubEnv('DSH_HOME', harness.app.getPath('userData'))
-    harness.signedManifest = true
+    vi.stubEnv('DSH_HOME', resourcesPath)
+    writeFileSync(join(resourcesPath, 'app-update.yml'), 'provider: generic\nchannel: stable\n')
     const host = await readyForUpdate()
     harness.updateState = { phase: 'ready', version: '1.4.0' }
     const { messages } = resolveDesktopLocale(language)
@@ -1973,8 +1945,7 @@ describe('desktop main startup', () => {
       expect(title).toBe(messages.updateTitle.replace('DeepSeek Harness', '整数云'))
       expect(message).toContain('整数云')
       expect(message).toContain(active ? messages.updateActiveTasks : '1.4.0')
-      const windowsAction = active ? messages.updateStopTasks : messages.installAndRestart
-      expect(buttons).toEqual([windows ? windowsAction : messages.updateOpenDmg, messages.updateLater])
+      expect(buttons).toEqual([active ? messages.updateStopTasks : messages.installAndRestart, messages.updateLater])
     }
     expect(host.stop).not.toHaveBeenCalled()
   })

@@ -1,4 +1,5 @@
 /** Validate the assembled application, including native Office conversion outside ASAR. */
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { load } from 'js-yaml'
 import { dirname, join } from 'node:path'
@@ -26,17 +27,20 @@ const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skip
 const { executable, resources } = unpackedDesktopPaths(artifacts, target, name)
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
-// electron-builder 只为安装器目标写入更新配置，目录构建仍需检查运行时。
-if (windows && !values.dir && name !== undefined) {
+const updateConfig = join(resources, 'app-update.yml')
+if (name !== undefined && (values.unsigned || values['skip-notarization'])) {
+  if (existsSync(updateConfig)) throw new Error('整数云非正式安装包不应包含自动更新配置')
+} else if (windows && !values.dir && name !== undefined) {
+  // Windows 仅在构建安装器时由 electron-builder 写入更新配置。
   const feed = resolveZhengshuyunUpdateFeed(target)
-  const config = load(await readFile(join(resources, 'app-update.yml'), 'utf8'))
+  const config = load(await readFile(updateConfig, 'utf8'))
   if (!config || typeof config !== 'object' || !('provider' in config) || config.provider !== 'generic'
     || !('url' in config) || config.url !== feed.publicUrl || !('channel' in config) || config.channel !== feed.channel
     || !('updaterCacheDirName' in config) || config.updaterCacheDirName !== feed.updaterCacheDirName) {
     throw new Error('整数云 Windows 安装包内的更新源或缓存目录不匹配')
   }
-  if (!values.unsigned && (!('publisherName' in config) || !Array.isArray(config.publisherName)
-    || config.publisherName.length !== 1 || !config.publisherName[0])) {
+  if (!('publisherName' in config) || !Array.isArray(config.publisherName)
+    || config.publisherName.length !== 1 || !config.publisherName[0]) {
     throw new Error('整数云 Windows 更新配置缺少唯一的签名发布者')
   }
 }

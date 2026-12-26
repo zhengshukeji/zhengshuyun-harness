@@ -2,15 +2,18 @@ import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-acc
 /** Localized welcome copy and write-only credential actions. */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import { applicationLocale } from './zhengshuyun/brand.ts'
 import { resolveDesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeApi, type WelcomeNotice, type WelcomeSaveResult } from './welcome-api.ts'
 
 const prefix = '--dsh-welcome-locale='
 const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice(prefix.length)
 if (locale === undefined) throw new Error('desktop welcome: missing window locale')
+const workspacePrefix = '--dsh-welcome-workspace-credentials='
+const workspaceBrand = process.argv.find(argument => argument.startsWith(workspacePrefix))?.slice(workspacePrefix.length)
 const api: WelcomeApi = {
-  ...resolveDesktopLocale(locale),
-  useWorkspaceCredentials: process.argv.includes('--dsh-welcome-workspace-credentials'),
+  ...applicationLocale(resolveDesktopLocale(locale), workspaceBrand),
+  useWorkspaceCredentials: workspaceBrand !== undefined,
   analytics: async (eventName, attributes) => {
     if (await api.analyticsEnabled()) await ipcRenderer.invoke(WELCOME_IPC.analytics, eventName, attributes)
   },

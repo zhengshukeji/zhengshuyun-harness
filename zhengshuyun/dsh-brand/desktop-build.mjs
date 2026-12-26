@@ -1,11 +1,8 @@
 /** 整数云桌面构建使用的品牌配置。 */
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { appDownloadUrl, appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
-
-export { desktopVersionMetadataFilename } from './identity.mjs'
 
 export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
@@ -20,11 +17,11 @@ export const desktopBrand = Object.freeze({
   windowsCommandOwnerKey: 'Software\\ZhengshuyunHarness\\Command',
   downloadUrl: appDownloadUrl,
   bundles: [
-    { packageName: '@zhengshuyun/dsh-brand', directory: fileURLToPath(new URL('./', import.meta.url)) },
-    { packageName: '@zhengshuyun/dsh-image', directory: fileURLToPath(new URL('../dsh-image/', import.meta.url)) },
+    { packageName: '@zhengshuyun/dsh-brand', directory: import.meta.dirname },
+    { packageName: '@zhengshuyun/dsh-image', directory: join(import.meta.dirname, '../dsh-image/') },
   ],
-  icon: fileURLToPath(new URL('./macos/dock.icns', import.meta.url)),
-  windowsIcon: fileURLToPath(new URL('./windows/icon.png', import.meta.url)),
+  icon: join(import.meta.dirname, 'macos/dock.icns'),
+  windowsIcon: join(import.meta.dirname, 'windows/icon.png'),
 })
 
 /** @param {'mac-arm64' | 'mac-x64' | 'win-x64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
@@ -48,10 +45,24 @@ export function resolveDesktopBrand(env) {
   return desktopBrand
 }
 
+/**
+ * @param {import('../../apps/desktop/scripts/installer-locales.mjs').InstallerLocale[]} locales - 已通过校验的安装器语言包。
+ * @param {typeof desktopBrand | undefined} brand - 本次构建选用的品牌。
+ * @returns 替换产品名后的文案，交给上游统一转义并生成 NSIS 文件。
+ */
+export function withInstallerBrand(locales, brand) {
+  if (brand === undefined) return locales
+  return locales.map(locale => ({
+    ...locale,
+    strings: Object.fromEntries(Object.entries(locale.strings).map(([key, text]) =>
+      [key, text.replaceAll('DeepSeek Harness', brand.name)])),
+  }))
+}
+
 /** @returns {string} 从当前源码构建的整数云客户端入口路径。 */
 export function buildDesktopBrandClient() {
-  execFileSync(process.execPath, [fileURLToPath(new URL('./build-client.mjs', import.meta.url))], { stdio: 'inherit' })
-  return fileURLToPath(new URL('./lib/client.js', import.meta.url))
+  execFileSync(process.execPath, [join(import.meta.dirname, 'build-client.mjs')], { stdio: 'inherit' })
+  return join(import.meta.dirname, 'lib/client.js')
 }
 
 /**
@@ -108,7 +119,7 @@ export function stageDesktopBrand(modules, target) {
   stageLauncher(join(modules, '..', '..', 'runtime', 'cli', 'bin'))
   // 无签名安装包不走官方公证流水线。直接编译到当前安装包，避免覆盖源码目录里的签名版本。
   if (target.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED === '1') {
-    const build = fileURLToPath(new URL('../../packages/computer-use/cua-macos/native/build_app.py', import.meta.url))
+    const build = join(import.meta.dirname, '../../packages/computer-use/cua-macos/native/build_app.py')
     const output = join(modules, '@deepseek-ai/dsh-cua-macos/native/bin', `darwin-${target.arch}`)
     execFileSync('/usr/bin/xcrun', ['python3', build, '--arch', target.arch === 'x64' ? 'x86_64' : 'arm64',
       '--output-directory', output], { stdio: 'inherit' })

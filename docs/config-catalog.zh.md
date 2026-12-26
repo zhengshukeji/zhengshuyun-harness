@@ -897,19 +897,14 @@ export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 - `source`: [`packages/client/ui-settings-models/src/index.ts`](../packages/client/ui-settings-models/src/index.ts)
 
 ```ts config-catalog
-/** Models settings and onboarding options synced to the browser. */
+/** Credential-onboarding choice synced to the browser. */
 export type Config = ModelsConfig
 
-/** Models settings and onboarding options synced to the browser. */
+/** Credential-onboarding choice; the browser receives it through its synced Config. */
 export interface ModelsConfig {
   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
   credentialOnboarding: Volatile<boolean>
-  /** Hide a provider, show its live registration as a read-only card, or move it to the top of the add list. */
-  providerCards: Volatile<ProviderCards>
 }
-
-/** Presentation overrides keyed by model provider ID. */
-export type ProviderCards = Readonly<Record<string, 'hidden' | 'managed' | 'pinned'>>
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-settings-models -->
 

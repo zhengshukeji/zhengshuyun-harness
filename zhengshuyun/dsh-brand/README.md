@@ -8,7 +8,7 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
 
-The sidebar’s **Toolbox** links to **Extension marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
+The **Toolbox** above **Settings** in the sidebar links to **Extension marketplace**, **Infinite Canvas**, **Model leaderboard**, **All tools**, and **Custom services**. The **More** menu lists unpinned panels, **Browse other plugins**, and **Create your plugin**. External links open in the default browser on desktop and in a new tab on Web.
 
 ## Install
 
@@ -39,7 +39,7 @@ The bundle disables feedback-triggered log uploads and desktop product analytics
 
 Run `dev:desktop` from the root `package.json` in IDEA with Node `24.22.3` or another version allowed by `engines.node`. This opens the Electron development app.
 
-The welcome screen and Dock use the Integer Cloud images in `macos/`. The macOS development app loads the bundle from this directory, so a fresh development profile can open the welcome screen directly.
+The native welcome screen uses the [Integer Cloud logo for light and dark themes](../../apps/desktop/renderer/assets/zhengshuyun.svg). The Dock icon and browser sign-in logo are in `macos/`. The macOS development app loads the bundle from this directory, so a fresh development profile can open the welcome screen directly.
 
 ## Package the Mac desktop app
 
@@ -91,15 +91,15 @@ Successful sign-in from the welcome screen brings the workspace to the front. Th
 
 The sidebar account menu and the Account page share the sign-in state. Signing in from the welcome screen or the account menu updates the sidebar avatar and nickname automatically. The collapsed sidebar shows the avatar. Opening the menu refreshes the account, and choosing Sign in opens the browser. The account profile comes from `/api/v1/me/detail`. The Account page also reads `/api/v1/me/wallet/detail` and displays the account while the balance is unavailable.
 
-**Settings → General → Version and updates** shows the installed version. Release builds check the stable channel through `electron-updater`. The download and installation dialogs display a scrollable list of changes when available. Missing notes do not block updates.
+**Settings → General → Version and updates** shows the installed version. In packaged builds the plugin hides the channel selector and the main process rejects channel changes. Release builds check the stable channel through `electron-updater`. The native download and installation dialogs show a scrollable list of plain-text changes for the selected version. If the release has no notes, the dialogs omit the list. Before installing, the app checks for active tasks and stops the Host. Checking for updates in unsigned builds and Mac builds that skipped notarization opens the [download page](https://zhengshuyun.com/harness).
 
-Users on 1.3.2 or earlier need to install the signed app once from the [website](https://zhengshuyun.com/harness). See the [upgrade guide](../../docs/upgrade-guide/v0.3.0-rc.4/zhengshuyun-signed-updates/guide.md). Later versions update in the app.
+Users on 1.3.2 or earlier need to install the signed app once from the [website](https://zhengshuyun.com/harness). See the [upgrade guide](../../docs/upgrade-guide/v0.3.0-rc.4/zhengshuyun-signed-updates/guide.md). Official releases then update in the app.
 
 **Referral rewards**, **Documentation**, **Contact support**, and **About us** in the sidebar menu open the [referral page](https://zhengshuyun.com/console/referral), [documentation](https://zhengshuyun.com/docs), [Integer Cloud support page](https://zhengshuyun.com/contact), and [about page](https://zhengshuyun.com/about) in the default browser. These shortcuts and update checks work while signed out.
 
 The sidebar menu and the Account page both offer Sign out, which removes the local authorization, key selection, and stored Integer Cloud key after confirmation. The Account page also offers Switch account, which asks for confirmation before signing out and starting Logto sign-in. Cancelling the new sign-in leaves the desktop app signed out.
 
-Desktop disables the built-in DeepSeek account and API connections and the official search and fetch services. Sign in to connect Integer Cloud as a read-only provider. Use Add model provider for third-party services or your own DeepSeek configuration. HTTP fetch remains available. Search requires a separate provider. Web retains its account and model settings. See the [upgrade guide](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-desktop-routes/guide.md).
+Desktop disables the built-in DeepSeek account and API connections and the official search and fetch services. After sign-in, the plugin lists read-only providers managed by your account below **Add model provider**. Use Add model provider for third-party services or your own DeepSeek configuration. HTTP fetch remains available. Search requires a separate provider. Web retains its account and model settings. See the [upgrade guide](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-desktop-routes/guide.md).
 
 In **Settings → Account → API key**, you can choose the default desktop key, one of your own model keys, or a key assigned to you. The card shows the selected key's remaining quota or **Unlimited** for keys without a quota limit. The menu shows key names, groups assigned keys by the person who assigned them, and refreshes the list each time it opens. After the Host verifies that the chosen key has a model with tool support, subsequent Integer Cloud model requests in every conversation use it. The app keeps the selection across restarts. If switching fails, the app keeps the previous key and catalog. The card briefly displays the server's error message when available. **Retry** is available after a timeout. Choose **Sign in again** if your authorization expires or **Retry sign-out** if local credentials remain. If a conversation's model is unavailable with the selected key, select another model.
 

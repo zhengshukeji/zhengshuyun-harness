@@ -6,11 +6,9 @@ import { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { apply } from '../../../zhengshuyun/dsh-brand/provider-policy.mjs'
 import { composeProfile, NS } from '../../../packages/llm/llm-pi-ai/tests/composition.ts'
-import { readNewerDownloadVersion } from '../src/download-page-update.ts'
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
 })
 
 it('isolates conflicting desktop routes, permits removal and refuses a new use of a reserved name', async () => {
@@ -35,13 +33,4 @@ it('isolates conflicting desktop routes, permits removal and refuses a new use o
   for (const id of ['zhengshuyun', 'zhengshuyun-manual', 'zhengshuyun-responses', 'deepseek-official']) {
     await expect(ctx.settings.mutate(NS, [{ op: 'set', path: ['providers', id], value: route }])).rejects.toThrow('保留')
   }
-})
-
-it('keeps preview versions out of the desktop menu', async () => {
-  let version = '1.3.0-rc.1'
-  vi.stubGlobal('fetch', () => Response.json({ version }))
-  const latest = () => readNewerDownloadVersion('https://assets.zhengshuyun.com/version.json', '1.2.4', new AbortController().signal)
-  expect(await latest()).toBeUndefined()
-  version = '1.3.0'
-  expect(await latest()).toBe(version)
 })

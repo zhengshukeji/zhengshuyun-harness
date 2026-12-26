@@ -5,7 +5,6 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { registerDesktopUpdateCheck } from './desktop-updates.mjs'
 import { logtoClientId } from './identity.mjs'
 import { isDevelopmentHost, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
@@ -88,15 +87,10 @@ export function apply(ctx) {
   const desktopVersion = isDesktopHost && process.env.DSH_ZHENGSHUYUN_PACKAGED === '1'
     ? process.env.DSH_CLIENT_VERSION
     : undefined
-  const canCheckDesktopUpdate = desktopVersion !== undefined && process.env.DSH_ZHENGSHUYUN_SHELL_UPDATES !== '1'
-    && registerDesktopUpdateCheck(ctx, desktopVersion)
   ctx.on('webserver/index-inject', table => {
     table.push({ kind: 'global', name: '__DSH_ACCOUNT_FEEDBACK_DISABLED__', value: true })
     if (desktopVersion !== undefined) {
       table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_VERSION__', value: desktopVersion })
-    }
-    if (canCheckDesktopUpdate) {
-      table.push({ kind: 'global', name: '__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__', value: true })
     }
   })
   if (!isDesktopHost) return

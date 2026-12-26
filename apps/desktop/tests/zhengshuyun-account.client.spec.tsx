@@ -16,10 +16,10 @@ const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/d
 
 usePinnedBrowserLanguages('zh-CN')
 
-function desktopBrand(fetch: (path: string) => Response | Promise<Response>, updates?: object): Plugin {
+function desktopBrand(fetch: (path: string) => Response | Promise<Response>, updates?: object, version?: string): Plugin {
   const load = vi.fn<(bundle: { factory(require: (name: keyof typeof modules) => object): Plugin }) => void>()
   runInNewContext(bundle, {
-    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates } },
+    window: { __ModuleLoader__: { load }, dshDesktop: { protocolVersion: 1, updates }, __ZHENGSHUYUN_DESKTOP_VERSION__: version },
     location: new URL('dsh-app://app/'), document, fetch, AbortController, console,
   })
   return load.mock.calls[0]![0].factory(name => modules[name])
@@ -137,40 +137,79 @@ it('refreshes the key menu on reopening and displays key names without masked va
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
 })
 
-it.each([true, false])('shows one signed Mac update shortcut in the sidebar (wide=%s)', async (wide) => {
+it('keeps the toolbox available when the sidebar collapses', async () => {
+  const client = await accountRuntime()
+  await client.declare({ 'sidebar.footer.action': { kind: 'list', scope: 'root' } })
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
+  const footer = client.renderSlot('sidebar.footer.action', { wide: true })
+  expect(footer.view.getByRole('button', { name: '工具箱' }).textContent).toBe('工具箱')
+  footer.update({ wide: false })
+  const button = footer.view.getByRole('button', { name: '工具箱' })
+  expect(button.textContent).toBe('')
+  fireEvent.click(button)
+  expect(await screen.findByRole('menuitem', { name: '扩展市场' })).toBeTruthy()
+})
+
+it.each([undefined, '1.4.0'])('hides both channel controls only for an installed version (%s)', async (version) => {
+  const client = await accountRuntime()
+  const name = 'settings.general.group.updates.item'
+  await client.declare({ [name]: { kind: 'list', scope: 'root' } })
+  await client.mount({
+    inject: ['slots', 'locale'],
+    apply(ctx) {
+      ctx.effect(() => ctx.locale.register('settings', 'zh', { 'general.currentVersion': '当前版本：{version}' }))
+      ctx.slots.inject(name, function* () {
+        yield ctx.slots.register({ name, id: 'desktop-update-channel', order: 100 }, () => '通道选择')
+        yield ctx.slots.register({ name, id: 'current-version', order: 101 }, () => '解锁通道')
+      })
+    },
+  })
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open: vi.fn() }, version))
+  const { view } = client.renderSlot(name, {})
+  expect(view.queryByText('通道选择') !== null).toBe(version === undefined)
+  expect(view.queryByText('解锁通道') !== null).toBe(version === undefined)
+  if (version !== undefined) expect(view.getByText('当前版本：' + version)).toBeTruthy()
+  expect(view.getByRole('button', { name: '检查更新' })).toBeTruthy()
+})
+
+it('opens the native updater from the account menu and general settings', async () => {
   const client = await accountRuntime()
   await client.declare({
     'settings.launcher': { kind: 'single', scope: 'root' },
-    'sidebar.footer.action': { kind: 'list', scope: 'root' },
-    'shell.overlay': { kind: 'list', scope: 'root' },
+    'settings.general.group.updates.item': { kind: 'list', scope: 'root' },
   })
-  const release = { id: 'release', releaseNotes: [], size: 100 }
-  const update = { version: '1.4.0', release }
-  let publish: (value: typeof update & { phase: string }) => void
-  const download = vi.fn()
-  const requestInstall = vi.fn()
-  const updates = {
-    open: vi.fn(),
-    brand: { dmg: true, onShow: () => vi.fn(), download, requestInstall },
-    status: async () => ({ ...update, phase: 'available' }),
-    subscribe(listener: typeof publish) { publish = listener; return vi.fn() },
-  }
-  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), updates))
-  client.renderSlot('settings.launcher', { wide, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
-  client.renderSlot('sidebar.footer.action', { wide })
-  const shortcut = await screen.findByRole('button', { name: '发现新版本 1.4.0，点击下载更新' })
-  expect(shortcut.textContent).toBe(wide ? '立即更新' : '')
-  fireEvent.click(shortcut)
-  expect(download).toHaveBeenCalledWith(release.id)
-  publish!({ ...update, phase: 'ready' })
-  const ready = await screen.findByRole('button', { name: '版本 1.4.0 已准备好，点击查看安装选项' })
-  expect(ready.textContent).toBe(wide ? '去安装' : '')
-  client.renderSlot('shell.overlay', {}, { only: 'zhengshuyun-desktop-update-dialog' })
-  expect(await screen.findByText(/退出后会打开安装包/)).toBeTruthy()
-  expect(screen.queryByText(/重启/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '稍后安装' }))
-  expect(requestInstall).not.toHaveBeenCalled()
-  fireEvent.click(ready)
-  fireEvent.click(await screen.findByRole('button', { name: '继续安装…' }))
-  expect(requestInstall).toHaveBeenCalledWith(release.id)
+  const open = vi.fn(() => Promise.resolve())
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' }), { open }))
+  const { view } = client.renderSlot('settings.launcher', { wide: true, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
+  fireEvent.click(await view.findByRole('button', { name: '未登录' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: '检查更新' }))
+  expect(open).toHaveBeenCalledTimes(1)
+  const settings = client.renderSlot('settings.general.group.updates.item', {})
+  fireEvent.click(settings.view.getByRole('button', { name: '检查更新' }))
+  expect(open).toHaveBeenCalledTimes(2)
+})
+
+it('loads managed providers on demand and removes them when ownership or connection changes', async () => {
+  const client = await accountRuntime()
+  const generation = store.createSnapshotStore<{ id: number } | undefined>({ id: 1 })
+  client.ctx.provide('connection', { generation })
+  let settingsNs = 'zhengshuyun-brand'
+  const listConfigurableProviders = vi.fn(async () => ({
+    ok: true, value: [{ provider: 'zhengshuyun', displayName: '整数云', settingsNs, settingsPath: [] }],
+  }))
+  const listProviders = async () => ({ ok: true, value: [{ id: 'zhengshuyun' }] })
+  client.remote.provideNamespaces({ llm: { listProviders, listConfigurableProviders } })
+  await client.declare({ 'settings.models.footer': { kind: 'list', scope: 'root' } })
+  await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
+  expect(listConfigurableProviders).not.toHaveBeenCalled()
+  const { view } = client.renderSlot('settings.models.footer', {})
+  expect((await view.findByRole('listitem')).textContent).toBe('整数云')
+  await react.act(async () => { generation.set(undefined) })
+  expect(view.queryByRole('list')).toBeNull()
+  await react.act(async () => { generation.set({ id: 2 }) })
+  expect(view.getByRole('listitem').textContent).toBe('整数云')
+  settingsNs = 'third-party'
+  await react.act(async () => { client.remote.emit('llm/adapters-updated', []) })
+  expect(listConfigurableProviders).toHaveBeenCalledTimes(3)
+  expect(view.queryByRole('list')).toBeNull()
 })

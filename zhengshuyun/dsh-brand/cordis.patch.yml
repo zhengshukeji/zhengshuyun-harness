@@ -36,19 +36,6 @@
     maxTasks: 256
     defaultEnabled: true
 
-- id: ui-settings-models
-  config:
-    providerCards: !!js >-
-      process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true ? {
-        'deepseek-account': 'hidden',
-        'deepseek-official': 'hidden',
-        'zhengshuyun-manual': 'hidden',
-        'zhengshuyun': 'managed',
-        'zhengshuyun-responses': 'managed',
-        'zhengshuyun-messages': 'managed',
-        'zhengshuyun-gemini': 'managed'
-      } : {}
-
 - id: session-telemetry-otel
   disabled: true
 

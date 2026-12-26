@@ -82,9 +82,7 @@ export async function packageMacOSArtifacts(
   const brandUpdate = brand === undefined ? undefined : resolveZhengshuyunUpdateFeed(`mac-${arch}`)
   const update = brandUpdate ?? resolveDesktopAutoUpdateConfig(environment, 'darwin', arch)
   const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', `${brand?.name ?? 'DeepSeek Harness'}.app`)
-  const checkUpdate = async (path: string): Promise<void> => {
-    if (update !== undefined) await verifyMacOSAppUpdateConfig(path, update, brandUpdate?.updaterCacheDirName)
-  }
+  const checkUpdate = (path: string): Promise<void> => verifyMacOSAppUpdateConfig(path, update, brandUpdate?.updaterCacheDirName)
   const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))
   const zipApp = join(root, 'zip', basename(appPath))
   const dmgApp = join(root, 'dmg', basename(appPath))
@@ -120,10 +118,8 @@ export async function packageMacOSArtifacts(
     const artifacts = [
       [dmgOutput, `${base}.dmg`],
       [zipOutput, `${base}.zip`],
-      ...(update === undefined ? [] : [
-        [zipOutput, `${base}.zip.blockmap`],
-        [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel)],
-      ] as const),
+      [zipOutput, `${base}.zip.blockmap`],
+      [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel)],
     ] as const
     for (const [output, filename] of artifacts) {
       const file = join(output, filename)

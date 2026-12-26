@@ -8,7 +8,6 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestAccount } from './account-operations.js'
 import { KeyCard } from './api-key.js'
-import { DesktopUpdateShortcut } from './updates.js'
 import { openExternal, AccountAlert } from './ui.js'
 
 const referralUrl = 'https://zhengshuyun.com/console/referral'
@@ -57,10 +56,9 @@ function AccountDialogs({ action, operations, t }) {
  * @param props - 侧栏状态、账号操作和更新提示。
  * @returns 账号菜单及展开侧栏的更新入口。
  */
-export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, openUpdateCheck, onUpdateShortcut, useAccount, useAction, useUpdateHint, t }) {
+export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSettings, operations, openUpdateCheck, useAccount, useAction, t }) {
   const view = useAccount(value => value)
   const action = useAction(value => value)
-  const updateHint = useUpdateHint(value => value)
   const signedIn = view.status === 'credential-stored'
   const [open, setOpen] = useState(false)
   const [updateCheckError, setUpdateCheckError] = useState(0)
@@ -129,9 +127,6 @@ export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSett
       },
     }),
     createElement(AccountDialogs, { action, operations, t }),
-    wide && onUpdateShortcut !== undefined && createElement(DesktopUpdateShortcut, {
-      hint: updateHint, rail: false, onTrigger: onUpdateShortcut, t,
-    }),
     updateCheckError > 0 && createElement(Toast, {
       key: updateCheckError, text: t('checkUpdatesFailed'), onDone: () => setUpdateCheckError(0),
     }),

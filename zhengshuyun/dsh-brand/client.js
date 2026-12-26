@@ -5,10 +5,8 @@ import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
 import { SidebarShortcuts } from './client/toolbox.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection } from './client/account.js'
-import {
-  resolveDesktopUpdates, createSignedUpdateOperations, createDesktopUpdateOperations, DesktopUpdateDialog,
-  DesktopVersionRow, DesktopUpdateRow, DesktopUpdateRailShortcut,
-} from './client/updates.js'
+import { registerManagedProviders } from './client/providers.js'
+import { resolveDesktopUpdates, DesktopVersionRow, DesktopUpdateRow } from './client/updates.js'
 import './client/styles.css'
 
 export const inject = ['slots', 'locale']
@@ -23,51 +21,25 @@ export function apply(ctx) {
     }))
   ctx.slots.inject('conversation.hero.brand.mark', () =>
     ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
-  ctx.slots.inject('sidebar.panellist.shortcuts', () =>
-    ctx.slots.register({ name: 'sidebar.panellist.shortcuts', locale }, SidebarShortcuts))
+  ctx.slots.inject('sidebar.footer.action', () =>
+    ctx.slots.register({ name: 'sidebar.footer.action', id: 'zhengshuyun-toolbox', locale }, SidebarShortcuts))
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
   const desktopVersion = window.__ZHENGSHUYUN_DESKTOP_VERSION__
   if (typeof desktopVersion === 'string') {
-    ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
-      name: 'settings.general.group.updates.item', id: 'current-version', priority: -1, order: 101, locale: 'settings',
-      inject: () => ({ version: desktopVersion }),
-    }, DesktopVersionRow))
+    const name = 'settings.general.group.updates.item'
+    ctx.slots.inject(name, function* () {
+      // 安装包只用稳定通道，同时隐藏下拉框和连点版本号解锁入口。
+      yield ctx.slots.register({ name, id: 'desktop-update-channel', priority: -1, order: 100 }, () => null)
+      yield ctx.slots.register({
+        name, id: 'current-version', priority: -1, order: 101, locale: 'settings',
+        inject: () => ({ version: desktopVersion }),
+      }, DesktopVersionRow)
+    })
   }
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+  registerManagedProviders(ctx)
   const nativeUpdates = resolveDesktopUpdates()
-  let openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
-  const updateHint = createSnapshotStore(undefined)
-  let onUpdateShortcut
-  if (nativeUpdates?.brand || window.__ZHENGSHUYUN_DESKTOP_UPDATE_CHECK__ === true) {
-    const update = createSnapshotStore(undefined)
-    let revealFile
-    if (!nativeUpdates?.brand) ctx.inject(['remote', 'remote.desktopFiles'], scope => {
-      scope.effect(() => {
-        revealFile = path => scope.remote.desktopFiles.open({ path, action: 'reveal' })
-        return () => { revealFile = undefined }
-      })
-    })
-    const updateOperations = nativeUpdates?.brand
-      ? createSignedUpdateOperations(update, updateHint, nativeUpdates)
-      : createDesktopUpdateOperations(update, updateHint, async path => {
-        const result = await revealFile?.(path)
-        if (!result?.ok) throw new Error('无法打开安装包所在文件夹')
-      })
-    openUpdateCheck = async () => updateOperations.check(true)
-    onUpdateShortcut = () => updateOperations.triggerShortcut()
-    ctx.effect(() => {
-      updateOperations.start()
-      return updateOperations.dispose
-    })
-    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-      name: 'shell.overlay', id: 'zhengshuyun-desktop-update-dialog', locale: accountLocale,
-      inject: () => ({ operations: updateOperations, version: desktopVersion, hooks: { update } }),
-    }, DesktopUpdateDialog))
-    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-      name: 'sidebar.footer.action', id: 'zhengshuyun-desktop-update-shortcut', order: 100, locale: accountLocale,
-      inject: () => ({ onTrigger: onUpdateShortcut, hooks: { updateHint } }),
-    }, DesktopUpdateRailShortcut))
-  }
+  const openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
   const account = createSnapshotStore({ status: 'loading' })
   const action = createSnapshotStore({})
   const controller = new AbortController()
@@ -82,7 +54,7 @@ export function apply(ctx) {
   })
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', priority: -1, locale: accountLocale,
-    inject: () => ({ operations, openUpdateCheck, onUpdateShortcut, hooks: { account, action, updateHint } }),
+    inject: () => ({ operations, openUpdateCheck, hooks: { account, action } }),
   }, AccountLauncher))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'account', priority: -1, order: -10,

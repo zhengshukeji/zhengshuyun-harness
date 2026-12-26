@@ -1,4 +1,6 @@
 /** 桌面品牌构建配置。 */
+import type { InstallerLocale } from '../../apps/desktop/scripts/installer-locales.mjs'
+
 export const desktopBrand: Readonly<{
   id: string
   releaseAppId: string
@@ -15,9 +17,6 @@ export const desktopBrand: Readonly<{
   windowsIcon: string
 }>
 
-/** 手动下载安装使用的版本清单文件名。 */
-export const desktopVersionMetadataFilename: 'version.json'
-
 /** @param target - 桌面发布目标。 @returns 整数云的稳定更新源及独立缓存目录。 */
 export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | 'win-x64'): {
   readonly publicUrl: string
@@ -27,6 +26,13 @@ export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | '
 
 /** @param env - 构建环境。 @returns 已选择的品牌，未设置时返回 undefined。 */
 export function resolveDesktopBrand(env: NodeJS.ProcessEnv): typeof desktopBrand | undefined
+
+/**
+ * @param locales - 已通过校验的安装器语言包。
+ * @param brand - 本次构建选用的品牌。
+ * @returns 供上游生成 NSIS 文件的安装器文案。
+ */
+export function withInstallerBrand(locales: InstallerLocale[], brand: typeof desktopBrand | undefined): InstallerLocale[]
 
 /** @returns 从当前源码构建的整数云客户端入口路径。 */
 export function buildDesktopBrandClient(): string

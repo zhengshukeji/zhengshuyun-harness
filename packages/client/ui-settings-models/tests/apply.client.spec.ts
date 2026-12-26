@@ -20,7 +20,6 @@ import { WelcomeNotice } from '../src/client/WelcomeNotice.tsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import * as hostPlugin from '../src/index.ts'
-import type { ModelsConfig } from '../src/types.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -81,13 +80,6 @@ describe('ui-settings-models apply', () => {
     hostPlugin.apply(new Context(), hostPlugin.Config({}))
   })
 
-  it('accepts provider card modes and rejects an unknown mode', () => {
-    const providerCards = { 'deepseek-official': 'hidden', zhengshuyun: 'managed', 'zhengshuyun-manual': 'pinned' } as const
-    expect(hostPlugin.Config({}).providerCards.get()).toEqual({})
-    expect(hostPlugin.Config({ providerCards }).providerCards.get()).toEqual(providerCards)
-    expect(hostPlugin.Config['~standard'].validate({ providerCards: { zhengshuyun: 'unknown' } })).toHaveProperty('issues')
-  })
-
   it('keeps manual credential onboarding available when automatic onboarding is off', async () => {
     const { ctx, slots } = await bench()
     declare(slots)
@@ -111,8 +103,7 @@ describe('ui-settings-models apply', () => {
       const value = createSnapshotStore<boolean | undefined>(undefined)
       const read = (): boolean | undefined => value.getSnapshot()
       const ref = { get: read, getSnapshot: read, subscribe: (fn: () => void) => value.subscribe(fn) }
-      const { providerCards } = syncedConfig<ModelsConfig>({})
-      await ctx.plugin({ inject: [...inject], apply }, { credentialOnboarding: ref, providerCards }).await()
+      await ctx.plugin({ inject: [...inject], apply }, { credentialOnboarding: ref }).await()
       const source = automaticSource(slots)
       expect(source.getSnapshot()).toBe(true)
       const listener = vi.fn()

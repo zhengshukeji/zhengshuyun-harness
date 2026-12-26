@@ -111,8 +111,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
-  const shared = c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()
-  expect(actions).toEqual({ ...shared, feedbackEnabled: true })
+  expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
   // The account UI reads the theme through the global `useTheme` standard prop, not an injected source.
   expect(actions.hooks).not.toHaveProperty('theme')
   await actions.refreshAccount()
@@ -134,7 +133,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(shared)
+  expect(entry.inject!()).toBe(actions)
   expect(resolveSlotLabel(entry.options.label)).toBe('Account')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))

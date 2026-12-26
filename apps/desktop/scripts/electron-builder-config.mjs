@@ -1,5 +1,5 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
-import { desktopVersionMetadataFilename, resolveDesktopBrand, resolveZhengshuyunUpdateFeed } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
+import { resolveDesktopBrand, resolveZhengshuyunUpdateFeed, withInstallerBrand } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -121,8 +121,7 @@ export function createElectronBuilderConfig(
     if (env === process.env) delete process.env.DSH_DESKTOP_WINDOWS_CERTUM_SECRET
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const brandFeed = brand === undefined ? undefined : resolveZhengshuyunUpdateFeed(target)
-  const brandUpdate = (unsigned && !packagesWindows) || skipNotarization ? undefined : brandFeed
+  const brandUpdate = brand === undefined || unsigned || skipNotarization ? undefined : resolveZhengshuyunUpdateFeed(target)
   const update = brand === undefined && !unsigned ? resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch) : brandUpdate
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
@@ -139,14 +138,11 @@ export function createElectronBuilderConfig(
       ...(brand === undefined ? {} : {
         productName,
         dshDesktopBrand: {
-          ...(unsigned && (packagesWindows || packagesMacOS) ? { signedManifest: true } : {}),
           name: brand.name,
           englishName: brand.englishName,
           homeDirectoryName: brand.homeDirectoryName,
           protocol: brand.protocol,
           downloadUrl: brand.downloadUrl,
-          ...((unsigned || skipNotarization) && brandFeed !== undefined
-            ? { versionUrl: new URL(desktopVersionMetadataFilename, brandFeed.publicUrl).href } : {}),
         },
       }),
       ...(packagesWindows && brand !== undefined ? { name: brand.windowsPackageName } : {}),
@@ -171,7 +167,8 @@ export function createElectronBuilderConfig(
         ...(brand === undefined ? [] : ['-BrandIcon', brand.windowsIcon, '-BrandName', brand.name])], {
         env: scrubWindowsSigningEnvironment(env), windowsHide: true,
       })
-      await writeFile(join(installerUi, 'strings.nsh'), renderInstallerStrings(readInstallerLocales(), brand?.name), 'utf8')
+      const locales = withInstallerBrand(readInstallerLocales(), brand)
+      await writeFile(join(installerUi, 'strings.nsh'), renderInstallerStrings(locales), 'utf8')
       if (brand !== undefined) {
         await writeFile(installerInclude, [
           `!define INSTALLER_BUILD_DIR "${installerUi}"`,

@@ -62,6 +62,7 @@ describe('desktop welcome presentation', () => {
 
   it('enters the workspace without asking for an official provider key in the branded app', async () => {
     const view = mount('zh-CN', undefined, true)
+    expect(screen.getByRole('img', { name: view.api.messages.welcomeBrand }).getAttribute('src')).toBe('assets/zhengshuyun.svg')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '稍后配置' })) })
     expect(view.api.skip).toHaveBeenCalledOnce()
     expect(view.api.saveApiKey).not.toHaveBeenCalled()

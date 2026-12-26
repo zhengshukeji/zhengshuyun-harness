@@ -97,6 +97,11 @@ describe('desktop macOS release signature', () => {
     expect(typeof config.artifactBuildCompleted).toBe('function')
   })
 
+  const desktopBrand = {
+    name: '整数云', englishName: 'Integer Cloud', homeDirectoryName: '.zhengshuyun-harness',
+    protocol: 'zhengshuyun-harness', downloadUrl: 'https://zhengshuyun.com/harness',
+  }
+
   it.each(['arm64', 'x64'] as const)('uses the separate stable feed for a signed Zhengshuyun %s app', async (arch) => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
     const config = createElectronBuilderConfig({
@@ -115,12 +120,8 @@ describe('desktop macOS release signature', () => {
     expect(config.extraMetadata).toMatchObject({
       productName: '整数云',
       dshDesktopUpdateChannel: 'stable',
-      dshDesktopBrand: {
-        name: '整数云', homeDirectoryName: '.zhengshuyun-harness', protocol: 'zhengshuyun-harness',
-        downloadUrl: 'https://zhengshuyun.com/harness',
-      },
     })
-    expect(config.extraMetadata).not.toHaveProperty('dshDesktopBrand.versionUrl')
+    expect(config.extraMetadata).toHaveProperty('dshDesktopBrand', desktopBrand)
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     await validateConfiguration(config, { isEnabled: false })
   })
@@ -128,16 +129,13 @@ describe('desktop macOS release signature', () => {
   it.each([
     { DSH_DESKTOP_UNSIGNED: '1' },
     { DSH_DESKTOP_MACOS_SKIP_NOTARIZATION: '1' },
-  ])('keeps Squirrel disabled for local Zhengshuyun build mode %o', async (mode) => {
+  ])('uses the download page for local Zhengshuyun build mode %o', async (mode) => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
     const config = createElectronBuilderConfig({
       ...RELEASE_ENVIRONMENT, DSH_DESKTOP_BRAND: 'zhengshuyun', ...mode,
     }, 'darwin', 'arm64')
     expect(config.publish).toBeNull()
-    if ('DSH_DESKTOP_UNSIGNED' in mode) expect(config.extraMetadata).toMatchObject({ dshDesktopBrand: { signedManifest: true } })
-    expect(config.extraMetadata).toMatchObject({
-      dshDesktopBrand: { versionUrl: 'https://assets.zhengshuyun.com/zhengshuyun-harness/mac-arm64/version.json' },
-    })
+    expect(config.extraMetadata).toHaveProperty('dshDesktopBrand', desktopBrand)
   })
 
   it('accepts LZMA DMGs through builder validation while rejecting unknown formats', async () => {
