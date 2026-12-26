@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 export const GATEWAY = 'https://zhengshuyun.com'
-const HISTORY = GATEWAY + '/console/ai/creation-tasks'
+export const HISTORY = GATEWAY + '/console/ai/creation-tasks'
 const POLL_MS = 5000
 const DOWNLOAD_MS = 60000
 

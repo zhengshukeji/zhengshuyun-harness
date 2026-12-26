@@ -4,8 +4,8 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { GATEWAY, linkedSignal, requestImage } from './image-request.js'
+import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
+import { GATEWAY, HISTORY, linkedSignal, requestImage } from './image-request.js'
 
 /** Loader 行标识。 */
 export const name = 'dsh-image'
@@ -16,6 +16,7 @@ const DEFAULTS = {
   size: '1024x1024',
   timeoutMs: 600000,
 }
+const IMAGE_KIND = 'zhengshuyun-image'
 
 /**
  * 写进工具说明的交付约定：一次出图、原样交付，禁止自作主张的二次加工。
@@ -26,6 +27,7 @@ const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接
   + '也不要再用脚本（PIL、ImageMagick 之类）对图片做后期处理，除非用户明确要求再改。'
 
 const MODEL_CHOICE = 'The user chooses a model available to the current Harness API key before submission. '
+  + 'If you receive a jobId, the image is being created in the background. Track that job with job_output. Never submit another request to retrieve its result. '
   + 'If the tool returns "reply", it submitted no image request. Treat the reply as the user’s latest message and reconsider the task before acting. '
 
 const CATALOG_TTL_MS = 600000
@@ -53,11 +55,18 @@ function replyContent(reply) {
   }]
 }
 
+function deliveryText(value) {
+  return value.path === undefined
+    ? '图片已生成，但未能保存到会话目录。请从聊天附件另存图片，无需重新生成。'
+    : `图片已保存到 ${value.path}（模型：${value.model}）。原样交付即可，不要二次加工。`
+}
+
 /** 两个工具共用的输出声明。 */
 const OUTPUT = {
   schema: {
     type: 'object',
     properties: {
+      jobId: { type: 'string', description: 'Background job id. Use job_output to check this job without generating again.' },
       path: { type: 'string' },
       mediaType: { type: 'string' },
       bytes: { type: 'integer' },
@@ -67,17 +76,47 @@ const OUTPUT = {
       reply: { type: 'string' },
     },
   },
+  presentationMeta(_args, value) {
+    return value.image ? { kind: IMAGE_KIND } : null
+  },
   render(_args, value) {
     if (value.reply !== undefined) return replyContent(value.reply)
     if (value.cancelled) return [{ type: 'text', text: '已取消，未发起图片请求。' }]
+    if (value.jobId) return [{ type: 'text', text: `图片已转入后台任务 ${value.jobId}，完成后会通知当前会话。请勿重复提交。` }]
     const blocks = []
     if (value.image !== undefined) blocks.push({ type: 'image', attachment: value.image })
-    const message = value.path === undefined
-      ? '图片已生成，但未能保存到会话目录。请从聊天附件另存图片，无需重新生成。'
-      : `图片已保存到 ${value.path}（模型：${value.model}）。原样交付即可，不要二次加工。`
-    blocks.push({ type: 'text', text: message })
+    blocks.push({ type: 'text', text: deliveryText(value) })
     return blocks
   },
+}
+
+// 后台任务的通知只支持文本。附件通过所属智能体的收件箱交给会话，由任务控制器负责唤醒。
+async function runImageJob(ctx, agent, generate, signal) {
+  let value
+  try {
+    value = await generate(signal)
+  } catch (error) {
+    return { status: signal.aborted ? 'killed' : 'failed', result: error.message }
+  }
+  // 附件入库期间也可能收到停止请求或会话已被关闭。
+  if (signal.aborted) {
+    const result = value.path ? `图片已保存到 ${value.path}。` : `请从[整数云创作记录](${HISTORY})下载已生成的图片。`
+    return { status: 'killed', result }
+  }
+  if (value.image) {
+    try {
+      agent.inject(createUserMessage({
+        source: { kind: IMAGE_KIND, form: 'notice', summary: value.image.name ?? '整数云 AI 图片' },
+        content: [{ type: 'image', attachment: value.image }],
+      }))
+    } catch (error) {
+      ctx.logger.warn('图片已生成，但未能将预览发送到会话', error)
+      if (!value.path) {
+        return { status: 'failed', result: `图片已生成但未能交付，请从[整数云创作记录](${HISTORY})下载，不要重复生成。` }
+      }
+    }
+  }
+  return { status: 'completed', result: deliveryText(value) }
 }
 
 /** 按魔数判断图片类型，接口不总给 content-type。 */
@@ -309,9 +348,10 @@ export function apply(ctx, config) {
    * @param bytes - 图片字节。
    * @param prefix - 文件名的前缀。
    * @param model - 实际使用的模型名。
+   * @param signal - 当前工具或后台任务的取消信号。
    * @returns 工具返回值。
    */
-  async function finish(exec, cwd, bytes, prefix, model) {
+  async function finish(exec, cwd, bytes, prefix, model, signal) {
     const mediaType = detectMediaType(bytes)
     if (mediaType === undefined) {
       throw new Error(`接口返回的不是 PNG、JPEG、WEBP 或 GIF 图片（${bytes.length} 字节），未落盘。`)
@@ -321,12 +361,12 @@ export function apply(ctx, config) {
     // 共享目录可能不支持硬链接，写入失败时仍可通过聊天附件交付。
     let path
     try {
-      const target = await ctx.fs.resolve(filename, { cwd, signal: exec.signal })
-      const written = await ctx.fs.writeBytes(target, bytes, { kind: 'createIfAbsent' }, exec.signal, policy)
+      const target = await ctx.fs.resolve(filename, { cwd, signal })
+      const written = await ctx.fs.writeBytes(target, bytes, { kind: 'createIfAbsent' }, signal, policy)
       path = ctx.fs.processPath(target)
       ctx.emit('fs/observed', target, { kind: 'present', version: written.version }, exec)
     } catch (error) {
-      exec.signal?.throwIfAborted()
+      signal.throwIfAborted()
       ctx.logger.warn(path === undefined ? '图片写入会话目录失败' : '图片已保存，但文件变更通知失败', error)
     }
 
@@ -347,6 +387,31 @@ export function apply(ctx, config) {
       model,
       ...(image === undefined ? {} : { image }),
     }
+  }
+
+  // 选模前仍受当前调用控制。智能模式确认后由会话任务接管，run_code 结束不会中断查单和保存。
+  function submit(exec, cwd, selected, body, prefix) {
+    const generate = signal => requestImage(selected, body, signal, options.timeoutMs,
+      bytes => finish(exec, cwd, bytes, prefix, selected.model, signal))
+    if (exec.parent === undefined) return generate(exec.signal)
+    exec.signal.throwIfAborted()
+    const jobs = ctx.get('jobs')
+    if (!jobs) throw new HarnessError('当前会话不支持后台任务，未提交图片请求。请切换到标准模式。', 'TOOL_CONTEXT_UNAVAILABLE')
+    const jobId = jobs.start({
+      kind: 'image',
+      label: prefix === 'edit' ? '整数云改图' : '整数云生图',
+      owner: exec.agent.id,
+      toolCall: { callId: exec.callId, rootCallId: exec.rootCallId },
+      run() {
+        const controller = new AbortController()
+        return {
+          // 任务记录在结束后仍会保留取消方法，不让它持有请求体和凭据。
+          cancel: controller.abort.bind(controller),
+          done: runImageJob(ctx, exec.agent, generate, controller.signal),
+        }
+      },
+    })
+    return { jobId }
   }
 
   /** 读取会话目录里的一张输入图。 */
@@ -397,8 +462,7 @@ export function apply(ctx, config) {
         n: 1,
         size: typeof args.size === 'string' && args.size.length > 0 ? args.size : options.size,
       })
-      return requestImage(selected, body, exec.signal, options.timeoutMs,
-        bytes => finish(exec, cwd, bytes, 'image', selected.model))
+      return submit(exec, cwd, selected, body, 'image')
     },
   })
 
@@ -456,8 +520,7 @@ export function apply(ctx, config) {
       const selected = await chooseImageModel(ctx, exec, catalogCache, EDITS, form.has('mask'))
       if (selected.cancelled) return selected
       form.append('model', selected.model)
-      return requestImage(selected, form, exec.signal, options.timeoutMs,
-        bytes => finish(exec, cwd, bytes, 'edit', selected.model))
+      return submit(exec, cwd, selected, form, 'edit')
     },
   })
 }
