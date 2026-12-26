@@ -13,12 +13,13 @@
   align-items: center;
   flex: none;
   box-sizing: border-box;
-  height: 18px;
+  height: 17px;
   padding: 0 5px 0 6px;
   border-radius: var(--dsw-radius-xs);
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
   color: color-mix(in srgb, var(--dsw-alias-label-primary) 42%, var(--dsw-alias-label-secondary));
   font-size: 10px;
+  font-weight: 600;
   line-height: 1;
   letter-spacing: 0.06em;
   white-space: nowrap;

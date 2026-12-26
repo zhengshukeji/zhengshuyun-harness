@@ -1,5 +1,6 @@
 /** 侧栏图标、品牌字标和工作区首页。 */
-import { createElement, Fragment } from 'react'
+import { createElement, Fragment, useLayoutEffect } from 'react'
+import { messages } from './locales.js'
 
 /**
  * @param props - 侧栏的翻译函数。
@@ -26,10 +27,17 @@ function BrandText({ t }) {
 }
 
 /**
- * @param props - 首页的翻译函数。
+ * @param props - 首页文案、语言和会话状态，以及输入提示的注册函数。
  * @returns 空白会话的品牌标题。
  */
-export function HomeBrand({ t }) {
+export function HomeBrand({ t, useSessions, useLocale, registerHomeHint }) {
+  const sessionId = useSessions(({ byId }) => Object.values(byId).find(session =>
+    session.blank && session.retainedBy.mainView > 0)?.id)
+  const hasHint = useLocale(({ active }) => messages[active]?.homePlaceholder !== undefined)
+  useLayoutEffect(() => {
+    if (hasHint && sessionId !== undefined) return registerHomeHint(sessionId)
+  }, [hasHint, sessionId, registerHomeHint])
+
   return createElement(Fragment, null,
     createElement(BrandText, { t }),
     createElement('span', { className: 'zhengshuyun-home-title', role: 'heading', 'aria-level': 1 }, t('homeTitle')),

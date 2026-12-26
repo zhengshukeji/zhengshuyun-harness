@@ -20,8 +20,15 @@ export function apply(ctx) {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, SidebarMark)
       yield ctx.slots.register({ name: 'sidebar.brand.name', locale }, SidebarBrandName)
     }))
-  ctx.slots.inject('conversation.hero.brand.mark', () =>
-    ctx.slots.register({ name: 'conversation.hero.brand.mark', locale }, HomeBrand))
+  const placeholder = 'conversation.input.placeholder'
+  const registerHomeHint = id => ctx.slots.inject(placeholder, () => ctx.slots.register({
+    name: placeholder, locale, priority: 100,
+    select: ({ sessionId }) => sessionId === id ? true : null,
+  }, ({ t }) => t('homePlaceholder')))
+  ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({
+    name: 'conversation.hero.brand.mark', locale,
+    inject: () => ({ hooks: { locale: ctx.locale }, registerHomeHint }),
+  }, HomeBrand))
   registerToolbox(ctx)
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
