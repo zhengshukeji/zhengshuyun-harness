@@ -115,7 +115,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetChatName: '聊天模式',
   presetChatDescription:
     '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。',
-  presetPtcName: 'PTC 模式',
+  presetPtcName: '智能模式',
   presetPtcDescription: '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。',
   presetMinimalName: '极简模式',
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',

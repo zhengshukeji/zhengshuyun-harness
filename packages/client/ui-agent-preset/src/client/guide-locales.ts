@@ -132,7 +132,7 @@ export const guideZh: Record<PresetGuideKey, string> = {
     '> 我要给工程团队做十分钟的分享，主题是提示词缓存。帮我列一个提纲，并建议一个值得展示的例子。',
     '预期产出：对话中的一份提纲，不会创建文件。',
   ].join('\n\n'),
-  guidePtcIntro: '新建任务时选择「PTC 模式」，说明输入文件、处理规则和输出格式。代码由 Agent 编写。',
+  guidePtcIntro: '新建任务时选择「智能模式」，说明输入文件、处理规则和输出格式。代码由 Agent 编写。',
   guidePtcExplanation: [
     '### 怎样调用工具',
     'PTC 是 Programmatic Tool Calling，即通过程序调用工具。当前内置预设让 Agent 通过 run_code 编写 TypeScript 程序，使用生成的工具 SDK 发起调用。程序可以组织循环、条件判断、错误处理，以及适合并发执行的调用。',

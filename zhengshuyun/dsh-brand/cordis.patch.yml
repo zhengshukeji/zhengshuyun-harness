@@ -31,6 +31,10 @@
 - id: web-deepseek-api
   disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
 
+- id: agent-preset-registry
+  config:
+    default: ptc
+
 - id: agent-team
   config:
     maxTasks: 256

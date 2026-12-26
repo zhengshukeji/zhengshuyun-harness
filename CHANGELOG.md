@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 中文界面将「PTC 模式」更名为「智能模式」。整数云新会话默认使用该模式，用户已设置的默认模式和已有会话保持不变。
 - 内置 DeepSeek Harness 升级至 0.4.0-alpha.2，支持会话全文搜索和多文件夹工作区，改善长会话滚动和输入体验。自定义模式如使用旧版 workflow 工具，请按[上游迁移说明](docs/upgrade-guide/v0.3.0-rc.3/workflow-ralph-removal/guide.zh.md)移除相关配置。
 - PowerShell 工具执行命令时可省略 `description` 参数。Bash 和 PowerShell 命令超时转入后台后，终端卡片不再误报「已完成」。
 - 点击侧栏「工具箱」直接在系统默认浏览器中打开[官网工具箱](https://zhengshuyun.com/tools)。原「技能市场」更名为「[扩展市场](https://zhengshuyun.com/tools/market)」。

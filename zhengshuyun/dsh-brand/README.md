@@ -6,7 +6,7 @@ The Web and desktop workspaces show the Integer Cloud name and logo in the sideb
 
 On Windows, the About dialog, the background notice shown when you first close the window, the system tray menu, and the extraction failure and uninstall reports all use the packaged app name. When Office preview is unavailable, the message uses the product title set during the client build.
 
-Agent teamwork starts enabled in new conversations. Existing conversations keep their current setting.
+New conversations default to PTC mode with agent teamwork enabled. Your saved default mode takes precedence. If the built-in PTC mode is your default, turning off **Show coding view** switches the default to Standard mode. Existing conversations keep their current settings.
 
 [Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. Desktop opens the toolbox in the default browser. Web opens it in a new tab.
 
