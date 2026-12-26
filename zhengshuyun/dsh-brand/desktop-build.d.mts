@@ -18,7 +18,7 @@ export const desktopBrand: Readonly<{
 }>
 
 /** @param target - 桌面发布目标。 @returns 整数云的稳定更新源及独立缓存目录。 */
-export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | 'win-x64'): {
+export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64'): {
   readonly publicUrl: string
   readonly channel: 'stable'
   readonly updaterCacheDirName: string

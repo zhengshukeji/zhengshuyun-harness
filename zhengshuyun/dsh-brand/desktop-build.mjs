@@ -24,7 +24,7 @@ export const desktopBrand = Object.freeze({
   windowsIcon: join(import.meta.dirname, 'windows/icon.png'),
 })
 
-/** @param {'mac-arm64' | 'mac-x64' | 'win-x64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
+/** @param {'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
 export function resolveZhengshuyunUpdateFeed(target) {
   return {
     publicUrl: `${desktopReleaseRoot}${target}/`,

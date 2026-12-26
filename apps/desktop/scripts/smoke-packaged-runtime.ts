@@ -21,7 +21,7 @@ const { values } = parseArgs({
   allowPositionals: false,
 })
 const target = resolveDesktopBuildTarget()
-const windows = target === 'win-x64'
+const windows = target === 'win-x64' || target === 'win-arm64'
 const name = resolveDesktopBrand(process.env)?.name
 const artifacts = desktopArtifactOutput(paths, { unsigned: values.unsigned, skipNotarization: values['skip-notarization'] }).directory
 const { executable, resources } = unpackedDesktopPaths(artifacts, target, name)
