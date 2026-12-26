@@ -3,11 +3,9 @@ export const locale = 'zhengshuyunBrand'
 export const messages = {
   zh: {
     name: '整数云', badge: 'HARNESS', homeTitle: '今天想做什么？', toolbox: '工具箱',
-    sessionSearchNotice: '新建配置默认开启会话搜索。AI 可按需查阅同一工作目录下的历史会话。检索结果会发送给当前模型服务，可能包含消息、思考过程和工具调用记录。停用后仍可在侧栏手动搜索。',
   },
   en: {
     name: '整数云', badge: 'HARNESS', homeTitle: 'What would you like to do today?', toolbox: 'Toolbox',
-    sessionSearchNotice: 'Session search is on by default for new profiles. The assistant can look up earlier sessions in the same working directory. The current model provider receives the results, which may include messages, reasoning, and tool activity. You can still search in the sidebar after disabling this plugin.',
   },
 }
 

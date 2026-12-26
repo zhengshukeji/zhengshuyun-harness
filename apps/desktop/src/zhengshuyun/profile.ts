@@ -11,9 +11,12 @@ const ZHENGSHUYUN_IMAGE = '@zhengshuyun/dsh-image'
 const ZHENGSHUYUN_WEB = '@zhengshuyun/dsh-web'
 const LEGACY_IMAGE = '@zhengshuyun/dsh-tool-image'
 const INITIAL_OPTIONAL_BUNDLES = [
+  '@deepseek-ai/dsh-office-frame-forwarding-bundle',
   '@deepseek-ai/dsh-session-auto-resume',
+  '@deepseek-ai/dsh-client-ui-connectors',
   '@deepseek-ai/dsh-experimental-session-search',
   '@deepseek-ai/dsh-experimental-voice-input-bundle',
+  '@deepseek-ai/dsh-timeline',
 ]
 
 function bundled(runtime: string, name: string): boolean {

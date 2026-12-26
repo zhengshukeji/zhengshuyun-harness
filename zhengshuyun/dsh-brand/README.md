@@ -35,6 +35,8 @@ New desktop profiles enable [Session search](../../packages/experimental/session
 
 New desktop profiles enable [Session auto-resume](../../packages/experimental/session-auto-resume/README.md) by default. On restart, the app automatically starts a new turn for each interrupted session. These model calls may incur charges. If the app closed soon after starting or resuming a session, it asks which sessions to continue. Tasks you stopped stay stopped. You can disable this in **Plugins → Session auto-resume**.
 
+New desktop profiles enable **Office read-only preview**, **Timeline**, and **Connectors** by default. Existing profiles keep their settings. You can turn off each plugin in **Plugins**. Your choices persist across restarts. With **Connectors** enabled, you still need to add or authorize the services you want to use.
+
 The first time each profile loads this version of the branding plugin, it enables **Custom plugin indexes** and appends the [Integer Cloud extension market](https://zhengshuyun.com/api/v1/public/market/dsh/index.json) to the existing sources. You can disable the plugin or remove the source. Your choice persists across restarts. **Plugins** → **Discover** caches the index for 10 minutes by default. Refresh to check immediately. Updates to Git-installed plugins require your confirmation.
 
 The Integer Cloud branch runs branding and web access as internal components. The Plugins page hides their cards and details, and the Host protects their enabled state. The branding bundle disables Session Log attachments to official DeepSeek model requests and removes the corresponding settings entry.
