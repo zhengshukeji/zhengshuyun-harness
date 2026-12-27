@@ -1,9 +1,6 @@
-/** 在 Host 读取可选 Key、绑定授权和支持工具调用的文本模型。 */
+/** 在 Host 读取可选 Key、绑定授权和可用的文本模型。 */
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { readPlatform } from './logto.mjs'
-
-/** 开发目录可能未填写能力，沿用 Harness 已支持的同名 DeepSeek 文本模型。 */
-export const defaultModelId = 'deepseek-flash'
 
 /** 旧版内置手填 Key 路由的 ID，用于识别已保存的配置和默认模型。 */
 export const retiredProviders = new Set(['deepseek-official', 'deepseek-account', 'zhengshuyun-manual'])
@@ -86,10 +83,13 @@ const desktopRoutes = [
   { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
   { provider: 'zhengshuyun-responses', displayName: '整数云 [Responses 协议]', api: 'openai-responses', endpoint: '/v1/responses' },
   // Anthropic SDK 自行追加 /v1/messages。Gemini SDK 使用基地址自带的版本前缀。
-  { provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages', endpoint: '/v1/messages', basePath: '' },
+  {
+    provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages',
+    endpoint: '/v1/messages', basePath: '', compat: { forceAdaptiveThinking: true },
+  },
   {
     provider: 'zhengshuyun-gemini', displayName: '整数云 [Gemini 协议]', api: 'google-generative-ai',
-    endpoint: '/v1beta/models/{model}:streamGenerateContent', basePath: '/v1beta',
+    endpoint: '/v1beta/models/{model}:streamGenerateContent', basePath: '/v1beta', compat: { thinkingConfig: 'level' },
   },
 ]
 
@@ -114,50 +114,17 @@ export function rejectGatewayRedirects(provider, url) {
   return true
 }
 
-const reasoningLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+const reasoningPriority = ['high', 'xhigh', 'max', 'medium', 'low', 'minimal']
 
-// 和当前 pi-ai 的 Anthropic 目录对齐，未知型号使用普通思考预算。
-const adaptiveModels = new Set([
-  'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5',
-  'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-haiku-5-5',
-  'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2',
-])
-
-function reasoningEfforts(advertised, api, id, adaptive) {
-  if (!Array.isArray(advertised)) return undefined
-  const enabled = reasoningLevels.filter(level => {
-    if (!advertised.includes(level)) return false
-    if (api === 'anthropic-messages') {
-      if (!adaptive) return level !== 'xhigh' && level !== 'max'
-      if (level === 'minimal') return false
-      if (level === 'xhigh') return !id.endsWith('-4-6')
-    }
-    if (api === 'google-generative-ai') {
-      if (level === 'max') return false
-      if (level === 'xhigh') return /gemini-(?:3(?:\.\d+)?-(?:pro|flash)|[4-9]\d*-|flash-(?:lite-)?latest)|gemma-?4/iu.test(id)
-    }
-    return true
-  })
-  if (enabled.length === 0) return undefined
-  const requiresThinking = adaptive && (id.startsWith('claude-fable-') || id === 'claude-opus-5-5' || id === 'claude-sonnet-5-5')
+/** 云端的 none 对应关闭，default 不指定档位。Harness 要求至少有一个可开启的档位。 */
+function reasoningEfforts(advertised) {
+  if (!Array.isArray(advertised)) return false
+  const enabled = reasoningPriority.filter(level => advertised.includes(level))
+  if (enabled.length === 0) return false
   return Object.fromEntries([
-    ...(advertised.includes('none') && !requiresThinking ? [['off', 'none']] : []),
+    ...(advertised.includes('none') ? [['off', 'none']] : []),
     ...enabled.map(level => [level, level]),
   ])
-}
-
-function requestLimit({ contextWindow, maxOutputTokens }) {
-  if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens <= 0) return undefined
-  if (!Number.isSafeInteger(contextWindow) || contextWindow <= 0) return maxOutputTokens
-  // 仅在标准压缩预设的触发阈值不高于保留量时缩小输出。更小的窗口需要单独调整压缩预留。
-  const headroom = 65_536
-  const retainRatio = 0.16
-  const messageBudget = contextWindow - maxOutputTokens
-  if (messageBudget - headroom > Math.floor(messageBudget * retainRatio)) return maxOutputTokens
-  const minimumMessages = Math.floor(headroom / (1 - retainRatio)) + 1
-  const outputBudget = Math.floor(contextWindow / 4)
-  const available = contextWindow > minimumMessages ? contextWindow - minimumMessages : outputBudget
-  return Math.max(1, Math.min(maxOutputTokens, outputBudget, available))
 }
 
 function redact(message) {
@@ -278,38 +245,27 @@ export async function readDesktopModels(key, baseURL, signal) {
   if (!Array.isArray(catalog?.data)) throw new DesktopModelRequestError('整数云模型列表格式无效')
   const models = new Map()
   for (const row of catalog.data) {
-    const capabilities = row?.capabilities
-    const input = capabilities?.inputModalities
-    const supportsTools = capabilities?.supportsToolCall ?? (row?.id === defaultModelId)
-    if (typeof row?.id !== 'string' || row.id.trim() === '' || supportsTools !== true
-      || (Array.isArray(input) && !input.includes('text'))) continue
-    const maxTokens = requestLimit(capabilities ?? {})
+    const capabilities = row?.capabilities ?? {}
+    const input = capabilities.inputModalities ?? ['text']
+    if (typeof row?.id !== 'string' || row.id.trim() === '' || capabilities.supportsToolCall === false
+      || !Array.isArray(input) || !input.includes('text') || !Array.isArray(row.supported_endpoints)) continue
+    const { contextWindow, maxOutputTokens } = capabilities
     const model = {
       id: row.id,
       name: typeof row.display_name === 'string' && row.display_name.trim() ? row.display_name : row.id,
-      input: Array.isArray(input) && input.includes('image') ? ['text', 'image'] : ['text'],
-      ...(Number.isSafeInteger(capabilities?.contextWindow) && capabilities.contextWindow > 0
-        ? { contextWindow: capabilities.contextWindow } : {}),
-      ...(maxTokens === undefined ? {} : { maxTokens }),
+      input: input.includes('image') ? ['text', 'image'] : ['text'],
+      reasoningEfforts: reasoningEfforts(capabilities.reasoningEfforts),
+      ...(Number.isSafeInteger(contextWindow) && contextWindow > 0 ? { contextWindow } : {}),
+      ...(Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? { maxTokens: maxOutputTokens } : {}),
     }
-    models.set(row.id, { endpoints: row.supported_endpoints, model, advertised: capabilities?.reasoningEfforts })
+    models.set(row.id, { endpoints: row.supported_endpoints, model })
   }
-  return desktopRoutes.flatMap(({ provider, displayName, api, endpoint, basePath }) => {
+  return desktopRoutes.flatMap(({ endpoint, basePath, ...route }) => {
     const available = [...models.values()]
-      .filter(({ endpoints }) => endpoints === undefined
-        ? api === 'openai-completions'
-        : Array.isArray(endpoints) && endpoints.includes(endpoint))
-      .map(({ model, advertised }) => {
-        const adaptive = api === 'anthropic-messages' && adaptiveModels.has(model.id)
-        const efforts = reasoningEfforts(advertised, api, model.id, adaptive)
-        return {
-          ...model,
-          ...(efforts === undefined ? {} : { reasoningEfforts: efforts }),
-          ...(adaptive ? { compat: { forceAdaptiveThinking: true } } : {}),
-        }
-      })
+      .filter(({ endpoints }) => endpoints.includes(endpoint))
+      .map(({ model }) => model)
     if (available.length === 0) return []
     const routeBaseURL = basePath === undefined ? baseURL : `${new URL(baseURL).origin}${basePath}`
-    return [{ provider, displayName, api, baseURL: routeBaseURL, models: available }]
+    return [{ ...route, baseURL: routeBaseURL, models: available, reasoningPriority }]
   })
 }

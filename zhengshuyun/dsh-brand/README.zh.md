@@ -115,15 +115,17 @@ Logto 原生应用登记 `http://127.0.0.1/oauth/callback`，不填端口。每�
 
 桌面端停用内置的 DeepSeek 账号和 API 直连、官方搜索及抓取服务。登录后，品牌插件在「添加模型提供商」下方列出账号托管的只读提供商。通过「添加模型提供商」配置第三方服务，仍可自行配置 DeepSeek。[整数云联网](../dsh-web/README.zh.md)跟随账号当前选择的 API Key，模型还可以单独调用本机 HTTP 抓取。Web 端保留原有账号和模型设置。详见[升级指南](../../docs/upgrade-guide/v0.2.3-alpha.4/zhengshuyun-desktop-routes/guide.zh.md)。
 
-在「设置 → 账号 → API 密钥」点击「切换密钥」，可选择默认桌面端 Key、自有模型 Key 或被分配的 Key。点击「管理密钥」可在浏览器中打开整数云控制台。密钥卡片显示当前密钥的剩余额度，无额度上限时显示「不限额」。菜单显示 Key 名称，被分配的 Key 按分配方名称分组，每次打开都会刷新列表。Host 确认所选 Key 有支持工具调用的模型后，所有会话之后发起的整数云模型请求都会使用它。重启后恢复上次选择。切换失败时继续使用原 Key 和模型目录。服务端返回的报错会短暂显示在密钥卡片里，超时时可直接重试。授权过期后可「重新登录」，本机凭据未清理完成时可「重试退出」。如果当前会话的模型在所选 Key 下不可用，请重新选择模型。
+在「设置 → 账号 → API 密钥」点击「切换密钥」，可选择默认桌面端 Key、自有模型 Key 或被分配的 Key。点击「管理密钥」可在浏览器中打开整数云控制台。密钥卡片显示当前密钥的剩余额度，无额度上限时显示「不限额」。菜单显示 Key 名称，被分配的 Key 按分配方名称分组，每次打开都会刷新列表。Host 确认所选 Key 有可用的对话模型后，所有会话之后发起的整数云模型请求都会使用它。重启后恢复上次选择。切换失败时继续使用原 Key 和模型目录。服务端返回的报错会短暂显示在密钥卡片里，超时时可直接重试。授权过期后可「重新登录」，本机凭据未清理完成时可「重试退出」。如果当前会话的模型在所选 Key 下不可用，请重新选择模型。
 
 Host 从 `/api/v1/me/desktop-api-keys/provision` 领取默认 Key，将当前使用的完整 Key 存入 Harness 凭据库。Host 每十分钟查询 `/v1/models`，点击「重试连接」会刷新当前选择。使用被分配的 Key 时，Host 在每次调用前确认分配关系和当前模型权限。无法确认授权时停止本次调用，并提示重试或切换 Key。需要恢复默认 Key 时，在「我的密钥」中选择「默认密钥」。密钥不可用或没有可用模型时，恢复授权后点「重试连接」。钱包余额和密钥额度分开提示，模型加载失败时仍可查看钱包。聊天错误保留 HTTP 状态和请求 ID，隐藏凭据。
 
-登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`、`整数云 [Gemini 协议]`。第一组使用 Chat Completions。各组共用所选 Key，模型按 `supported_endpoints` 声明的端点进入对应分组。Gemini 分组要求模型支持原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。`supported_endpoints` 缺失时进入 `整数云`，返回空数组时不入组。空组隐藏。新会话的默认路由失效时，按上述顺序匹配同名模型。没有同名模型时需手动选择。已有会话和第三方默认值保持原样。
+登录后的模型选择器依次显示 `整数云`、`整数云 [Responses 协议]`、`整数云 [Anthropic 协议]`、`整数云 [Gemini 协议]`。第一组使用 Chat Completions。各组共用所选 Key。模型按 `supported_endpoints` 进入对应分组。工具调用能力（`capabilities.supportsToolCall`）为 `false` 时隐藏模型，为 `true` 或未配置时正常显示。未声明 `inputModalities` 时按纯文本接入，已声明的输入类型不含 `text` 时不显示该模型。Gemini 分组使用原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。空组隐藏。新会话的默认路由失效时，按上述顺序匹配同名模型。没有同名模型时需手动选择。已有会话和第三方默认值保持原样。
 
-会话里的推理深度取整数云模型目录和当前协议支持的交集。未手动选档时，菜单按 `high`、`xhigh`、`max`、`medium`、`low`、`minimal` 的顺序显示并使用模型支持的第一个档位。手动选择优先，包括支持的 `off`。目录未填写能力时，沿用 Harness 已支持的 `deepseek-flash`。推理与扣费由整数云网关处理。
+各协议共用整数云 `capabilities.reasoningEfforts` 声明的推理档位。手动选择优先，`none` 对应菜单中的 `off`。未手动选择时，按 `high`、`xhigh`、`max`、`medium`、`low`、`minimal` 的顺序使用目录中第一个可用档位。目录没有具体档位时，客户端不指定推理强度。
 
-如果按模型的最大输出量预留空间会导致默认压缩策略失效，桌面端会降低单次请求的输出上限。例如上下文为 131072、最大输出为 65536 时，默认预留 32768。小窗口模型即使降低输出上限也可能放不下默认的 65536 个压缩预留 token。此时可按[逐模型压缩配置](../../packages/compaction/compaction-basic/README.zh.md)为对应的提供商和模型设置 `modelPolicies[].headroomTokens`，其他模型仍用原配置。
+Chat Completions 用 `reasoning_effort` 发送推理强度，Responses 用 `reasoning.effort`，Anthropic Messages 用自适应思考和 `output_config.effort`，Gemini 用 `thinkingLevel`。当前 Gemini SDK 在发送 `max` 档位前会报错。遇到此错误时，请切换档位或协议。
+
+桌面端直接使用整数云下发的 `maxOutputTokens` 作为默认输出上限。发送请求时，Harness 会根据当前输入和上下文窗口的剩余空间调整本次输出上限。
 
 经确认可使用本机整数云服务时，在 IDEA 的 `dev:desktop` 启动项设置 `ZHENGSHUYUN_API_ORIGIN=http://127.0.0.1:10022`。Logto 仍使用整数云的线上授权地址及受众。安装版忽略开发环境对接口地址和 Logto 客户端标识的覆盖。
 

@@ -23,7 +23,9 @@ const managedKey = credentialRef(`DSH_ZHENGSHUYUN_${createHash('sha256').update(
 const manualKey = credentialRef('ZHENGSHUYUN_MANUAL_API_KEY')
 const platform = (data: object): Response => Response.json({ code: 'SUCCESS', data })
 const token = (): Response => Response.json({ access_token: 'access', refresh_token: 'rotated', expires_in: 3600 })
-const catalog = (): Response => Response.json({ data: [{ id: 'deepseek-flash', display_name: 'DeepSeek Flash' }] })
+const textCapabilities = { supportsToolCall: true, inputModalities: ['text'] }
+const chatModel = { id: 'deepseek-flash', capabilities: textCapabilities, supported_endpoints: ['/v1/chat/completions'] }
+const catalog = (): Response => Response.json({ data: [{ ...chatModel, display_name: 'DeepSeek Flash' }] })
 
 async function modelFinish(llm: LlmRuntime, model = 'deepseek-flash', provider = 'zhengshuyun') {
   for await (const chunk of llm.stream({ provider, model, messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })) {
@@ -214,19 +216,26 @@ it('sends the installed desktop version and rejects redirects for Integer Cloud 
 it('groups Gemini streaming models and sends native requests with the desktop key', async () => {
   vi.stubEnv('DSH_ZHENGSHUYUN_PACKAGED', '1')
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.2')
-  const capabilities = { supportsToolCall: true }
+  const capabilities = { supportsToolCall: true, reasoningEfforts: ['low', 'medium', 'high'] }
   let requestUserAgent: string | null | undefined
-  const app = await boot((url, _signal, headers) => {
+  let requestBody: unknown
+  const app = await boot((url, _signal, headers, init) => {
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     if (url.pathname === '/v1/models') return Response.json({ data: [
-      { id: 'deepseek-flash' },
+      { id: 'deepseek-flash', supported_endpoints: ['/v1/chat/completions'] },
+      { ...chatModel, id: 'unconfigured-tools', capabilities: { inputModalities: ['text'] } },
+      { ...chatModel, id: 'no-tools', capabilities: { ...textCapabilities, supportsToolCall: false } },
+      { id: 'no-endpoint', capabilities },
+      { ...chatModel, id: 'image-only', capabilities: { ...capabilities, inputModalities: ['image'] } },
       { id: 'gemini-both', capabilities, supported_endpoints: ['/v1/chat/completions', '/v1beta/models/{model}:streamGenerateContent'] },
       { id: 'gemini-sync-only', capabilities, supported_endpoints: ['/v1beta/models/{model}:generateContent'] },
     ] })
     expect(url.href).toBe('https://zhengshuyun.com/v1beta/models/gemini-both:streamGenerateContent?alt=sse')
     expect(headers.get('x-goog-api-key')).toBe('sk-desktop')
     requestUserAgent = headers.get('user-agent')
+    assert(typeof init.body === 'string')
+    requestBody = JSON.parse(init.body)
     const chunk = { candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] }, finishReason: 'STOP', index: 0 }] }
     return new Response(`data: ${JSON.stringify(chunk)}\n\n`, { headers: { 'content-type': 'text/event-stream' } })
   })
@@ -234,7 +243,9 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
   await app.request('?models')
   expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun-gemini')?.name).toBe('整数云 [Gemini 协议]')
   expect((await app.llm.listModels('zhengshuyun-gemini')).map(model => model.id)).toEqual(['gemini-both'])
-  expect((await app.llm.listModels('zhengshuyun')).map(model => model.id)).toEqual(['deepseek-flash', 'gemini-both'])
+  expect((await app.llm.listModels('zhengshuyun')).map(model => model.id))
+    .toEqual(['deepseek-flash', 'unconfigured-tools', 'gemini-both'])
+  expect((await app.llm.resolveModelInfo('zhengshuyun-gemini', 'gemini-both')).inputModalities).toEqual(['text'])
 
   const chunks = []
   for await (const chunk of app.llm.stream({
@@ -245,6 +256,8 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
   }
   expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
   expect(requestUserAgent).toContain('zhengshuyun-harness/1.2.2')
+  expect(requestBody).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: 'HIGH' } } })
+  expect(requestBody).not.toHaveProperty('generationConfig.thinkingConfig.thinkingBudget')
 })
 
 it('uses the highest-priority supported reasoning level and keeps explicit session choices', async () => {
@@ -264,7 +277,7 @@ it('uses the highest-priority supported reasoning level and keeps explicit sessi
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     if (url.pathname === '/v1/models') {
       return Response.json({ data: cases.map(([model, reasoningEfforts]) => ({
-        id: model, capabilities: { supportsToolCall: true, reasoningEfforts },
+        ...chatModel, id: model, capabilities: { ...textCapabilities, reasoningEfforts },
       })) })
     }
     expect(url.pathname).toBe('/v1/chat/completions')
@@ -365,7 +378,7 @@ it('distinguishes quota, rate limits and invalid keys across the four gateway fo
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     if (url.pathname === '/v1/models') return Response.json({ data: [{
-      id: 'deepseek-flash',
+      ...chatModel,
       supported_endpoints: ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1beta/models/{model}:streamGenerateContent'],
     }] })
     if (url.pathname === '/v1/messages') return Response.json({
@@ -394,24 +407,55 @@ it('distinguishes quota, rate limits and invalid keys across the four gateway fo
   expect(app.connected()).toBe(false)
 })
 
-it('limits output reservations and shows only the reasoning levels supported by the selected protocol', async () => {
-  const app = await boot((url) => {
+it('preserves the catalog output limit and sends reasoning efforts in the selected protocol', async () => {
+  const efforts = {
+    'claude-opus-5-6': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'claude-opus-4-5': ['low', 'medium', 'high'],
+    'gemini-3-flash': ['minimal', 'high', 'xhigh', 'max'],
+  }
+  const requests: unknown[] = []
+  const app = await boot((url, _signal, _headers, init) => {
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
-    return Response.json({ data: ['claude-opus-4-7', 'claude-opus-4-5', 'gemini-3-flash'].map(model => ({
+    if (url.pathname !== '/v1/models') {
+      assert(typeof init.body === 'string')
+      requests.push(JSON.parse(init.body))
+      return Response.json({ error: { message: '请求结束' } }, { status: 400 })
+    }
+    return Response.json({ data: Object.entries(efforts).map(([model, reasoningEfforts]) => ({
       id: model,
-      capabilities: { supportsToolCall: true, reasoningEfforts: ['high', 'xhigh', 'max'], contextWindow: 131072, maxOutputTokens: 65536 },
-      supported_endpoints: ['/v1/chat/completions', '/v1/messages', '/v1beta/models/{model}:streamGenerateContent'],
+      capabilities: { ...textCapabilities, reasoningEfforts, contextWindow: 131072, maxOutputTokens: 65536 },
+      supported_endpoints: ['/v1/chat/completions', '/v1/responses', '/v1/messages', '/v1beta/models/{model}:streamGenerateContent'],
     })) })
   })
   expect(await (await app.request('?models')).json()).toMatchObject({ modelStatus: 'select-model' })
-  const info = await app.llm.resolveModelInfo('zhengshuyun', 'claude-opus-4-7')
-  expect(info.defaultMaxTokens).toBe(32768)
+  const info = await app.llm.resolveModelInfo('zhengshuyun', 'claude-opus-5-6')
+  expect(info.defaultMaxTokens).toBe(65536)
   const levels = async (provider: string, model: string) =>
     (await app.llm.resolveModelInfo(provider, model)).reasoning?.efforts.map(item => item.id)
-  expect(await levels('zhengshuyun-messages', 'claude-opus-4-7')).toEqual(['high', 'xhigh', 'max'])
-  expect(await levels('zhengshuyun-messages', 'claude-opus-4-5')).toEqual(['high'])
-  expect(await levels('zhengshuyun-gemini', 'gemini-3-flash')).toEqual(['high', 'xhigh'])
+  for (const [model, advertised] of Object.entries(efforts)) {
+    for (const provider of ['zhengshuyun', 'zhengshuyun-responses', 'zhengshuyun-messages', 'zhengshuyun-gemini']) {
+      expect(await levels(provider, model)).toEqual(advertised)
+    }
+  }
+  await modelFinish(app.llm, 'claude-opus-5-6', 'zhengshuyun-messages')
+  await modelFinish(app.llm, 'claude-opus-4-5', 'zhengshuyun-messages')
+  await modelFinish(app.llm, 'claude-opus-5-6', 'zhengshuyun-responses')
+  expect(requests).toMatchObject([
+    { max_tokens: 65536, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } },
+    { max_tokens: 65536, thinking: { type: 'adaptive' }, output_config: { effort: 'high' } },
+    { max_output_tokens: 65536, reasoning: { effort: 'high' } },
+  ])
+  for (const request of requests) expect(request).not.toHaveProperty('thinking.budget_tokens')
+  const max = await app.llm.prepareCall({
+    provider: 'zhengshuyun-gemini', model: 'gemini-3-flash', reasoningEffort: brandString<ReasoningEffortId>('max'),
+  })
+  const result = []
+  for await (const chunk of max.stream({ ...max.config, messages: [] })) result.push(chunk)
+  const finish = result.at(-1)
+  assert(finish?.type === 'finish' && finish.reason.kind === 'error')
+  expect(finish.reason.failure.message).toContain('max')
+  expect(requests).toHaveLength(3)
 })
 
 it('lists only safe model Key metadata across both pages', async () => {
@@ -494,7 +538,7 @@ it('uses the selected Key and catalog after restart, and preserves them when a c
         return Response.json({ error: { message: 'API Key 已停用' } }, { status: 401 })
       }
       if (authorization === 'Bearer sk-owned') return Response.json({ data: [
-        { id: 'owned-model', capabilities: { supportsToolCall: true } },
+        { ...chatModel, id: 'owned-model' },
       ] })
       expect(authorization).toBe('Bearer sk-desktop')
       return catalog()
@@ -544,7 +588,7 @@ it('persists the same model across routes without picking a different model or r
     const endpoint = key === 'Bearer sk-responses' ? '/v1/responses' : '/v1/chat/completions'
     return Response.json({ data: [{
       id: key === 'Bearer sk-other' ? 'another-model' : model, supported_endpoints: [endpoint],
-      capabilities: { supportsToolCall: true, reasoningEfforts: ['high'] },
+      capabilities: { ...textCapabilities, reasoningEfforts: ['high'] },
     }] })
   }, ctx)
   await app.request('?models')
@@ -587,8 +631,8 @@ it('only announces the existing model group whose catalog changed', async () => 
     if (url.pathname === '/oidc/token') return token()
     if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
     return Response.json({ data: [
-      { id: 'deepseek-flash' },
-      { id: 'response', display_name: name, capabilities: { supportsToolCall: true }, supported_endpoints: ['/v1/responses'] },
+      chatModel,
+      { id: 'response', display_name: name, capabilities: textCapabilities, supported_endpoints: ['/v1/responses'] },
     ] })
   })
   await app.request('?models')

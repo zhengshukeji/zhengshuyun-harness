@@ -15,7 +15,6 @@ import {
 export const inject = ['connection', 'credentials']
 const connectMessage = '请先登录整数云。'
 const unavailableModelMessage = '当前 API Key 无法使用此模型，请重新选择模型'
-const reasoningPriority = ['high', 'xhigh', 'max', 'medium', 'low', 'minimal']
 const marketBundle = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
 const marketIndex = 'https://zhengshuyun.com/api/v1/public/market/dsh/index.json'
 
@@ -458,7 +457,7 @@ export function apply(ctx) {
 
     function updateProfiles(routes, ref) {
       for (const { provider, ...route } of routes) {
-        registrations.get(provider).replace({ ...route, apiKeyEnv: ref, reasoningPriority })
+        registrations.get(provider).replace({ ...route, apiKeyEnv: ref })
       }
     }
 
@@ -467,7 +466,7 @@ export function apply(ctx) {
       const next = new Map()
       try {
         for (const { provider, ...route } of catalog) {
-          const profile = { ...route, apiKeyEnv: ref, reasoningPriority }
+          const profile = { ...route, apiKeyEnv: ref }
           next.set(provider, modelContext.piAiProviders.register(provider, profile))
         }
       } catch (error) {
