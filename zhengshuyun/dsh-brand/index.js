@@ -356,7 +356,7 @@ export function apply(ctx) {
   const json = value => Response.json(value, { headers: { 'cache-control': 'no-store' } })
   ctx.inject(['piAiProviders', 'agentDefaultModel'], modelContext => {
     const controller = new AbortController()
-    let registrations = new Map()
+    const registrations = new Map()
     let registeredModels
     let modelIds = new Map()
     let credentialRef
@@ -469,51 +469,44 @@ export function apply(ctx) {
       lastDiagnostic = diagnostic
     }
 
-    function updateProfiles(routes, ref) {
-      for (const { provider, ...route } of routes) {
-        registrations.get(provider).replace({ ...route, apiKeyEnv: ref })
-      }
-    }
-
-    function registerCatalog(catalog, ref) {
-      // 同名的新注册取得优先级，撤销后原注册会恢复。整批注册成功后才释放旧目录。
-      const next = new Map()
-      try {
-        for (const { provider, ...route } of catalog) {
-          const profile = { ...route, apiKeyEnv: ref }
-          next.set(provider, modelContext.piAiProviders.register(provider, profile))
+    function applyCatalog(catalog, ref, updates = catalog) {
+      // 选择器沿用注册顺序。同名覆盖不会刷新顺序，保留能对齐新目录开头的分组，其余按目录顺序补齐。
+      let retained = 0
+      for (const [provider, dispose] of registrations) {
+        if (provider === catalog[retained]?.provider) {
+          retained++
+          continue
         }
-      } catch (error) {
-        for (const dispose of next.values()) dispose()
-        throw error
+        dispose()
+        registrations.delete(provider)
       }
-      const previous = registrations
-      registrations = next
-      for (const dispose of previous.values()) dispose()
+      for (const entry of catalog) {
+        const { provider, ...route } = entry
+        const current = registrations.get(provider)
+        if (current && !updates.includes(entry)) continue
+        const profile = { ...route, apiKeyEnv: ref }
+        if (current) current.replace(profile)
+        else registrations.set(provider, modelContext.piAiProviders.register(provider, profile))
+      }
     }
 
     function replaceCatalog(catalog, ref, keyChanged = false) {
       const previousCatalog = registeredModels?.catalog ?? []
       const sameRef = registeredModels?.ref === ref
-      const sameGroups = catalog.length === previousCatalog.length
-        && catalog.every((route, index) => route.provider === previousCatalog[index].provider)
       const updated = catalog.filter(route => registrations.has(route.provider) && !isDeepStrictEqual(route,
         previousCatalog.find(previous => previous.provider === route.provider)))
-      if (sameGroups) {
-        if (sameRef && !keyChanged && updated.length === 0) return
-        // 重注册会改变路由顺序，选择器每次都会重读全量目录。分组没变时原位更新，仍保留逐组通知。
-        try {
-          updateProfiles(sameRef ? updated : catalog, ref)
-        } catch (error) {
-          try { updateProfiles(previousCatalog, registeredModels.ref) }
-          catch (restoreError) {
-            withdraw()
-            throw new AggregateError([error, restoreError], '整数云模型同步失败，且无法恢复原模型目录')
-          }
-          throw error
+      const sameGroups = catalog.length === previousCatalog.length
+        && catalog.every((route, index) => route.provider === previousCatalog[index].provider)
+      if (sameGroups && sameRef && !keyChanged && updated.length === 0) return
+      try {
+        applyCatalog(catalog, ref, sameRef ? updated : catalog)
+      } catch (error) {
+        try { applyCatalog(previousCatalog, registeredModels?.ref) }
+        catch (restoreError) {
+          withdraw()
+          throw new AggregateError([error, restoreError], '整数云模型同步失败，且无法恢复原模型目录')
         }
-      } else {
-        registerCatalog(catalog, ref)
+        throw error
       }
       modelIds = new Map(catalog.map(route => [route.provider, new Set(route.models.map(model => model.id))]))
       registeredModels = { ref, catalog }

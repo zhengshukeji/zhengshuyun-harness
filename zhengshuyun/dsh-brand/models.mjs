@@ -80,15 +80,15 @@ export async function checkAssignedKey(id, model, token, signal) {
 }
 
 const desktopRoutes = [
-  { provider: 'zhengshuyun', displayName: '整数云', api: 'openai-completions', endpoint: '/v1/chat/completions' },
-  { provider: 'zhengshuyun-responses', displayName: '整数云 [Responses 协议]', api: 'openai-responses', endpoint: '/v1/responses' },
+  { provider: 'zhengshuyun', displayName: '整数云「Chat 协议」', api: 'openai-completions', endpoint: '/v1/chat/completions' },
+  { provider: 'zhengshuyun-responses', displayName: '整数云「Responses 协议」', api: 'openai-responses', endpoint: '/v1/responses' },
   // Anthropic SDK 自行追加 /v1/messages。Gemini SDK 使用基地址自带的版本前缀。
   {
-    provider: 'zhengshuyun-messages', displayName: '整数云 [Anthropic 协议]', api: 'anthropic-messages',
+    provider: 'zhengshuyun-messages', displayName: '整数云「Anthropic 协议」', api: 'anthropic-messages',
     endpoint: '/v1/messages', basePath: '', compat: { forceAdaptiveThinking: true },
   },
   {
-    provider: 'zhengshuyun-gemini', displayName: '整数云 [Gemini 协议]', api: 'google-generative-ai',
+    provider: 'zhengshuyun-gemini', displayName: '整数云「Gemini 协议」', api: 'google-generative-ai',
     endpoint: '/v1beta/models/{model}:streamGenerateContent', basePath: '/v1beta', compat: { thinkingConfig: 'level' },
   },
 ]

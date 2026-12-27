@@ -260,7 +260,7 @@ it('links a disabled desktop key to key management and recovers after retry', as
   status = 'ACTIVE'
   expect(await (await app.request('?retry', 'POST')).json()).toMatchObject({ modelStatus: 'ready' })
   expect(app.connected()).toBe(true)
-  expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云')
+  expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun')?.name).toBe('整数云「Chat 协议」')
 })
 
 it('sends the installed desktop version and rejects redirects for Integer Cloud model requests', async () => {
@@ -315,7 +315,7 @@ it('groups Gemini streaming models and sends native requests with the desktop ke
   })
 
   await app.request('?models')
-  expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun-gemini')?.name).toBe('整数云 [Gemini 协议]')
+  expect(app.llm.listProviders().find(provider => provider.id === 'zhengshuyun-gemini')?.name).toBe('整数云「Gemini 协议」')
   expect((await app.llm.listModels('zhengshuyun-gemini')).map(model => model.id)).toEqual(['gemini-both'])
   expect((await app.llm.listModels('zhengshuyun')).map(model => model.id))
     .toEqual(['deepseek-flash', 'unconfigured-tools', 'gemini-both'])
@@ -697,6 +697,21 @@ it('requires a retry when a key changes after preparing a request for the same m
   expect(result.at(-1)).toMatchObject({ reason: { failure: { code: 'AUTH', message: '整数云 API Key 已切换或不可用，请重试或在设置的账号页重试连接' } } })
   await modelFinish(app.llm)
   expect(requests).toEqual(['Bearer sk-owned'])
+})
+
+it('keeps protocol groups in picker order when a refresh adds earlier protocols', async () => {
+  let endpoints = ['/v1/messages', '/v1beta/models/{model}:streamGenerateContent']
+  const app = await boot((url) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    return Response.json({ data: [{ ...chatModel, supported_endpoints: endpoints }] })
+  })
+  const names = () => app.llm.listProviders().map(provider => provider.name)
+  await app.request('?models')
+  expect(names()).toEqual(['整数云「Anthropic 协议」', '整数云「Gemini 协议」'])
+  endpoints = [...endpoints, '/v1/responses', '/v1/chat/completions']
+  await app.request('?retry', 'POST')
+  expect(names()).toEqual(['整数云「Chat 协议」', '整数云「Responses 协议」', '整数云「Anthropic 协议」', '整数云「Gemini 协议」'])
 })
 
 it('only announces the existing model group whose catalog changed', async () => {

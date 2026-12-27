@@ -498,7 +498,7 @@ it('loads managed providers on demand and removes them when ownership or connect
   client.ctx.provide('connection', { generation })
   let settingsNs = 'zhengshuyun-brand'
   const listConfigurableProviders = vi.fn(async () => ({
-    ok: true, value: [{ provider: 'zhengshuyun', displayName: '整数云', settingsNs, settingsPath: [] }],
+    ok: true, value: [{ provider: 'zhengshuyun', displayName: '整数云「Chat 协议」', settingsNs, settingsPath: [] }],
   }))
   const listProviders = async () => ({ ok: true, value: [{ id: 'zhengshuyun' }] })
   client.remote.provideNamespaces({ llm: { listProviders, listConfigurableProviders } })
@@ -506,11 +506,11 @@ it('loads managed providers on demand and removes them when ownership or connect
   await client.mount(desktopBrand(() => Response.json({ status: 'signed-out' })))
   expect(listConfigurableProviders).not.toHaveBeenCalled()
   const { view } = client.renderSlot('settings.models.footer', {})
-  expect((await view.findByRole('listitem')).textContent).toBe('整数云')
+  expect((await view.findByRole('listitem')).textContent).toBe('整数云「Chat 协议」')
   await react.act(async () => { generation.set(undefined) })
   expect(view.queryByRole('list')).toBeNull()
   await react.act(async () => { generation.set({ id: 2 }) })
-  expect(view.getByRole('listitem').textContent).toBe('整数云')
+  expect(view.getByRole('listitem').textContent).toBe('整数云「Chat 协议」')
   settingsNs = 'third-party'
   await react.act(async () => { client.remote.emit('llm/adapters-updated', []) })
   expect(listConfigurableProviders).toHaveBeenCalledTimes(3)
