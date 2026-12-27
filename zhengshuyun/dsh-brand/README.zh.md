@@ -31,11 +31,11 @@ dsh plugin --profile desktop add /path/to/zhengshuyun-dsh-brand-0.1.0.tgz
 
 桌面端在新建配置或旧配置首次升级时，自动开启「Office 只读预览」「会话续跑」「连接器」「会话搜索」「语音输入」和「时间线」。升级前停用的插件也会开启一次。此后在「插件」中手动停用，重启或再次升级都不会重新开启。
 
-使用[语音输入](../../packages/experimental/voice-input-bundle/README.zh.md)时，点击输入框的麦克风开始设置或录音，转写文字会先填入输入框，由你确认后发送。默认的「自动」模式在有可用的 DeepSeek 账号或 API Key 时优先使用云端识别，录音会发送给 DeepSeek 并由其计费。否则，支持本地识别的设备会提示下载 SenseVoice 模型。可在「插件 → 语音输入」中选择识别服务或停用插件。
+使用[语音输入](../../packages/experimental/voice-input-bundle/README.zh.md)时，点击输入框的麦克风开始设置或录音，转写文字会先填入输入框，由你确认后发送。默认的「自动」模式在有可用的 DeepSeek 账号或 API Key 时优先使用云端识别，录音会发送给 DeepSeek 。否则，支持本地识别的设备会提示下载 SenseVoice 模型。可在「插件 → 语音输入」中选择识别服务或停用插件。
 
 启用[会话搜索](../../packages/experimental/session-search/README.zh.md)后，AI 可按需搜索和读取同一工作目录下的历史会话。调用这些工具时，检索结果会发送给当前模型服务，可能包含消息、思考过程和工具调用记录。内置「聊天」模式不提供这些工具。在「插件 → 会话搜索」中点击「停用插件」可阻止后续检索，侧栏手动搜索仍可使用。停用后如需恢复已隐藏的插件，在「插件 → 添加插件」中输入 `@deepseek-ai/dsh-experimental-session-search` 并启用即可。
 
-启用[会话续跑](../../packages/experimental/session-auto-resume/README.zh.md)后，客户端会在重启时自动继续被中断的会话，每个会话会发起一轮新的模型调用，可能产生费用。如果上次启动或恢复会话后很快就退出，客户端会先询问要继续哪些会话。你主动停止的任务不会自动继续。可在「插件 → 会话续跑」中停用。
+启用[会话续跑](../../packages/experimental/session-auto-resume/README.zh.md)后，客户端会在重启时自动继续被中断的会话，每个会话会发起一轮新的模型调用。如果上次启动或恢复会话后很快就退出，客户端会先询问要继续哪些会话。你主动停止的任务不会自动继续。可在「插件 → 会话续跑」中停用。
 
 启用「连接器」后，仍需自行添加或授权所需的服务。
 

@@ -107,8 +107,8 @@ export async function apply(ctx) {
   ctx.web.registerSearchProvider({
     ...provider,
     description: {
-      zh: '自动使用当前整数云 API Key，每个搜索词单独计费。',
-      en: 'Each query is billed to your current Integer Cloud API key.',
+      zh: '使用当前整数云 API Key 搜索网页。',
+      en: 'Search the web with your current Integer Cloud API key.',
     },
     async search({ query, maxResults }, signal) {
       const payload = await post(ctx, 'search', { query, count: maxResults, need_content: false }, signal)
@@ -120,8 +120,8 @@ export async function apply(ctx) {
   ctx.web.registerFetchProvider({
     ...provider,
     description: {
-      zh: '使用当前 API Key 按次计费。未获取有效正文时，模型可改用本机免费抓取。',
-      en: 'Calls use your current API key. If the page content is unavailable, the model can try a free local fetch.',
+      zh: '使用当前整数云 API Key 读取网页正文。未获取有效正文时，模型可改用本机抓取。',
+      en: 'Read pages with your current Integer Cloud API key. If the content is unavailable, the model can try a local fetch.',
     },
     async fetch({ url }, signal) {
       signal?.throwIfAborted()

@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write zhengshuyun/dsh-web/README.md
 /integer-cloud-web-access:
-  en: 8adf454d81a2e94a
-  zh: db736953609bf2cb
+  en: c3f8d8773d27ca4a
+  zh: 12319a1866d62cdf
