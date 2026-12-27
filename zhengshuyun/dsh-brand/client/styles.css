@@ -314,7 +314,7 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   .zhengshuyun-key-row:enabled:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 .zhengshuyun-key-row > svg { flex: none; }
-.zhengshuyun-key-section svg { color: var(--dsw-alias-label-tertiary); }
+.zhengshuyun-key-current + svg { color: var(--dsw-alias-label-tertiary); }
 .zhengshuyun-key-current {
   flex: 1;
   min-width: 0;

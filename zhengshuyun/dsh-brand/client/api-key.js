@@ -2,7 +2,7 @@
 import { createElement, useEffect, useRef, useState } from 'react'
 import {
   Button, Menu, MenuGroup, Tag, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconCheckOutlineRegular, IconLinkOutlineRegular,
+  IconCheckOutlineRegular, ICON_REGULAR_STROKE,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { openExternal, AccountAlert } from './ui.js'
 
@@ -134,6 +134,16 @@ export function KeyMenuOption({ t, operations, useAccount, useAction, useKeys, l
   )
 }
 
+function ExternalLinkIcon() {
+  return createElement('svg', {
+    width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none',
+    'aria-hidden': true, strokeWidth: ICON_REGULAR_STROKE,
+  }, createElement('path', {
+    vectorEffect: 'non-scaling-stroke', stroke: 'currentColor', strokeLinecap: 'round', strokeLinejoin: 'round',
+    d: 'M6 2.5H3A1.5 1.5 0 0 0 1.5 4V11A1.5 1.5 0 0 0 3 12.5H10A1.5 1.5 0 0 0 11.5 11V8M6 8L12.5 1.5M8.5 1.5H12.5V5.5',
+  }))
+}
+
 /**
  * @param props - 共享的密钥列表、账号操作与上游菜单控制。
  * @returns 供所有会话切换密钥的二级面板。
@@ -183,7 +193,7 @@ export function KeyMenuPane({ t, operations, useKeys, useAction, useAccount, loc
       createElement('button', {
         type: 'button', role: 'menuitem', className: 'zhengshuyun-key-row', disabled,
         onClick: () => { dismiss(); openExternal(manageUrl) },
-      }, t('manageKey'), createElement(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true })),
+      }, t('manageKey'), createElement(ExternalLinkIcon)),
     ),
   )
 }
