@@ -45,6 +45,19 @@ html[data-zhengshuyun-search] #plugin-config-web-search-section + div > p + p:la
 html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last-child {
   display: none;
 }
+/* 仅有可用更新时由插件页设置圆点内容，窄屏时保留右侧箭头的位置。 */
+[data-mine-group='installed'] [data-plugin-package] > button::after {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+}
+.zhengshuyun-plugin-update {
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
 .zhengshuyun-account-launcher {
   display: flex;
   align-items: center;

@@ -39,7 +39,11 @@ With [Session auto-resume](../../packages/experimental/session-auto-resume/READM
 
 With **Connectors** enabled, you still need to add or authorize the services you want to use.
 
-The first time each profile loads this version of the branding plugin, it enables **Custom plugin indexes** and appends the [Integer Cloud extension market](https://zhengshuyun.com/api/v1/public/market/dsh/index.json) to the existing sources. You can disable the plugin or remove the source. Your choice persists across restarts. **Plugins** → **Discover** caches the index for 10 minutes by default. Refresh to check immediately. Updates to Git-installed plugins require your confirmation.
+The first time each profile loads this version of the branding plugin, it enables **Custom plugin indexes** and appends the [Integer Cloud extension market](https://zhengshuyun.com/api/v1/public/market/dsh/index.json) to the existing sources. You can disable the plugin or remove the source. Your choice persists across restarts.
+
+On desktop, opening **Plugins** → **My plugins** checks all configured plugin indexes. A blue dot next to an installed Git plugin indicates an available update. When several indexes offer updates from the same repository directory, the details show the highest eligible version. The first configured index offering that version wins a tie. Select **Update to** with the target version and confirm.
+
+Indexes stay cached for 10 minutes by default. **Refresh** in **My plugins** checks all indexes again. Update indicators stay visible during the check if the installed version and source are unchanged. If any checks fail, the page shows one notice and keeps the results from the other indexes. Select **Refresh** to retry. **Discover** refreshes only the selected index.
 
 The Integer Cloud branch runs branding and web access as internal components. The Plugins page hides their cards and details, and the Host protects their enabled state. The branding bundle disables Session Log attachments to official DeepSeek model requests and removes the corresponding settings entry.
 

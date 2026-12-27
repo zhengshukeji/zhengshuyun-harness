@@ -3,11 +3,13 @@ export const locale = 'zhengshuyunBrand'
 export const messages = {
   zh: {
     name: '整数云', badge: 'HARNESS', toolbox: '工具箱',
+    updatePlugin: '更新到 v{version}', pluginIndexError: '未能检查所有插件索引，请点击「刷新」重试',
     homeTitle: '今天想完成什么？',
     homePlaceholder: '描述你想完成的任务，/ 调用指令，@ 文件或对话',
   },
   en: {
     name: '整数云', badge: 'HARNESS', toolbox: 'Toolbox',
+    updatePlugin: 'Update to v{version}', pluginIndexError: 'Could not check all plugin indexes. Select Refresh to retry.',
     homeTitle: 'What would you like to accomplish today?',
     homePlaceholder: 'Describe your task, / commands, @ files or sessions',
   },
