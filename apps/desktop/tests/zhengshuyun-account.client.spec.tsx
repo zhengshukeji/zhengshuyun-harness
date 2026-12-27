@@ -76,6 +76,57 @@ it('shows the welcome sign-in avatar and nickname without opening the account me
   expect(view.getByRole('button', { name: account.name }).getAttribute('aria-expanded')).toBe('false')
 })
 
+it('warns before interrupting account work and offers sign-in when the session expires', async () => {
+  const client = await accountRuntime()
+  const hasRunningAccountTasks = vi.fn(async () => ({ ok: true, value: true }))
+  client.remote.provideNamespaces({ account: { hasRunningAccountTasks } })
+  await client.declare({ 'settings.launcher': { kind: 'single', scope: 'root' } })
+  let expired = false
+  await client.mount(desktopBrand(() => Response.json(expired
+    ? { status: 'signed-out', modelStatus: 'expired' }
+    : { status: 'credential-stored', account: { name: '测试账号' } })))
+  const { view } = client.renderSlot('settings.launcher', { wide: true, settingsOpen: false, openSettings: vi.fn(), openOnboarding: vi.fn() })
+  fireEvent.click(await view.findByRole('button', { name: '测试账号' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: '退出登录' }))
+  expect((await screen.findByRole('dialog')).textContent).toContain('退出会中断正在使用此账号的任务')
+  expect(hasRunningAccountTasks).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  hasRunningAccountTasks.mockRejectedValueOnce(new Error('offline'))
+  fireEvent.click(await view.findByRole('button', { name: '测试账号' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: '退出登录' }))
+  expect((await screen.findByRole('dialog')).textContent).toContain('暂时无法确认任务状态')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  expired = true
+  await react.act(async () => { client.remote.emit('credentials/record-updated', ['zhengshuyun-brand/logto-test']) })
+  expect(await screen.findByText('整数云登录已失效，请重新登录')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '重新登录' })).toBeTruthy()
+})
+
+it.each(['balance', 'quota'])('routes the live account quota notice to the %s action', async (modelStatus) => {
+  const client = await accountRuntime()
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { open.mockRestore() })
+  const navigate = vi.fn()
+  client.ctx.provide('settingsNavigation', { open: navigate })
+  const dismiss = vi.fn()
+  await client.root.declare({ 'shell.quota-notice': { kind: 'chain', scope: 'root' } }, ({ renderSlotChain }) =>
+    renderSlotChain('shell.quota-notice', { code: 'ACCOUNT_QUOTA', message: '余额不足', dismiss, keepOpen: () => () => {} }))
+  const topUpUrl = 'https://example.com/wallet'
+  await client.mount(desktopBrand(() => Response.json({
+    status: 'credential-stored', account: { name: '测试账号' }, modelStatus, links: { topUpUrl },
+  })))
+  client.renderRoot()
+  fireEvent.click(await screen.findByRole('button', { name: modelStatus === 'balance' ? '充值' : '切换密钥' }))
+  expect(dismiss).toHaveBeenCalledOnce()
+  if (modelStatus === 'balance') {
+    expect(open).toHaveBeenCalledExactlyOnceWith(topUpUrl, '_blank', 'noopener,noreferrer')
+    expect(navigate).not.toHaveBeenCalled()
+  } else {
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ section: 'account' })
+    expect(open).not.toHaveBeenCalled()
+  }
+})
+
 it('keeps the wallet visible when model access needs a retry and asks before changing the default model', async () => {
   const client = await accountRuntime()
   await client.declare({ 'settings.section': { kind: 'list', scope: 'root' } })

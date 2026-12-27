@@ -1,4 +1,5 @@
 /** 桌面欢迎页通过本地 Host 的整数云账号服务跟踪 Logto 登录进度。 */
+import { setTimeout as delay } from 'node:timers/promises'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { accountView, type DesktopAccountBackend } from '../account-backend.ts'
 import type { DesktopWelcomeBackend } from '../welcome-backend.ts'
@@ -14,7 +15,7 @@ export async function connectLogtoAccount(
   origin: string,
   cookie: string,
   send: (input: string, init?: RequestInit) => Promise<Response>,
-  platformAccount: DesktopAccountBackend,
+  platformAccount: Pick<DesktopAccountBackend, 'watch'>,
 ): Promise<DesktopWelcomeBackend['account'] | undefined> {
   const requestAccount = (
     method: 'GET' | 'POST',
@@ -36,6 +37,7 @@ export async function connectLogtoAccount(
   }
   await readAccount(probe)
   let follow: ((state: AccountView) => void) | undefined
+  let following: { id: string; controller: AbortController } | undefined
   return {
     state: async () => readAccount(await requestAccount('GET')),
     async start() {
@@ -43,37 +45,58 @@ export async function connectLogtoAccount(
       follow?.(state)
       return state
     },
-    cancel: async id => readAccount(await requestAccount('POST', new URLSearchParams({ cancel: id }))),
+    async cancel(id) {
+      const state = await readAccount(await requestAccount('POST', new URLSearchParams({ cancel: id })))
+      if (following?.id === id) follow?.(state)
+      return state
+    },
     watch(listener, _failed, _expired, onAnalyticsEnabledChanged) {
-      const lifetime = new AbortController()
-      let following: string | undefined
       follow = (state) => {
         listener(state)
         const attempt = state.attempt
-        const previous = following
-        following = attempt?.id
-        if (attempt === null || (attempt.phase !== 'waiting-browser' && attempt.phase !== 'exchanging') || previous === attempt.id) return
+        const pending = attempt?.phase === 'waiting-browser' || attempt?.phase === 'exchanging'
+        if (pending && following?.id === attempt.id) return
+        following?.controller.abort()
+        following = undefined
+        if (!pending) return
         const { id } = attempt
-        const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(190_000)])
-        const progress = async (exchange: boolean): Promise<void> => {
-          const params = new URLSearchParams({ wait: id })
-          if (exchange) params.set('exchange', '1')
-          const result = await readAccount(await requestAccount('GET', params, signal))
-          if (lifetime.signal.aborted || following !== id) return
-          listener(result)
-          if (exchange && result.attempt?.phase === 'exchanging') await progress(false)
+        const controller = new AbortController()
+        following = { id, controller }
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(190_000)])
+        const params = new URLSearchParams({ wait: id })
+        if (attempt.phase === 'waiting-browser') params.set('exchange', '1')
+        const progress = async (): Promise<void> => {
+          // 只重连同一次登录的进度读取，避免再次发起授权或打开浏览器。
+          while (!signal.aborted) {
+            const response = await requestAccount('GET', params, signal).catch(() => undefined)
+            if (!response || response.status >= 500) {
+              await response?.body?.cancel()
+              await delay(1000, undefined, { signal })
+              continue
+            }
+            const result = await readAccount(response)
+            signal.throwIfAborted()
+            listener(result)
+            if (!params.has('exchange') || result.attempt?.phase !== 'exchanging') {
+              following = undefined
+              return
+            }
+            params.delete('exchange')
+          }
+          signal.throwIfAborted()
         }
-        void progress(attempt.phase === 'waiting-browser').catch(() => {
-          if (lifetime.signal.aborted || following !== id) return
+        void progress().catch(() => {
+          if (controller.signal.aborted) return
           following = undefined
-          listener({ ...state, attempt: { id, phase: 'failed' } })
+          listener({ ...state, attempt: { id, phase: signal.aborted ? 'expired' : 'failed' } })
         })
       }
       // 平台的连接仍负责产品统计策略，登录进度由下游 Host 提供。
       const stopPolicy = platformAccount.watch(() => {}, () => {}, () => {}, onAnalyticsEnabledChanged)
       return () => {
         follow = undefined
-        lifetime.abort()
+        following?.controller.abort()
+        following = undefined
         stopPolicy()
       }
     },

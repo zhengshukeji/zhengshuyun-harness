@@ -299,10 +299,6 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.zhengshuyun-account-key-error {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .zhengshuyun-account-alert {
   display: flex;
   align-items: center;

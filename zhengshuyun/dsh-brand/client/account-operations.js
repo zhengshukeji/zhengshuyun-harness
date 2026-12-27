@@ -18,9 +18,10 @@ export async function requestAccount(query, init) {
  * @param accountView - 账号菜单与设置页共享的账号状态。
  * @param action - 登录、退出和切换操作的进度。
  * @param signal - 插件卸载时取消未完成的请求。
+ * @param hasRunningTasks - 查询退出会中断的任务，无法确认时返回 undefined。
  * @returns 账号操作和刷新方法。
  */
-export function createAccountOperations(accountView, action, signal) {
+export function createAccountOperations(accountView, action, signal, hasRunningTasks) {
   let revision = 0
   let cancelling = false
   const waitForAttempt = id => requestAccount(`?wait=${encodeURIComponent(id)}`, { signal })
@@ -80,7 +81,8 @@ export function createAccountOperations(accountView, action, signal) {
   async function run(busy, query, failure, confirmation) {
     if (signal.aborted || action.getSnapshot().busy) return
     revision += 1
-    action.set({ busy, confirmation })
+    const running = action.getSnapshot().running
+    action.set({ busy, confirmation, running })
     try {
       let state = await requestAccount(query, { method: 'POST', signal })
       if (signal.aborted) return
@@ -103,7 +105,7 @@ export function createAccountOperations(accountView, action, signal) {
       action.set({})
       if (busy === 'login' && state.status === 'credential-stored' && state.account === undefined) await refreshAccount(state)
     } catch (_error) {
-      if (!signal.aborted) action.set({ error: failure, confirmation })
+      if (!signal.aborted) action.set({ error: failure, confirmation, running })
     }
   }
 
@@ -122,18 +124,20 @@ export function createAccountOperations(accountView, action, signal) {
       }
     },
     signIn: () => run('login', '', 'signInFailed'),
-    reauthenticate: () => run('login', '?switch', 'signInFailed'),
     retryModels: () => run('retry', '?retry', 'modelRetry'),
     retryLogout: () => run('logout', '?logout', 'signOutFailed'),
-    requestConfirmation: confirmation => {
-      if (!action.getSnapshot().busy) action.set({ confirmation })
+    async requestConfirmation(confirmation) {
+      if (signal.aborted || action.getSnapshot().busy) return
+      action.set({ busy: 'checking' })
+      const running = await hasRunningTasks().catch(() => undefined)
+      if (!signal.aborted) action.set({ confirmation, running })
     },
     dismiss: () => {
       if (!action.getSnapshot().busy) action.set({})
     },
     confirm: () => {
       const { confirmation } = action.getSnapshot()
-      if (confirmation === 'switch') return run('login', '?switch', 'signInFailed')
+      if (confirmation === 'switch' || confirmation === 'reauthenticate') return run('login', '?switch', 'signInFailed')
       if (confirmation === 'logout') return run('logout', '?logout', 'signOutFailed', confirmation)
     },
     async cancel() {

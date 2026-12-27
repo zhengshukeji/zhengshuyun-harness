@@ -1,5 +1,5 @@
 /** 在 Host 读取可选 Key、绑定授权和可用的文本模型。 */
-import { attributionHeaders } from '@deepseek-ai/dsh-llm'
+import { ACCOUNT_QUOTA_EXCEEDED_CODE, attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { readPlatform } from './logto.mjs'
 
 /** 旧版内置手填 Key 路由的 ID，用于识别已保存的配置和默认模型。 */
@@ -189,7 +189,7 @@ export async function* withGatewayMessages(stream, onIssue) {
       onIssue?.('key')
     } else if (status === 402) {
       // Anthropic 的 402 和 429 都叫 rate_limit_error，只有后者适合自动重试。
-      code = 'zhengshuyun/insufficient_quota'
+      code = ACCOUNT_QUOTA_EXCEEDED_CODE
       onIssue?.(message.includes('钱包可用余额不足') ? 'balance' : 'quota')
     } else if (status === 429) {
       code = 'RATE_LIMIT'

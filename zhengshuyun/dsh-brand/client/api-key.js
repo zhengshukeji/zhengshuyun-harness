@@ -1,12 +1,12 @@
 /** API Key 列表、切换和模型状态。 */
 import { createElement, useEffect, useRef, useState } from 'react'
-import { Button, Menu, Modal, Tag, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Menu, Tag, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestAccount } from './account-operations.js'
 import { openExternal, AccountAlert } from './ui.js'
 
 const keySwitchReasons = {
   key: 'switchKeyUnavailable', 'no-models': 'switchKeyNoModels',
-  'signed-out': 'switchKeySignedOut', timeout: 'switchKeyTimeout',
+  timeout: 'switchKeyTimeout',
 }
 
 function formatCurrency(value, currency) {
@@ -30,7 +30,6 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
   const keyTrigger = useRef(null)
   const refreshing = busy === 'retry'
   const authBusy = busy === 'login' || busy === 'logout'
-  const needsSignIn = switchError?.status === 'signed-out'
   const reload = () => {
     setLoading(true)
     setLoadFailed(false)
@@ -57,10 +56,10 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
   }, [revision, refreshing, authBusy, operations])
 
   useEffect(() => {
-    if (switchError === undefined || needsSignIn || feedbackFocused) return
+    if (switchError === undefined || feedbackFocused) return
     const timer = setTimeout(() => setSwitchError(undefined), 5_000)
     return () => clearTimeout(timer)
-  }, [switchError, needsSignIn, feedbackFocused])
+  }, [switchError, feedbackFocused])
 
   const current = view?.activeKey
   const keys = view?.keys ?? []
@@ -118,6 +117,8 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
         reload()
       } else if (result?.status === 'signed-out') {
         operations.syncAccount(result)
+      } else if (result?.switchStatus === 'signed-out') {
+        void operations.requestConfirmation('reauthenticate')
       } else {
         setSwitchError({ id, message: result?.switchMessage, status: result?.switchStatus })
       }
@@ -130,7 +131,6 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
   const switching = busy === 'key'
   const switchErrorText = switchError
     && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
-  const dismissSwitchError = () => setSwitchError(undefined)
   const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
   const detail = reason(selected)
   const balance = selected?.id === current?.id ? quotaText(selected) : undefined
@@ -180,7 +180,7 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
           }, t('manageKey')),
         ),
       ),
-      switchError && !needsSignIn && createElement('div', {
+      switchError && createElement('div', {
         onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
       }, createElement(AccountAlert, {
         message: switchErrorText,
@@ -203,14 +203,6 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
           onClick: () => { void operations.retryModels() },
         }, t('retryModels')),
       }),
-      needsSignIn && createElement(Modal, {
-        open: true, title: t('reauthenticate'), closeLabel: t('close'), onClose: dismissSwitchError,
-        description: t('reauthenticateKeySwitch'),
-        footer: createElement(Button, {
-          variant: 'primary', 'data-modal-autofocus': true,
-          onClick: () => { dismissSwitchError(); void operations.reauthenticate() },
-        }, t('reauthenticate')),
-      }, createElement('div', { className: 'zhengshuyun-account-key-error' }, switchErrorText)),
     ),
   )
 }

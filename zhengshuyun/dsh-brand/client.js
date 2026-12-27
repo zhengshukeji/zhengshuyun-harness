@@ -4,7 +4,7 @@ import { locale, messages, accountLocale, accountMessages } from './client/local
 import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
 import { registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
-import { AccountLauncher, AccountSection } from './client/account.js'
+import { AccountLauncher, AccountSection, AccountQuotaNotice } from './client/account.js'
 import { registerManagedProviders } from './client/providers.js'
 import { registerPluginUpdates } from './client/plugin-updates.js'
 import { registerWebProviderHints } from './client/web-settings.js'
@@ -53,7 +53,10 @@ export function apply(ctx) {
   const account = createSnapshotStore({ status: 'loading' })
   const action = createSnapshotStore({})
   const controller = new AbortController()
-  const operations = createAccountOperations(account, action, controller.signal)
+  const operations = createAccountOperations(account, action, controller.signal, async () => {
+    const result = await ctx.get('remote')?.account.hasRunningAccountTasks()
+    return result?.ok ? result.value : undefined
+  })
   ctx.effect(() => () => { controller.abort() })
   ctx.inject(['remote'], accountCtx => {
     accountCtx.effect(() => accountCtx.remote.$on('credentials/record-updated', key => {
@@ -66,6 +69,14 @@ export function apply(ctx) {
     name: 'settings.launcher', priority: -1, locale: accountLocale,
     inject: () => ({ operations, openUpdateCheck, hooks: { account, action } }),
   }, AccountLauncher))
+  ctx.inject(['settingsNavigation'], scope => scope.slots.inject('shell.quota-notice', () => scope.slots.register({
+    name: 'shell.quota-notice', locale: accountLocale,
+    select: owner => owner.code === 'ACCOUNT_QUOTA' ? owner : null,
+    inject: () => ({
+      hooks: { account },
+      openAccount: () => scope.settingsNavigation.open({ section: 'account' }),
+    }),
+  }, AccountQuotaNotice)))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'account', priority: -1, order: -10,
     label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,

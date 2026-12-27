@@ -24,17 +24,21 @@ function AccountAvatar({ account, size }) {
 }
 
 function AccountDialogs({ action, operations, t }) {
-  const { confirmation, busy, attempt, error } = action
+  const { confirmation, running, busy, attempt, error } = action
   if (confirmation !== undefined) {
-    const switching = confirmation === 'switch'
-    const label = switching ? 'switchAccount' : 'signOut'
+    const [label, description] = {
+      logout: ['signOut', 'confirmSignOut'],
+      switch: ['switchAccount', 'confirmSwitch'],
+      reauthenticate: ['reauthenticate', 'reauthenticateKeySwitch'],
+    }[confirmation]
+    const impact = running === false ? '' : t(running ? 'tasksRunning' : 'tasksUnknown')
     return createElement(Modal, {
       open: true, title: t(label), closeLabel: t('close'), onClose: operations.dismiss,
-      description: t(switching ? 'confirmSwitch' : 'confirmSignOut'),
+      description: impact ? `${t(description)} ${impact}` : t(description),
       footer: createElement('div', { className: 'zhengshuyun-account-actions' },
         createElement(Button, { variant: 'outline', disabled: busy, 'data-modal-autofocus': true, onClick: operations.dismiss }, t('cancel')),
         createElement(Button, {
-          variant: 'outline', className: switching ? undefined : 'zhengshuyun-account-danger',
+          variant: 'outline', className: confirmation === 'logout' ? 'zhengshuyun-account-danger' : undefined,
           disabled: busy, onClick: operations.confirm,
         }, t(label)),
       ),
@@ -53,6 +57,47 @@ function AccountDialogs({ action, operations, t }) {
 }
 
 /**
+ * @param props - 上游额度提示、整数云账号状态和设置入口。
+ * @returns 仅为当前仍有额度问题的账号提供对应的恢复操作。
+ */
+export function AccountQuotaNotice({ matched, useAccount, openAccount, t }) {
+  const { dismiss, message } = matched
+  const signedOut = useAccount(view => view.status === 'signed-out')
+  const [issue, setIssue] = useState()
+  useEffect(() => {
+    if (signedOut) return dismiss()
+    const controller = new AbortController()
+    const { signal } = controller
+    requestAccount('', { signal }).then(({ modelStatus, links }) => {
+      if (signal.aborted) return
+      if (modelStatus === 'balance' && links?.topUpUrl) setIssue({ topUpUrl: links.topUpUrl })
+      else if (modelStatus === 'quota') setIssue({ key: true })
+      else dismiss()
+    }).catch(() => {
+      if (!signal.aborted) setIssue({ failed: true })
+    })
+    return () => controller.abort()
+  }, [signedOut, dismiss])
+  if (!issue || signedOut) return null
+  if (issue.failed) return createElement(Toast, { text: message, onDone: dismiss })
+  return createElement(Modal, {
+    open: true, title: t('quotaTitle'), closeLabel: t('close'), onClose: dismiss,
+    description: t(issue.key ? 'modelQuota' : 'modelBalance'),
+    footer: createElement('div', { className: 'zhengshuyun-account-actions' },
+      createElement(Button, { variant: 'outline', onClick: dismiss }, t('cancel')),
+      createElement(Button, {
+        variant: 'primary',
+        onClick: () => {
+          dismiss()
+          if (issue.key) openAccount()
+          else openExternal(issue.topUpUrl)
+        },
+      }, t(issue.key ? 'switchKey' : 'topUp')),
+    ),
+  })
+}
+
+/**
  * @param props - 侧栏状态、账号操作和更新提示。
  * @returns 账号菜单及展开侧栏的更新入口。
  */
@@ -62,6 +107,8 @@ export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSett
   const signedIn = view.status === 'credential-stored'
   const [open, setOpen] = useState(false)
   const [updateCheckError, setUpdateCheckError] = useState(0)
+  const [showExpiry, setShowExpiry] = useState(false)
+  useEffect(() => { setShowExpiry(view.signOutReason === 'expired') }, [view.signOutReason])
   const trigger = useRef(null)
   const settingsWasOpen = useRef(false)
   useEffect(() => {
@@ -127,6 +174,10 @@ export function AccountLauncher({ wide, settingsOpen, settingsShortcut, openSett
       },
     }),
     createElement(AccountDialogs, { action, operations, t }),
+    showExpiry && !signedIn && !action.busy && createElement(Toast, {
+      text: t('sessionExpired'), onDone: () => setShowExpiry(false),
+      actions: [{ label: t('reauthenticate'), onClick: () => { setShowExpiry(false); void operations.signIn() } }],
+    }),
     updateCheckError > 0 && createElement(Toast, {
       key: updateCheckError, text: t('checkUpdatesFailed'), onDone: () => setUpdateCheckError(0),
     }),

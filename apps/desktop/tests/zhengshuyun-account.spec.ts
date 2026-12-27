@@ -15,6 +15,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { logtoClientId } from '../../../zhengshuyun/dsh-brand/identity.mjs'
 import { apply } from '../../../zhengshuyun/dsh-brand/index.js'
 import { configurationFixture } from '../../../packages/settings/settings/tests/configuration-fixture.ts'
+import { connectLogtoAccount } from '../src/zhengshuyun/welcome-account.ts'
 
 const id = 'test-logto-app'
 const keyForClient = (clientId: string) => parseCredentialKey(`zhengshuyun-brand/logto-${createHash('sha256').update(clientId).digest('hex')}`)
@@ -92,6 +93,79 @@ async function boot(
     },
   }
 }
+
+it('resumes the same welcome sign-in after losing the connection without repeating authorization', async () => {
+  const links = { usageUrl: 'https://example.com/usage', topUpUrl: 'https://example.com/wallet' }
+  const send = vi.fn<Parameters<typeof connectLogtoAccount>[2]>()
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: null, links }))
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: { id, phase: 'waiting-browser' }, links }))
+    .mockRejectedValueOnce(new TypeError('disconnected'))
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: { id, phase: 'exchanging' }, links }))
+    .mockResolvedValueOnce(Response.json({ status: 'credential-stored', attempt: { id, phase: 'succeeded' }, links }))
+  const account = await connectLogtoAccount('http://localhost', 'test', send, { watch: () => () => {} })
+  assert(account)
+  const phases: string[] = []
+  const done = Promise.withResolvers<undefined>()
+  onTestFinished(account.watch((state) => {
+    const phase = state.attempt?.phase
+    if (phase) phases.push(phase)
+    if (phase === 'succeeded' || phase === 'failed') done.resolve(undefined)
+  }, vi.fn(), vi.fn()))
+  await account.start({ version: '1', locale: 'zh', timezoneOffsetSeconds: 0 })
+  await done.promise
+  expect(phases).toEqual(['waiting-browser', 'exchanging', 'succeeded'])
+  expect(send.mock.calls.map(([url, init]) => (init?.method ?? 'GET') + new URL(url).search)).toEqual([
+    'GET', 'POST', `GET?wait=${id}&exchange=1`, `GET?wait=${id}&exchange=1`, `GET?wait=${id}`,
+  ])
+})
+
+it('cancels a disconnected login without starting a new authorization', async () => {
+  const links = { usageUrl: 'https://example.com/usage', topUpUrl: 'https://example.com/wallet' }
+  const send = vi.fn<Parameters<typeof connectLogtoAccount>[2]>()
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: null, links }))
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: { id, phase: 'waiting-browser' }, links }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ status: 'signed-out', attempt: { id, phase: 'cancelled' }, links }))
+  const account = await connectLogtoAccount('http://localhost', 'test', send, { watch: () => () => {} })
+  assert(account)
+  const listener = vi.fn()
+  onTestFinished(account.watch(listener, vi.fn(), vi.fn()))
+  const { attempt } = await account.start({ version: '1', locale: 'zh', timezoneOffsetSeconds: 0 })
+  assert(attempt)
+  const waiting = send.mock.calls[2]![1]!.signal!
+  expect(waiting.aborted).toBe(false)
+  await account.cancel(attempt.id)
+  expect(waiting.aborted).toBe(true)
+  expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({ attempt: { id, phase: 'cancelled' } }))
+})
+
+it('checks the latest routes again on sign-out and keeps queued messages', async () => {
+  const app = await boot((url) => {
+    if (url.pathname === '/oidc/token') return token()
+    if (url.pathname.endsWith('/provision')) return platform({ status: 'ACTIVE', id: 7, plaintextApiKey: 'sk-desktop' })
+    return catalog()
+  })
+  await app.request('?models')
+  const running = { status: 'running', session: { requestContext: () => ({ provider: 'zhengshuyun-messages' }) }, cancel: vi.fn() }
+  const thirdParty = { ...running, session: { requestContext: () => ({ provider: 'another-provider' }) }, cancel: vi.fn() }
+  const finished = { ...running, status: 'idle', cancel: vi.fn() }
+  let report: (() => boolean) | undefined
+  await app.ctx.plugin((scope) => {
+    scope.provide('agents', { list: () => [running, thirdParty, finished] } as never)
+    scope.provide('deepseekAccount', { registerRunningTaskReport(check: () => boolean) {
+      report = check
+      return () => { report = undefined }
+    } } as never)
+  })
+  expect(report?.()).toBe(true)
+  running.status = 'idle'
+  expect(report?.()).toBe(false)
+  finished.status = 'running'
+  await app.request('?logout', 'POST')
+  expect(finished.cancel).toHaveBeenCalledExactlyOnceWith({ kind: 'hook', reason: 'zhengshuyun/signed-out' }, { keepInbox: true })
+  expect(running.cancel).not.toHaveBeenCalled()
+  expect(thirdParty.cancel).not.toHaveBeenCalled()
+})
 
 it('clears the managed key even when a Logto refresh settles during sign-out', async () => {
   const refreshStarted = Promise.withResolvers<undefined>()
@@ -392,7 +466,7 @@ it('distinguishes quota, rate limits and invalid keys across the four gateway fo
     const result = await modelFinish(app.llm, 'deepseek-flash', provider)
     expect(result, provider).toMatchObject({
       reason: { kind: 'error', failure: {
-        code: 'zhengshuyun/insufficient_quota', status: 402, message: '402 - API Key 剩余额度不足 [密钥已隐藏]（请求 ID：req_72）',
+        code: 'ACCOUNT_QUOTA', status: 402, message: '402 - API Key 剩余额度不足 [密钥已隐藏]（请求 ID：req_72）',
       } },
     })
     expect(JSON.stringify(result)).not.toContain('sk-secret')

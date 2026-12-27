@@ -276,6 +276,16 @@ export function apply(ctx) {
     return ready.promise.then(state)
   }
 
+  // 与上游一致，按运行中任务最近一次实际请求的提供商判断。
+  function runningAccountTasks() {
+    return (ctx.get('agents')?.list() ?? []).filter(agent =>
+      agent.status === 'running' && isDesktopProvider(agent.session.requestContext()?.provider))
+  }
+
+  ctx.inject(['deepseekAccount', 'agents'], scope => {
+    scope.effect(() => scope.deepseekAccount.registerRunningTaskReport(() => runningAccountTasks().length > 0))
+  })
+
   function signOut(expired = false) {
     if (signingOut !== undefined) return signingOut
     const previous = models
@@ -284,6 +294,9 @@ export function apply(ctx) {
     attempt = null
     modelStatus = expired ? 'expired' : 'idle'
     previous?.withdraw()
+    for (const agent of runningAccountTasks()) {
+      agent.cancel({ kind: 'hook', reason: 'zhengshuyun/signed-out' }, { keepInbox: true })
+    }
     signingOut = (async () => {
       await Promise.allSettled([active?.done, refreshing])
       await previous?.drain()
