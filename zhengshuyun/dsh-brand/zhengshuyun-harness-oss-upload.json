@@ -9,6 +9,15 @@
         "oss:AbortMultipartUpload"
       ],
       "Resource": "acs:oss:*:*:zhengshuyun-assets/zhengshuyun-harness/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "oss:GetObject",
+      "Resource": [
+        "acs:oss:*:*:zhengshuyun-assets/zhengshuyun-harness/mac-arm64/zhengshuyun-harness-*-mac-arm64.dmg",
+        "acs:oss:*:*:zhengshuyun-assets/zhengshuyun-harness/mac-x64/zhengshuyun-harness-*-mac-x64.dmg",
+        "acs:oss:*:*:zhengshuyun-assets/zhengshuyun-harness/win-x64/zhengshuyun-harness-*-win-x64.exe"
+      ]
     }
   ]
 }

@@ -68,7 +68,14 @@ jobs:
           role-to-assume: ${{ env.ALIYUN_OSS_ROLE_ARN }}
       - name: 上传安装包和版本清单
         shell: bash
+        env:
+          ALIYUN_OSS_TRANSFER_ACCELERATION: ${{ vars.ALIYUN_OSS_TRANSFER_ACCELERATION }}
         run: |
+          case "$ALIYUN_OSS_TRANSFER_ACCELERATION" in
+            true) export OSS_ENDPOINT=https://oss-accelerate.aliyuncs.com ;;
+            false|'') ;;
+            *) echo '::error::ALIYUN_OSS_TRANSFER_ACCELERATION 只支持 true 或 false'; exit 1 ;;
+          esac
           # ossutil 使用 OSS_ 前缀读取凭据，阿里云登录步骤使用 ALIBABA_CLOUD_ 前缀。
           export OSS_ACCESS_KEY_ID="${ALIBABA_CLOUD_ACCESS_KEY_ID:?缺少临时 AccessKey ID}"
           export OSS_ACCESS_KEY_SECRET="${ALIBABA_CLOUD_ACCESS_KEY_SECRET:?缺少临时 AccessKey Secret}"

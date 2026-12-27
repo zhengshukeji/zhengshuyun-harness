@@ -93,7 +93,13 @@ Windows 发布签名 EXE、对应的 blockmap 和 `stable.yml`。两种 Mac 架�
 
 推送正式标签 `vX.Y.Z` 前，先在[变更日志](../../CHANGELOG.md)中写入唯一的 `## vX.Y.Z` 章节。以 `- ` 开头的每一行对应一条面向用户的说明。[打包任务](../../.github/workflows/zhengshuyun-desktop-package.yml)调用[更新检查脚本](check-desktop-update.mjs)的 `--prepare` 模式，去除行内代码标记并保留链接文字，按行写入 YAML 的 `releaseNotes`。缺少章节、章节重复或没有有效条目时中止。签名任务直接读取各平台专用环境中的凭据。[上传工作流](../../.github/workflows/zhengshuyun-desktop-target.yml)只接收签名产物，发布前再次核对版本、文件名、大小、SHA-512、分块索引是否存在和更新说明。
 
-[发布任务](publish-release.mjs)通过仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 获取临时身份。各平台独立发布，同一平台串行执行。先校验线上稳定通道版本，拒绝回退。安装包按 8 MiB 分片上传，每次最多并发 4 片。通过公网核对文件名、大小和 OSS CRC64，带版本号的文件只允许同内容重试。最后更新官网入口，发布稳定版 YAML 并从公网回读比对。
+[发布任务](publish-release.mjs)通过仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 获取临时身份。各平台独立发布，同一平台串行执行。任务拒绝回退线上稳定版本，重跑时仅复用文件名、大小和 OSS CRC64 都与本地一致的版本文件。
+
+不超过 8 MiB 的文件直接上传。大文件按 8 MiB 分片，最多同时上传 4 片，每完成一片就补一片。单片的 ossutil 进程超过 45 秒时，任务最多重试两次。最终失败时，任务等待在传分片结束，尝试清理未合并的分片并停止发布。
+
+所有版本文件通过公网校验后，任务按源文件的 ETag 在 OSS 内复制安装包，更新官网的 `latest` 文件。[发布角色权限模板](zhengshuyun-harness-oss-upload.json)仅为带版本号的 DMG 和 EXE 增加 `oss:GetObject`。缺少 ETag 或角色无法读取源文件元数据时，任务从本地上传官网安装包。复制失败或官网文件名、大小、CRC64 校验失败时，任务停止，不更新稳定版 YAML。发布 YAML 后，任务从公网回读并比对内容。
+
+默认使用杭州 OSS 公网端点。如需付费传输加速，先在存储桶开启该功能，生效后将仓库变量 `ALIYUN_OSS_TRANSFER_ACCELERATION` 设为 `true`。删除该变量或设为 `false` 即可恢复普通端点。
 
 ## 桌面登录
 
