@@ -227,7 +227,7 @@ function renderHeroAmount(amount, currency) {
  * @param props - 账号与登录操作的状态和回调。
  * @returns 当前登录状态下的账号设置页。
  */
-export function AccountSection({ t, operations, useAccount, useAction }) {
+export function AccountSection({ t, operations, useAccount, useAction, useKeys }) {
   const view = useAccount(value => value)
   const action = useAction(value => value)
   const [snapshot, setSnapshot] = useState()
@@ -346,7 +346,7 @@ export function AccountSection({ t, operations, useAccount, useAction }) {
   )
 
   const keyCard = createElement(KeyCard, {
-    t, operations, busy: action.busy,
+    t, operations, busy: action.busy, useKeys,
     manageKeyUrl: links?.keyUrl,
   })
 

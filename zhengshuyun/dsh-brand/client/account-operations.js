@@ -17,16 +17,62 @@ export async function requestAccount(query, init) {
 /**
  * @param accountView - 账号菜单与设置页共享的账号状态。
  * @param action - 登录、退出和切换操作的进度。
+ * @param keyView - 账号页和模型菜单共享的密钥选择与列表。
  * @param signal - 插件卸载时取消未完成的请求。
  * @param hasRunningTasks - 查询退出会中断的任务，无法确认时返回 undefined。
  * @returns 账号操作和刷新方法。
  */
-export function createAccountOperations(accountView, action, signal, hasRunningTasks) {
+export function createAccountOperations(accountView, action, keyView, signal, hasRunningTasks) {
   let revision = 0
   let cancelling = false
+  let keyRequest
   const waitForAttempt = id => requestAccount(`?wait=${encodeURIComponent(id)}`, { signal })
 
-  function publish({ status, account, modelStatus }, profileFailed = false) {
+  function cancelKeyRequest() {
+    if (!keyRequest) return
+    keyRequest.abort()
+    keyRequest = undefined
+    if (!signal.aborted) keyView.set({ ...keyView.getSnapshot(), loading: false })
+  }
+  signal.addEventListener('abort', cancelKeyRequest, { once: true })
+
+  function updateKeys({ activeKey, keys, keyOptionsStatus, links, modelStatus }) {
+    const previous = keyView.getSnapshot()
+    keyView.set({
+      activeKey, keys: keys ?? previous.keys, links, modelStatus,
+      loading: false, loadFailed: keyOptionsStatus !== undefined && keyOptionsStatus !== 'ready',
+    })
+  }
+
+  async function refreshKeys() {
+    if (signal.aborted || keyRequest || action.getSnapshot().busy || accountView.getSnapshot().status !== 'credential-stored') return
+    const request = new AbortController()
+    keyRequest = request
+    keyView.set({ ...keyView.getSnapshot(), loading: true, loadFailed: false })
+    try {
+      const result = await requestAccount('?keys', { signal: request.signal })
+      if (request.signal.aborted) return
+      if (result.status === 'signed-out') publish(result)
+      else updateKeys(result)
+    } catch (_error) {
+      if (!request.signal.aborted) keyView.set({ ...keyView.getSnapshot(), loading: false, loadFailed: true })
+    } finally {
+      if (keyRequest === request) keyRequest = undefined
+    }
+  }
+
+  function publish(state, profileFailed = false) {
+    const { status, account, modelStatus, activeKey } = state
+    if (status !== 'credential-stored') {
+      revision += 1
+      cancelKeyRequest()
+      keyView.set({})
+    } else if (activeKey) {
+      const previous = keyView.getSnapshot()
+      if (previous.activeKey?.source !== activeKey.source || previous.activeKey?.id !== activeKey.id) {
+        keyView.set({ ...previous, activeKey, links: state.links, modelStatus })
+      }
+    }
     const signOutReason = status === 'signed-out' ? modelStatus : undefined
     const nextAccount = status === 'credential-stored' ? account : undefined
     const failed = status === 'credential-stored' && nextAccount === undefined && profileFailed
@@ -54,7 +100,7 @@ export function createAccountOperations(accountView, action, signal, hasRunningT
         return
       }
       // 首次启动时服务端尚未加载账号资料，先保留已登录状态再补拉资料，避免重复闪切。
-      publish({ status: 'credential-stored', account: accountView.getSnapshot().account })
+      publish({ ...state, account: accountView.getSnapshot().account })
       const profile = await requestAccount('?profile', { signal })
       if (!signal.aborted && current === revision) {
         publish(profile, profile.status === 'credential-stored' && profile.account === undefined)
@@ -81,6 +127,8 @@ export function createAccountOperations(accountView, action, signal, hasRunningT
   async function run(busy, query, failure, confirmation) {
     if (signal.aborted || action.getSnapshot().busy) return
     revision += 1
+    cancelKeyRequest()
+    if (busy === 'login' || busy === 'logout') keyView.set({})
     const running = action.getSnapshot().running
     action.set({ busy, confirmation, running })
     try {
@@ -111,14 +159,21 @@ export function createAccountOperations(accountView, action, signal, hasRunningT
 
   return {
     refreshAccount,
+    refreshKeys,
     syncAccount,
     async switchKey(choice) {
       if (signal.aborted || action.getSnapshot().busy) return undefined
+      revision += 1
+      cancelKeyRequest()
       action.set({ busy: 'key' })
       try {
-        return await requestAccount('?key', {
+        const result = await requestAccount('?key', {
           method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(choice),
         })
+        if (signal.aborted) return
+        if (result.status === 'signed-out') publish(result)
+        else if (result.switchStatus === 'ready') updateKeys(result)
+        return result
       } finally {
         if (!signal.aborted) action.set({})
       }

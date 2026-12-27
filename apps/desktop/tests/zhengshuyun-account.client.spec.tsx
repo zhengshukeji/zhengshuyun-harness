@@ -7,7 +7,7 @@ import * as store from '@deepseek-ai/dsh-client-store'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import * as react from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { buildDesktopBrandClient } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
@@ -194,6 +194,134 @@ it('refreshes the key menu on reopening and displays key names without masked va
   finishRefresh()
   expect(await screen.findByRole('menuitem', { name: '新建密钥' })).toBeTruthy()
   expect(screen.getByRole('menu').textContent).not.toContain('sk-xxxxxx')
+})
+
+it('starts browser sign-in from the API key row and keeps the account page in sync', async () => {
+  const client = await accountRuntime()
+  const session = client.sessions.retainFor(client.ctx, await client.sessions.add({ id: 'key-login' }))
+  await session.ready
+  await client.declare({
+    'conversation.input.model.options': { kind: 'list', scope: 'session' },
+    'settings.section': { kind: 'list', scope: 'root' },
+  })
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { open.mockRestore() })
+  const path = '/api/zhengshuyun/account'
+  const attempt = { phase: 'waiting-browser', id: 'login', authorizeUrl: 'https://example.com/authorize' }
+  const result = Promise.withResolvers<Response>()
+  const signedIn = { status: 'credential-stored', account: { name: '测试账号' }, activeKey: { source: 'default', id: 11 } }
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
+    if (url === path) return Response.json({ status: 'signed-out', attempt: init?.method === 'POST' ? attempt : null })
+    if (url === path + '?wait=login') return result.promise
+    if (url === path + '?wallet') return Response.json(signedIn)
+    if (url === path + '?keys') return Response.json({ ...signedIn, keyOptionsStatus: 'ready', keys: [] })
+    throw new Error(`Unexpected account request: ${url}`)
+  })
+  await client.mount(desktopBrand(fetch))
+  const controls = { locked: false, dismiss: vi.fn(), reportFailure: vi.fn(), openPane: vi.fn() }
+  const summary = client.renderSlot('conversation.input.model.options', controls, { session })
+  const settings = client.renderSlot('settings.section', { close: vi.fn() }, { only: 'account' })
+  expect(await settings.view.findByRole('button', { name: '登录' })).toBeTruthy()
+  fireEvent.click(await summary.view.findByRole('menuitem', { name: /API 密钥.*登录整数云/ }))
+  await waitFor(() => { expect(open).toHaveBeenCalledExactlyOnceWith(attempt.authorizeUrl, '_blank', 'noopener,noreferrer') })
+  expect(controls.dismiss).toHaveBeenCalledOnce()
+  expect(controls.openPane).not.toHaveBeenCalled()
+  expect(summary.view.getByRole('menuitem', { name: /正在登录/ }).hasAttribute('disabled')).toBe(true)
+  expect(fetch.mock.calls.some(([url]) => url === path + '?keys')).toBe(false)
+  result.resolve(Response.json(signedIn))
+  expect(await summary.view.findByRole('menuitem', { name: /API 密钥.*默认密钥/ })).toBeTruthy()
+  expect(await settings.view.findByRole('button', { name: '切换密钥' })).toBeTruthy()
+})
+
+it('shares the selected key between the composer and account settings without publishing a rejected selection', async () => {
+  const client = await accountRuntime()
+  const session = client.sessions.retainFor(client.ctx, await client.sessions.add({ id: 'key-menu' }))
+  await session.ready
+  await client.declare({
+    'conversation.input.model.options': { kind: 'list', scope: 'session' },
+    'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
+    'settings.section': { kind: 'list', scope: 'root' },
+  })
+  const path = '/api/zhengshuyun/account'
+  const keys = [
+    { source: 'default', id: 11, status: 'ready', quotaBalance: null },
+    { source: 'assigned', id: 12, status: 'ready', ownerName: '项目组', name: '项目额度', quotaBalance: '52.00', masked: 'sk-xxxxxx' },
+    { source: 'owned', id: 13, status: 'expired', name: '旧密钥' },
+  ]
+  let activeKey = { source: 'default', id: 11 }
+  const read = () => ({ status: 'credential-stored', account: { name: '测试账号' }, activeKey, links: { keyUrl: 'https://example.com/console/api-keys' } })
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
+    if (url === path || url === path + '?wallet') return Response.json(read())
+    if (url === path + '?keys') return Response.json({ ...read(), keyOptionsStatus: 'ready', keys })
+    if (url === path + '?key') {
+      const choice = { source: 'assigned', id: 12 }
+      if (init?.body !== JSON.stringify(choice)) return Response.json({ ...read(), switchStatus: 'no-models' })
+      activeKey = choice
+      return Response.json({ ...read(), switchStatus: 'ready' })
+    }
+    throw new Error(`Unexpected account request: ${url}`)
+  })
+  await client.mount(desktopBrand(fetch))
+  const controls = { locked: false, dismiss: vi.fn(), reportFailure: vi.fn() }
+  const openPane = vi.fn()
+  const summary = client.renderSlot('conversation.input.model.options', { ...controls, openPane }, { session })
+  const entry = await summary.view.findByRole('menuitem', { name: /API 密钥.*默认密钥/ })
+  expect(fetch.mock.calls.some(([url]) => url === path + '?keys')).toBe(false)
+  fireEvent.click(entry)
+  const entryKey = entry.dataset.modelMenuPane!
+  expect(openPane).toHaveBeenCalledWith({ key: entryKey, title: 'API 密钥' })
+  const pane = client.renderSlot('conversation.input.model.pane', controls, { session, entryKey })
+  const assigned = await pane.view.findByRole('menuitemradio', { name: /项目额度.*52\.00/ })
+  expect(pane.view.getByRole('group', { name: '项目组' }).contains(assigned)).toBe(true)
+  expect(pane.view.getByRole('menuitemradio', { name: /旧密钥.*已过期/ }).hasAttribute('disabled')).toBe(true)
+  expect(pane.container.textContent).not.toContain('sk-')
+  expect(pane.view.getByRole('menuitem', { name: '管理密钥' })).toBeTruthy()
+  fireEvent.click(assigned)
+  await summary.view.findByRole('menuitem', { name: /API 密钥.*项目额度/ })
+  expect(activeKey).toEqual({ source: 'assigned', id: 12 })
+  expect(controls.dismiss).toHaveBeenCalledTimes(1)
+  const settings = client.renderSlot('settings.section', { close: vi.fn() }, { only: 'account' })
+  expect(await settings.view.findByText('项目额度')).toBeTruthy()
+  fireEvent.click(await pane.view.findByRole('menuitemradio', { name: /默认密钥/ }))
+  await waitFor(() => { expect(controls.reportFailure).toHaveBeenCalledWith('切换失败：无可用的工具调用模型') })
+  expect(settings.view.getByText('项目额度')).toBeTruthy()
+  expect(pane.view.getByRole('menuitemradio', { checked: true }).textContent).toContain('项目额度')
+})
+
+it('retries the composer key list and clears the selected name on sign-out', async () => {
+  const client = await accountRuntime()
+  const session = client.sessions.retainFor(client.ctx, await client.sessions.add({ id: 'key-retry' }))
+  await session.ready
+  await client.declare({
+    'conversation.input.model.options': { kind: 'list', scope: 'session' },
+    'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
+  })
+  const activeKey = { source: 'owned', id: 8 }
+  const name = '开发环境专用密钥'.repeat(5)
+  const state = { status: 'credential-stored', account: { name: '测试账号' }, activeKey }
+  let signedOut = false
+  let retry = true
+  await client.mount(desktopBrand((url) => {
+    if (signedOut) return Response.json({ status: 'signed-out', modelStatus: 'expired' })
+    if (!url.endsWith('?keys')) return Response.json(state)
+    if (retry) return Response.json({ ...state, keyOptionsStatus: 'retry' })
+    return Response.json({ ...state, keyOptionsStatus: 'ready', keys: [{ ...activeKey, name, status: 'ready' }] })
+  }))
+  const controls = { locked: false, dismiss: vi.fn(), reportFailure: vi.fn() }
+  const summary = client.renderSlot('conversation.input.model.options', { ...controls, openPane: vi.fn() }, { session })
+  const entry = await summary.view.findByRole('menuitem', { name: /API 密钥/ })
+  fireEvent.click(entry)
+  const pane = client.renderSlot('conversation.input.model.pane', controls, { session, entryKey: entry.dataset.modelMenuPane! })
+  const retryButton = await pane.view.findByRole('menuitem', { name: '重试' })
+  retry = false
+  fireEvent.click(retryButton)
+  expect((await pane.view.findByRole('menuitemradio', { checked: true })).textContent).toContain(name)
+  expect(summary.view.getByTitle(name)).toBeTruthy()
+  signedOut = true
+  await react.act(async () => { client.remote.emit('credentials/record-updated', ['zhengshuyun-brand/logto-test']) })
+  expect(summary.view.queryByTitle(name)).toBeNull()
+  expect(summary.view.getByRole('menuitem', { name: /API 密钥.*重新登录/ })).toBeTruthy()
+  expect(pane.view.getByRole('button', { name: '重新登录' })).toBeTruthy()
 })
 
 it('opens the toolbox from the sidebar and offers referral rewards only in the account menu', async () => {

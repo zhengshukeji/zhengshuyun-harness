@@ -278,6 +278,66 @@ html[data-zhengshuyun-fetch] #plugin-config-web-fetch-section + div > p + p:last
   min-width: min(280px, calc(100vw - 24px));
   overflow-wrap: anywhere;
 }
+.zhengshuyun-key-section {
+  margin: 4px 4px 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+.zhengshuyun-key-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: start;
+  cursor: pointer;
+}
+.zhengshuyun-key-section .zhengshuyun-key-row { padding-inline: 4px; white-space: nowrap; }
+.zhengshuyun-key-row[aria-checked="false"] { padding-inline-end: 28px; }
+.zhengshuyun-key-row:disabled { opacity: 0.5; cursor: default; }
+.zhengshuyun-key-row:focus-visible {
+  outline: none;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (hover: hover) {
+  .zhengshuyun-key-row:enabled:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.zhengshuyun-key-row > svg { flex: none; }
+.zhengshuyun-key-section svg { color: var(--dsw-alias-label-tertiary); }
+.zhengshuyun-key-current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+  color: var(--dsw-alias-label-tertiary);
+}
+.zhengshuyun-key-menu [data-menu-group-heading] {
+  position: static;
+  overflow-wrap: anywhere;
+}
+.zhengshuyun-key-row .zhengshuyun-account-key-option { flex: 1; flex-wrap: wrap; gap: 0 6px; }
+.zhengshuyun-key-row .zhengshuyun-account-key-option-name { flex-basis: 76px; }
+.zhengshuyun-key-row .zhengshuyun-account-key-meta { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.zhengshuyun-key-note {
+  margin: 0;
+  padding: 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
 .zhengshuyun-account-key-option {
   display: flex;
   align-items: baseline;

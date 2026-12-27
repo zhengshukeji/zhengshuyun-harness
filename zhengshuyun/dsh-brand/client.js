@@ -5,6 +5,7 @@ import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
 import { registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection, AccountQuotaNotice } from './client/account.js'
+import { KEY_PANE, KeyMenuOption, KeyMenuPane } from './client/api-key.js'
 import { registerManagedProviders } from './client/providers.js'
 import { registerPluginUpdates } from './client/plugin-updates.js'
 import { registerWebProviderHints } from './client/web-settings.js'
@@ -52,8 +53,9 @@ export function apply(ctx) {
   const openUpdateCheck = nativeUpdates === undefined ? undefined : () => nativeUpdates.open()
   const account = createSnapshotStore({ status: 'loading' })
   const action = createSnapshotStore({})
+  const keys = createSnapshotStore({})
   const controller = new AbortController()
-  const operations = createAccountOperations(account, action, controller.signal, async () => {
+  const operations = createAccountOperations(account, action, keys, controller.signal, async () => {
     const result = await ctx.get('remote')?.account.hasRunningAccountTasks()
     return result?.ok ? result.value : undefined
   })
@@ -77,10 +79,19 @@ export function apply(ctx) {
       openAccount: () => scope.settingsNavigation.open({ section: 'account' }),
     }),
   }, AccountQuotaNotice)))
+  const injectAccount = () => ({ operations, hooks: { account, action, keys } })
+  ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options', id: KEY_PANE, order: 100, locale: accountLocale,
+    inject: injectAccount,
+  }, KeyMenuOption))
+  ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
+    name: 'conversation.input.model.pane', key: KEY_PANE, locale: accountLocale,
+    inject: injectAccount,
+  }, KeyMenuPane))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'account', priority: -1, order: -10,
     label: () => ctx.locale.bind(accountLocale)('nav'), locale: accountLocale,
-    inject: () => ({ operations, hooks: { account, action } }),
+    inject: injectAccount,
   }, AccountSection))
   if (openUpdateCheck !== undefined) {
     ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({

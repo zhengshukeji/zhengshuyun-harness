@@ -1,7 +1,9 @@
 /** API Key 列表、切换和模型状态。 */
 import { createElement, useEffect, useRef, useState } from 'react'
-import { Button, Menu, Tag, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import { requestAccount } from './account-operations.js'
+import {
+  Button, Menu, MenuGroup, Tag, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
+  IconCheckOutlineRegular, IconLinkOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { openExternal, AccountAlert } from './ui.js'
 
 const keySwitchReasons = {
@@ -15,56 +17,23 @@ function formatCurrency(value, currency) {
   }).format(value)
 }
 
-/**
- * @param props - 账号操作、密钥管理地址和忙碌状态。
- * @returns 密钥选择器和模型可用性提示。
- */
-export function KeyCard({ t, operations, busy, manageKeyUrl }) {
-  const [view, setView] = useState()
-  const [open, setOpen] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [switchError, setSwitchError] = useState()
-  const [feedbackFocused, setFeedbackFocused] = useState(false)
-  const [revision, setRevision] = useState(0)
-  const keyTrigger = useRef(null)
-  const refreshing = busy === 'retry'
-  const authBusy = busy === 'login' || busy === 'logout'
-  const reload = () => {
-    setLoading(true)
-    setLoadFailed(false)
-    setRevision(value => value + 1)
-  }
+/** 模型菜单入口和二级面板共用的注册键。 */
+export const KEY_PANE = 'zhengshuyun-api-key'
+const keyId = key => key.source === 'default' ? 'default' : `${key.source}:${key.id}`
 
-  useEffect(() => {
-    if (refreshing || authBusy) return
-    const controller = new AbortController()
-    const { signal } = controller
-    setLoading(true)
-    setLoadFailed(false)
-    requestAccount('?keys', { signal }).then(result => {
-      if (signal.aborted) return
-      if (result.status === 'signed-out') return operations.syncAccount(result)
-      setView(previous => ({ ...previous, ...result, keys: result.keys ?? previous?.keys }))
-      setLoadFailed(result.keyOptionsStatus !== 'ready')
-    }).catch(() => {
-      if (!signal.aborted) setLoadFailed(true)
-    }).finally(() => {
-      if (!signal.aborted) setLoading(false)
-    })
-    return () => controller.abort()
-  }, [revision, refreshing, authBusy, operations])
+function selectedKey(view) {
+  return view.activeKey && view.keys?.find(key => keyId(key) === keyId(view.activeKey))
+}
 
-  useEffect(() => {
-    if (switchError === undefined || feedbackFocused) return
-    const timer = setTimeout(() => setSwitchError(undefined), 5_000)
-    return () => clearTimeout(timer)
-  }, [switchError, feedbackFocused])
+function keyName(view, t, selected = selectedKey(view)) {
+  if (view.activeKey?.source === 'default') return t('defaultKey')
+  if (!view.activeKey) return view.loading ? t('loading') : t('noKey')
+  return selected?.name ?? (view.loading ? t('loading') : t('unknownKey'))
+}
 
-  const current = view?.activeKey
-  const keys = view?.keys ?? []
-  const keyId = key => key.source === 'default' ? 'default' : `${key.source}:${key.id}`
-  const selected = current === undefined ? undefined : keys.find(key => keyId(key) === keyId(current))
+function keyOptions(view, t) {
+  const current = view.activeKey
+  const keys = view.keys ?? []
   const defaultKey = {
     source: 'default',
     status: 'ready',
@@ -86,7 +55,6 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
     })),
   ]
   const reason = key => key?.status === 'disabled' ? t('disabledKey') : key?.status === 'expired' ? t('expiredKey') : undefined
-  const title = current?.source === 'default' ? defaultKey.name : selected?.name ?? t('unknownKey')
   const quotaText = key => typeof key?.quotaBalance === 'string'
     ? formatCurrency(key.quotaBalance, 'CNY')
     : key?.quotaBalance === null ? t('unlimitedKey') : undefined
@@ -97,9 +65,153 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
       meta && createElement('span', { className: 'zhengshuyun-account-key-meta' }, meta),
     )
   }
+  return { groups, label, selectedId: current && keyId(current), reason, quotaText }
+}
+
+async function switchKey(operations, choice, t) {
+  const id = keyId(choice)
+  try {
+    const result = await operations.switchKey({ source: choice.source, id: choice.id })
+    if (!result || result.status === 'signed-out') return
+    if (result.switchStatus === 'ready') {
+      void operations.refreshKeys()
+      return
+    }
+    if (result.switchStatus === 'signed-out') {
+      void operations.requestConfirmation('reauthenticate')
+      return
+    }
+    const reason = result.switchMessage ?? t(keySwitchReasons[result.switchStatus] ?? 'switchKeyRetry')
+    return { id, status: result.switchStatus, message: t('switchKeyFailed') + reason }
+  } catch (_error) {
+    return { id, message: t('switchKeyFailed') + t('switchKeyRetry') }
+  }
+}
+
+function loginAction(reason, busy, operations, t, dismiss) {
+  const cleanup = reason === 'cleanup-failed'
+  let label = reason === 'expired' ? t('reauthenticate') : t('signInToCloud')
+  if (cleanup) label = t('retryLogout')
+  if (busy === 'login') label = t('signingIn')
+  return {
+    label,
+    onClick: () => {
+      dismiss()
+      if (cleanup) void operations.retryLogout()
+      else void operations.signIn()
+    },
+  }
+}
+
+/**
+ * @param props - 桌面账号、密钥状态和模型菜单导航。
+ * @returns 模型菜单中的登录或密钥切换入口。
+ */
+export function KeyMenuOption({ t, operations, useAccount, useAction, useKeys, locked, openPane, dismiss }) {
+  const { status, signOutReason } = useAccount(value => value)
+  const signedIn = status === 'credential-stored'
+  const busy = useAction(action => action.busy)
+  const view = useKeys(value => value)
+  // 默认密钥可直接显示名称，其他密钥只在缺少列表时补取。
+  const needName = signedIn && view.activeKey?.source !== 'default' && !view.keys
+  useEffect(() => {
+    if (needName && !busy) void operations.refreshKeys()
+  }, [needName, busy, operations])
+  if (status === 'loading') return null
+  const login = signedIn ? undefined : loginAction(signOutReason, busy, operations, t, dismiss)
+  const name = login?.label ?? (busy === 'key' ? t('switchingKey') : keyName(view, t))
+  return createElement('div', { className: 'zhengshuyun-key-section' },
+    createElement('button', {
+      type: 'button', role: 'menuitem', className: 'zhengshuyun-key-row',
+      'data-model-menu-pane': KEY_PANE, disabled: locked || !!busy,
+      onClick: login?.onClick ?? (() => {
+        void operations.refreshKeys()
+        openPane({ key: KEY_PANE, title: t('apiKey') })
+      }),
+    }, t('apiKey'),
+    createElement('span', { className: 'zhengshuyun-key-current', title: name }, name),
+    createElement(IconChevronRightOutlineRegular, { size: 12, 'aria-hidden': true })),
+  )
+}
+
+/**
+ * @param props - 共享的密钥列表、账号操作与上游菜单控制。
+ * @returns 供所有会话切换密钥的二级面板。
+ */
+export function KeyMenuPane({ t, operations, useKeys, useAction, useAccount, locked, dismiss, reportFailure }) {
+  const view = useKeys(value => value)
+  const busy = useAction(action => action.busy)
+  const { status, signOutReason } = useAccount(value => value)
+  const disabled = locked || !!busy
+  if (status === 'signed-out') {
+    const login = loginAction(signOutReason, busy, operations, t, dismiss)
+    return createElement('button', {
+      type: 'button', className: 'zhengshuyun-key-row', disabled, autoFocus: true, onClick: login.onClick,
+    }, login.label)
+  }
+  if (status === 'loading' || view.loading) return createElement('p', { className: 'zhengshuyun-key-note', role: 'status' }, t('loading'))
+  const { groups, label, selectedId } = keyOptions(view, t)
+  const manageUrl = view.links?.keyUrl
+
+  async function choose(key) {
+    dismiss()
+    if (keyId(key) === selectedId) return
+    const error = await switchKey(operations, key, t)
+    if (error) reportFailure(error.message)
+  }
+
+  return createElement('div', { role: 'menu', className: 'zhengshuyun-key-menu', 'aria-label': t('apiKey') },
+    view.loadFailed
+      ? createElement(AccountAlert, {
+        message: t('keyListFailed'),
+        action: createElement(Button, {
+          variant: 'outline', size: 'sm', role: 'menuitem', disabled, onClick: operations.refreshKeys,
+        }, t('retry')),
+      })
+      : groups.map(group => createElement(MenuGroup, { key: group.id, label: group.label },
+        group.keys.map(key => {
+          const id = keyId(key)
+          const checked = id === selectedId
+          return createElement('button', {
+            key: id, type: 'button', role: 'menuitemradio', 'aria-checked': checked,
+            className: 'zhengshuyun-key-row', autoFocus: checked,
+            disabled: disabled || key.status !== 'ready', onClick: () => { void choose(key) },
+          }, label(key), checked && createElement(IconCheckOutlineRegular, { size: 14, 'aria-hidden': true }))
+        }),
+      )),
+    manageUrl && createElement('div', { className: 'zhengshuyun-key-section' },
+      createElement('button', {
+        type: 'button', role: 'menuitem', className: 'zhengshuyun-key-row', disabled,
+        onClick: () => { dismiss(); openExternal(manageUrl) },
+      }, t('manageKey'), createElement(IconLinkOutlineRegular, { size: 14, 'aria-hidden': true })),
+    ),
+  )
+}
+
+/**
+ * @param props - 账号操作、共享密钥列表、管理地址和忙碌状态。
+ * @returns 账号页的密钥选择器和模型可用性提示。
+ */
+export function KeyCard({ t, operations, busy, manageKeyUrl, useKeys }) {
+  const view = useKeys(value => value)
+  const [open, setOpen] = useState(false)
+  const [switchError, setSwitchError] = useState()
+  const [feedbackFocused, setFeedbackFocused] = useState(false)
+  const keyTrigger = useRef(null)
+  const refreshing = busy === 'retry' || busy === 'login' || busy === 'logout'
+  useEffect(() => {
+    if (!refreshing) void operations.refreshKeys()
+  }, [refreshing, operations])
+
+  useEffect(() => {
+    if (switchError === undefined || feedbackFocused) return
+    const timer = setTimeout(() => setSwitchError(undefined), 5_000)
+    return () => clearTimeout(timer)
+  }, [switchError, feedbackFocused])
+
+  const { groups, label, selectedId, reason, quotaText } = keyOptions(view, t)
   const items = []
   for (const group of groups) {
-    if (group.keys.length === 0) continue
     items.push({ type: 'label', id: group.id, text: group.label })
     items.push(...group.keys.map(key => ({ id: keyId(key), label: label(key), disabled: key.status !== 'ready' })))
   }
@@ -108,37 +220,23 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
     setOpen(false)
     setSwitchError(undefined)
     setFeedbackFocused(false)
-    const choice = id === 'default' ? defaultKey : keys.find(key => keyId(key) === id)
-    if (choice === undefined || (current !== undefined && keyId(current) === id)) return
-    try {
-      const result = await operations.switchKey({ source: choice.source, id: choice.id })
-      if (result?.switchStatus === 'ready') {
-        setView(previous => ({ ...previous, ...result }))
-        reload()
-      } else if (result?.status === 'signed-out') {
-        operations.syncAccount(result)
-      } else if (result?.switchStatus === 'signed-out') {
-        void operations.requestConfirmation('reauthenticate')
-      } else {
-        setSwitchError({ id, message: result?.switchMessage, status: result?.switchStatus })
-      }
-    } catch (_error) {
-      setSwitchError({ id })
-    }
+    const choice = groups.flatMap(group => group.keys).find(key => keyId(key) === id)
+    if (!choice || choice.status !== 'ready' || selectedId === id) return
+    setSwitchError(await switchKey(operations, choice, t))
   }
 
-  const keyLoading = view === undefined && loading
+  const { loading, loadFailed } = view
+  const keyLoading = !view.keys && loading
   const switching = busy === 'key'
-  const switchErrorText = switchError
-    && t('switchKeyFailed') + (switchError.message ?? t(keySwitchReasons[switchError.status] ?? 'switchKeyRetry'))
-  const name = switching ? t('switchingKey') : keyLoading ? t('loading') : current === undefined ? t('noKey') : title
+  const selected = selectedKey(view)
+  const name = switching ? t('switchingKey') : keyName(view, t, selected)
   const detail = reason(selected)
-  const balance = selected?.id === current?.id ? quotaText(selected) : undefined
+  const balance = selected?.id === view.activeKey?.id ? quotaText(selected) : undefined
   const showBalance = !switching && !keyLoading && balance !== undefined && (!detail || selected?.quotaBalance !== null)
   const modelMessage = {
     retry: 'modelRetry', key: 'selectedKeyUnavailable', 'no-models': 'noModels',
     balance: 'modelBalance', quota: 'modelQuota', 'select-model': 'selectModel',
-  }[view?.modelStatus]
+  }[view.modelStatus]
   return createElement('div', { className: 'zhengshuyun-account-group' },
     createElement('h3', { className: 'zhengshuyun-account-group-title' }, t('apiKey')),
     createElement('div', { className: 'zhengshuyun-account-card' },
@@ -146,8 +244,8 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
         createElement('div', { className: 'zhengshuyun-account-identity zhengshuyun-account-key-info', 'aria-live': 'polite' },
           createElement('div', {
             className: 'zhengshuyun-account-title zhengshuyun-account-key-name',
-            'data-muted': switching || keyLoading || current === undefined,
-          }, name, detail && createElement(Tag, { tone: selected?.status === 'expired' ? 'warning' : 'danger' }, detail)),
+            'data-muted': switching || keyLoading || !view.activeKey,
+          }, name, detail && createElement(Tag, { tone: selected.status === 'expired' ? 'warning' : 'danger' }, detail)),
           showBalance && createElement('div', { className: 'zhengshuyun-account-contact' },
             t('keyBalance'), ' ', createElement('span', { className: 'zhengshuyun-account-key-amount' }, balance),
           ),
@@ -157,7 +255,7 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
             open, portal: true, align: 'end', autoFocus: !loading,
             listClassName: 'zhengshuyun-account-key-menu',
             items: loading ? [{ type: 'label', id: 'loading', text: t('loading') }] : items,
-            selectedId: current && keyId(current),
+            selectedId,
             anchor: createElement(Button, {
               variant: 'outline',
               ref: keyTrigger,
@@ -167,23 +265,23 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
               'aria-disabled': !!busy || keyLoading,
               onClick: () => {
                 if (busy || keyLoading) return
-                if (!open) reload()
+                if (!open) void operations.refreshKeys()
                 setOpen(!open)
               },
             }, t('switchKey'), createElement(IconChevronDownOutlineRegular, { size: 14, 'aria-hidden': true })),
             onClose: () => setOpen(false),
             onSelect: id => { if (!busy && !loading) void select(id) },
           }),
-          (view?.links?.keyUrl ?? manageKeyUrl) && createElement(Button, {
+          (view.links?.keyUrl ?? manageKeyUrl) && createElement(Button, {
             variant: 'outline',
-            onClick: () => openExternal(view?.links?.keyUrl ?? manageKeyUrl),
+            onClick: () => openExternal(view.links?.keyUrl ?? manageKeyUrl),
           }, t('manageKey')),
         ),
       ),
       switchError && createElement('div', {
         onFocus: () => setFeedbackFocused(true), onBlur: () => setFeedbackFocused(false),
       }, createElement(AccountAlert, {
-        message: switchErrorText,
+        message: switchError.message,
         action: switchError.status === 'timeout' && createElement(Button, {
           variant: 'outline', size: 'sm', disabled: !!busy,
           onClick: () => {
@@ -194,7 +292,7 @@ export function KeyCard({ t, operations, busy, manageKeyUrl }) {
       })),
       loadFailed && createElement(AccountAlert, {
         message: t('keyListFailed'),
-        action: createElement(Button, { variant: 'outline', size: 'sm', onClick: reload, disabled: !!busy }, t('retry')),
+        action: createElement(Button, { variant: 'outline', size: 'sm', onClick: operations.refreshKeys, disabled: !!busy }, t('retry')),
       }),
       modelMessage && createElement(AccountAlert, {
         message: t(modelMessage),
