@@ -1,17 +1,11 @@
-/** 在「我的」里合并已配置索引提供的 Git 插件更新。 */
+/** 在「我的」里合并整数云和已配置索引提供的 Git 插件更新。 */
 import { createElement, Fragment } from 'react'
 import gt from 'semver/functions/gt.js'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Button, IconArrowBigUpOutlineRegular, IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import { locale } from './locales.js'
-
-// 与「发现」一致，优先使用展示版本，否则取可安装的最新稳定版。来源和版本由 Host 校验。
-function updateTarget({ versions, defaultVersion }) {
-  const eligible = item => item.update && (item.compatibility.compatible || item.compatibility.exempted)
-  const presented = versions.find(item => item.version === defaultVersion) ?? versions[0]
-  if (eligible(presented)) return presented
-  return versions.find(item => eligible(item) && !item.version.split('+')[0].includes('-'))
-}
+import { marketIndex } from '../identity.mjs'
+import { updateTarget } from '../plugin-update-target.mjs'
 
 async function readIndex(market, url, installed, refresh, current) {
   const pending = new Map(installed)
@@ -40,12 +34,32 @@ async function readIndex(market, url, installed, refresh, current) {
   return targets
 }
 
+async function readCloudUpdates(refresh) {
+  const response = await fetch('/api/zhengshuyun/plugin-updates' + (refresh ? '?refresh' : ''), { redirect: 'error' })
+  if (!response.ok) throw new Error(`整数云插件更新检查失败（${response.status}）`)
+  return response.json()
+}
+
 async function readUpdates(market, installed, refresh, current) {
-  const sources = await market.listIndexes()
-  if (!sources.ok) throw sources.error
-  const results = await Promise.allSettled(sources.value.map(({ url }) => readIndex(market, url, installed, refresh, current)))
-  const targets = new Map()
+  let sources = []
   let failed = false
+  if (market) {
+    try {
+      const result = await market.listIndexes()
+      if (!result.ok) throw result.error
+      sources = result.value
+    } catch (error) {
+      if (current()) console.warn('读取插件索引列表失败', error)
+      failed = true
+    }
+  }
+  if (!current()) return
+  const checks = sources.map(({ url }) => readIndex(market, url, installed, refresh, current))
+  if (!sources.some(source => source.url === marketIndex) && [...installed.keys()].some(name => name.startsWith('@zhengshuyun/'))) {
+    checks.push(readCloudUpdates(refresh))
+  }
+  const results = await Promise.allSettled(checks)
+  const targets = new Map()
   // 按配置顺序合并，同版本保留第一个索引的提交，避免请求返回顺序影响更新目标。
   for (const result of results) {
     if (result.status === 'rejected') {
@@ -54,6 +68,8 @@ async function readUpdates(market, installed, refresh, current) {
       continue
     }
     for (const target of result.value) {
+      const pkg = installed.get(target.packageName)
+      if (!pkg || pkg.version !== target.from || pkg.source !== target.source) continue
       const previous = targets.get(target.packageName)
       if (!previous || gt(target.version, previous.version)) targets.set(target.packageName, target)
     }
@@ -85,7 +101,7 @@ function PluginUpdateAction({ subject, useMarketUpdates, useManager, open, t }) 
 
 /** @param ctx - 提供插件页、远程市场和布局状态的桌面品牌上下文。 */
 export function registerPluginUpdates(ctx) {
-  ctx.inject(['layout', 'pluginNavigation', 'remote', 'remote:pluginMarket'], scope => {
+  ctx.inject(['layout', 'pluginNavigation', 'remote'], scope => {
     // 插件页在注册导航服务前创建共享的导航实例和更新弹窗。上游移除入口时仍可通过「发现」更新。
     const panel = scope.slots.entriesOfSlot('main').find(entry => entry.options.key === 'plugins')
     const face = panel?.inject?.()
@@ -99,6 +115,7 @@ export function registerPluginUpdates(ctx) {
     const updates = createSnapshotStore({ targets: new Map(), failed: false })
     let generation = 0
     let inventory
+    let discover = false
     function check(refresh) {
       const id = ++generation
       const current = () => generation === id
@@ -110,7 +127,8 @@ export function registerPluginUpdates(ctx) {
       }))
       updates.set({ targets: retained, failed: false })
       if (!installed.size) return
-      void readUpdates(scope.remote.pluginMarket, installed, refresh, current).then(result => {
+      const market = discover ? scope.get('remote:pluginMarket') : undefined
+      void readUpdates(market, installed, refresh, current).then(result => {
         if (current()) updates.set(result)
       }).catch(error => {
         if (!current()) return
@@ -121,13 +139,14 @@ export function registerPluginUpdates(ctx) {
 
     function sync() {
       const state = manager.getSnapshot()
-      // 禁用自定义插件索引后，客户端仍能拿到远程接口，但 Host 已撤下路由。
       const visible = scope.layout.panelInfo.getSnapshot().activePanelId === 'plugins'
         && navigation.getSnapshot().tab === 'installed' && state.status === 'ready'
-        && scope.slots.entries('plugins.tab').some(entry => entry.options.id === 'discover')
       const next = visible ? state.packages : undefined
-      if (inventory === next) return
+      // Cordis 每次读取服务都会创建代理。只看「发现」是否启用，避免详情切换或刷新结束时覆盖仍在进行的检查。
+      const nextDiscover = visible && scope.slots.entries('plugins.tab').some(entry => entry.options.id === 'discover')
+      if (inventory === next && discover === nextDiscover) return
       inventory = next
+      discover = nextDiscover
       check(state.refreshStatus !== 'idle')
     }
 
@@ -136,7 +155,7 @@ export function registerPluginUpdates(ctx) {
       yield navigation.subscribe(sync)
       yield scope.layout.panelInfo.subscribe(sync)
       yield scope.slots.subscribe('plugins.tab', sync)
-      yield scope.remote.$on('plugin-market/changed', () => check(false))
+      yield scope.remote.$on('plugin-market/changed', () => { if (discover) check(false) })
       yield () => { ++generation }
       sync()
     })

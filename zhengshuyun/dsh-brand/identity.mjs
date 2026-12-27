@@ -5,3 +5,5 @@ export const appProtocol = 'zhengshuyun-harness'
 export const logtoClientId = 'y8b7z3myb7a445xek86i8'
 /** 各平台安装包和版本清单的官方发布目录。 */
 export const desktopReleaseRoot = 'https://assets.zhengshuyun.com/zhengshuyun-harness/'
+/** 整数云桌面插件的公开版本清单。 */
+export const marketIndex = 'https://zhengshuyun.com/api/v1/public/market/dsh/index.json'

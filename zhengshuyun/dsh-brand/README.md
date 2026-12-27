@@ -41,7 +41,9 @@ With **Connectors** enabled, you still need to add or authorize the services you
 
 The first time each profile loads this version of the branding plugin, it enables **Custom plugin indexes** and appends the [Integer Cloud extension market](https://zhengshuyun.com/api/v1/public/market/dsh/index.json) to the existing sources. You can disable the plugin or remove the source. Your choice persists across restarts.
 
-On desktop, opening **Plugins** → **My plugins** checks all configured plugin indexes. A blue dot next to an installed Git plugin indicates an available update. When several indexes offer updates from the same repository directory, the details show the highest eligible version. The first configured index offering that version wins a tie. Select **Update to** with the target version and confirm.
+On desktop, opening **Plugins** → **My plugins** checks the configured plugin indexes. If you disable **Custom plugin indexes** or remove the Integer Cloud market, the app still reads the public Integer Cloud version list for installed `@zhengshuyun/` Git plugins. The request carries no account credentials or list of installed plugins. For other Git plugins, the app checks only configured indexes.
+
+A blue dot next to a plugin indicates an available update. Each source follows the **Discover** rules for the same Git repository and directory. It offers the displayed version if it can update the plugin, or the latest eligible stable version otherwise. The details show the highest version these sources recommend. The first configured index offering that version wins a tie. Select **Update to** with the target version and confirm.
 
 Indexes stay cached for 10 minutes by default. **Refresh** in **My plugins** checks all indexes again. Update indicators stay visible during the check if the installed version and source are unchanged. If any checks fail, the page shows one notice and keeps the results from the other indexes. Select **Refresh** to retry. **Discover** refreshes only the selected index.
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import type { Plugin } from '@deepseek-ai/cordis'
+import { type Plugin, Service } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import * as store from '@deepseek-ai/dsh-client-store'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
@@ -11,6 +11,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import * as react from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { buildDesktopBrandClient } from '../../../zhengshuyun/dsh-brand/desktop-build.mjs'
+import { marketIndex } from '../../../zhengshuyun/dsh-brand/identity.mjs'
 
 const bundle = readFileSync(buildDesktopBrandClient(), 'utf8')
 const modules = { react, '@deepseek-ai/dsh-client-store': store, '@deepseek-ai/dsh-client-ui-primitives': primitives }
@@ -40,6 +41,100 @@ async function accountRuntime() {
   client.slots.installLocale(locale)
   return client
 }
+
+it('offers Integer Cloud Git updates without Discover and keeps a pending refresh when switching details with Discover enabled', async () => {
+  const client = await accountRuntime()
+  const { panelInfo } = client
+  client.ctx.provide('layout', {
+    panelInfo, selectPanel: vi.fn(), beginNavigation: vi.fn(), toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
+  })
+  await client.declare({
+    main: { kind: 'keyed', scope: 'root' },
+    'plugins.tab': { kind: 'list', scope: 'root' },
+    'plugins.detail.actions': { kind: 'list', scope: 'root' },
+  })
+  const pkg = {
+    name: '@zhengshuyun/dsh-video', version: '1.0.3', update: 'git', source: 'git+https://example.org/video.git#v1.0.3',
+    availability: 'profile' as const, installed: true, official: false, enabled: true, rows: [],
+  }
+  const target = { packageName: pkg.name, from: pkg.version, source: pkg.source, version: '1.0.4', spec: 'git+https://example.org/video.git#v1.0.4' }
+  const manager = store.createSnapshotStore({
+    status: 'ready', refreshStatus: 'idle', packages: [pkg], update: null, install: { open: false }, busy: [],
+  })
+  const openGitUpdate = vi.fn()
+  const navigation = store.defineStore({
+    init: () => ({ tab: 'installed', detail: '' }),
+    actions: { select: (draft, name: string) => { draft.detail = name } },
+  })
+  const page = navigation.create()
+  await client.mount({
+    inject: ['slots'],
+    apply(ctx) {
+      ctx.effect(() => ctx.slots.register({
+        name: 'main', key: 'plugins',
+        store: { ...navigation, create: () => page },
+        inject: () => ({ hooks: { pluginManager: manager }, openGitUpdate }),
+      }, () => null))
+      ctx.provide('pluginNavigation', { openList: vi.fn(), openItem: vi.fn(), openBundle: vi.fn(), openSection: vi.fn() })
+    },
+  })
+  const path = '/api/zhengshuyun/plugin-updates'
+  const requests: string[] = []
+  await client.mount(desktopBrand((url) => {
+    if (!url.startsWith(path)) return Response.json({ status: 'signed-out' })
+    requests.push(url)
+    return Response.json([target])
+  }))
+  expect(requests).toEqual([])
+  type PanelId = ReturnType<typeof panelInfo.getSnapshot>['activePanelId']
+  panelInfo.set({ activePanelId: 'plugins' as PanelId })
+  const { view } = client.renderSlot('plugins.detail.actions', { subject: { kind: 'bundle', pkg } })
+  fireEvent.click(await view.findByRole('button', { name: '更新到 v1.0.4' }))
+  expect(openGitUpdate).toHaveBeenCalledExactlyOnceWith(target)
+  manager.set({ ...manager.getSnapshot(), packages: [pkg], refreshStatus: 'refreshing' })
+  await waitFor(() => { expect(requests).toEqual([path, path + '?refresh']) })
+  manager.set({ ...manager.getSnapshot(), packages: [{ ...pkg, name: '@other/video' }], refreshStatus: 'idle' })
+  await waitFor(() => { expect(view.queryByRole('button')).toBeNull() })
+  expect(requests).toHaveLength(2)
+
+  const version = { version: target.version, install: { spec: target.spec }, update: true, compatibility: { compatible: true } }
+  const exempted = { ...version, version: '2.0.0', compatibility: { compatible: false, exempted: true } }
+  const entry = {
+    name: pkg.name, installation: { installedVersion: pkg.version },
+    versions: [exempted, version], defaultVersion: target.version,
+  }
+  const refreshed = { ok: true, value: { entries: [entry], nextOffset: null } }
+  const pending = Promise.withResolvers<typeof refreshed>()
+  // 使用与实际远程命名空间一样的 Cordis 服务，每次读取都会得到新的代理。
+  class Market extends Service {
+    listIndexes = () => ({ ok: true, value: [{ url: marketIndex }] })
+    search = vi.fn((_url: string, query: { refresh: boolean }) =>
+      query.refresh ? pending.promise : { ok: true, value: { entries: [], nextOffset: null } })
+  }
+  const { search } = new Market(client.ctx, 'remote:pluginMarket')
+  await client.mount({
+    inject: ['slots'],
+    apply(ctx) {
+      ctx.effect(() => ctx.slots.register({ name: 'plugins.tab', id: 'discover', label: () => '发现' }, () => null))
+    },
+  })
+  manager.set({ ...manager.getSnapshot(), packages: [pkg], refreshStatus: 'idle' })
+  await waitFor(() => { expect(search).toHaveBeenCalledWith(marketIndex, expect.objectContaining({ refresh: false })) })
+  expect(requests).toHaveLength(2)
+  search.mockClear()
+  page.actions.select(pkg.name)
+  await client.flush()
+  expect(search).not.toHaveBeenCalled()
+  manager.set({ ...manager.getSnapshot(), refreshStatus: 'refreshing' })
+  manager.set({ ...manager.getSnapshot(), packages: [pkg] })
+  await waitFor(() => { expect(search).toHaveBeenCalledWith(marketIndex, expect.objectContaining({ refresh: true })) })
+  manager.set({ ...manager.getSnapshot(), refreshStatus: 'idle' })
+  page.actions.select('@other/video')
+  await client.flush()
+  pending.resolve(refreshed)
+  expect(search).toHaveBeenCalledTimes(1)
+  expect(await view.findByRole('button', { name: '更新到 v1.0.4' })).toBeTruthy()
+})
 
 it('shows the welcome sign-in avatar and nickname without opening the account menu, even if startup finishes last', async () => {
   const client = await accountRuntime()

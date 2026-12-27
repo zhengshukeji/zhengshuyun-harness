@@ -5,7 +5,8 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import { logtoClientId } from './identity.mjs'
+import { logtoClientId, marketIndex } from './identity.mjs'
+import { registerPluginUpdates } from './plugin-updates.mjs'
 import { isDevelopmentHost, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
   checkAssignedKey, DesktopKeyRejected, DesktopModelRequestError, formatResponseFailure, isDesktopProvider, isKeyChoice,
@@ -16,7 +17,6 @@ export const inject = ['connection', 'credentials']
 const connectMessage = '请先登录整数云。'
 const unavailableModelMessage = '当前 API Key 无法使用此模型，请重新选择模型'
 const marketBundle = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
-const marketIndex = 'https://zhengshuyun.com/api/v1/public/market/dsh/index.json'
 
 async function initializeMarket(ctx) {
   const profile = ctx.get('profileContext')
@@ -92,6 +92,7 @@ export function apply(ctx) {
     }
   })
   if (!isDesktopHost) return
+  ctx.inject(['pluginManager', 'profileContext'], registerPluginUpdates)
   ctx.on('llm-pi-ai/reject-redirects', rejectGatewayRedirects)
   const clientId = isDevelopmentHost()
     ? process.env.ZHENGSHUYUN_LOGTO_CLIENT_ID ?? logtoClientId
