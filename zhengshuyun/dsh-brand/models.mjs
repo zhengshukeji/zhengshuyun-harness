@@ -84,7 +84,7 @@ const desktopRoutes = [
   { provider: 'zhengshuyun-responses', displayName: '整数云「Responses 协议」', api: 'openai-responses', endpoint: '/v1/responses' },
   // Anthropic SDK 自行追加 /v1/messages。Gemini SDK 使用基地址自带的版本前缀。
   {
-    provider: 'zhengshuyun-messages', displayName: '整数云「Anthropic 协议」', api: 'anthropic-messages',
+    provider: 'zhengshuyun-messages', displayName: '整数云「Messages 协议」', api: 'anthropic-messages',
     endpoint: '/v1/messages', basePath: '', compat: { forceAdaptiveThinking: true },
   },
   {

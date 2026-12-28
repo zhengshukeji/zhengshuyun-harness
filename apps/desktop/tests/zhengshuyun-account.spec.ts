@@ -708,10 +708,10 @@ it('keeps protocol groups in picker order when a refresh adds earlier protocols'
   })
   const names = () => app.llm.listProviders().map(provider => provider.name)
   await app.request('?models')
-  expect(names()).toEqual(['整数云「Anthropic 协议」', '整数云「Gemini 协议」'])
+  expect(names()).toEqual(['整数云「Messages 协议」', '整数云「Gemini 协议」'])
   endpoints = [...endpoints, '/v1/responses', '/v1/chat/completions']
   await app.request('?retry', 'POST')
-  expect(names()).toEqual(['整数云「Chat 协议」', '整数云「Responses 协议」', '整数云「Anthropic 协议」', '整数云「Gemini 协议」'])
+  expect(names()).toEqual(['整数云「Chat 协议」', '整数云「Responses 协议」', '整数云「Messages 协议」', '整数云「Gemini 协议」'])
 })
 
 it('only announces the existing model group whose catalog changed', async () => {

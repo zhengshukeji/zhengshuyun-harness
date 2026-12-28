@@ -131,7 +131,7 @@ Host 从 `/api/v1/me/desktop-api-keys/provision` 领取默认 Key，将当前使
 
 对话中的整数云请求因额度不足而失败时，桌面端通过 `shell.quota-notice` 显示提示。钱包余额不足时，点击「充值」在浏览器打开整数云钱包。密钥额度不足时，点击「切换密钥」打开「设置 → 账号」。
 
-登录后的模型选择器依次显示 `整数云「Chat 协议」`、`整数云「Responses 协议」`、`整数云「Anthropic 协议」`、`整数云「Gemini 协议」`。第一组使用 Chat Completions。各组共用所选 Key。模型按 `supported_endpoints` 进入对应分组。工具调用能力（`capabilities.supportsToolCall`）为 `false` 时隐藏模型，为 `true` 或未配置时正常显示。未声明 `inputModalities` 时按纯文本接入，已声明的输入类型不含 `text` 时不显示该模型。Gemini 分组使用原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。空组隐藏。新会话的默认路由失效时，按上述顺序匹配同名模型。没有同名模型时需手动选择。已有会话和第三方默认值保持原样。
+登录后的模型选择器依次显示 `整数云「Chat 协议」`、`整数云「Responses 协议」`、`整数云「Messages 协议」`、`整数云「Gemini 协议」`。第一组使用 Chat Completions。各组共用所选 Key。模型按 `supported_endpoints` 进入对应分组。工具调用能力（`capabilities.supportsToolCall`）为 `false` 时隐藏模型，为 `true` 或未配置时正常显示。未声明 `inputModalities` 时按纯文本接入，已声明的输入类型不含 `text` 时不显示该模型。Gemini 分组使用原生流式端点 `/v1beta/models/{model}:streamGenerateContent`。空组隐藏。新会话的默认路由失效时，按上述顺序匹配同名模型。没有同名模型时需手动选择。已有会话和第三方默认值保持原样。
 
 各协议共用整数云 `capabilities.reasoningEfforts` 声明的推理档位。手动选择优先，`none` 对应菜单中的 `off`。未手动选择时，按 `high`、`xhigh`、`max`、`medium`、`low`、`minimal` 的顺序使用目录中第一个可用档位。目录没有具体档位时，客户端不指定推理强度。
 
