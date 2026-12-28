@@ -1,18 +1,23 @@
 /** 复用会话的问答通道、附件加载器和图库。 */
+import { createElement, useEffect, useState } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ImageModel } from './image-model.jsx'
+import { loadOriginal, originalFile } from './original-file.js'
 
-export const inject = ['uiConversation', 'slots', 'locale']
+export const inject = ['uiConversation', 'slots', 'locale', 'remote', 'remote:workspaceFiles']
 
 const kind = 'zhengshuyun-image'
 const locale = 'zhengshuyunImage'
 const messages = {
   zh: {
-    countdown: '({seconds}s)', send: '发送', refresh: '刷新', placeholder: '输入新要求，本次不出图',
+    countdown: '({seconds}s)', send: '发送', refresh: '刷新', placeholder: '补充或修改要求',
     billing: '按模型计费', unavailable: '当前无法提交，请稍后重试。',
+    loadingOriginal: '正在加载原图…', retryOriginal: '原图加载失败，点击重试',
   },
   en: {
-    countdown: '({seconds}s)', send: 'Send', refresh: 'Refresh', placeholder: 'Send new instructions instead',
+    countdown: '({seconds}s)', send: 'Send', refresh: 'Refresh', placeholder: 'Add or change instructions',
     billing: 'Billed at the model’s rate', unavailable: 'Unable to submit. Please try again.',
+    loadingOriginal: 'Loading original…', retryOriginal: 'Could not load original. Retry',
   },
 }
 
@@ -29,13 +34,41 @@ function matchImage(event) {
   const tool = event.type === 'tool/result'
   const message = tool ? event.data.message : event.data
   const marker = tool ? event.data.meta : message.source
-  if (marker?.kind !== kind || message?.isError || !Array.isArray(message?.content) || !message.content.some(isImage)) return null
+  if (marker?.kind !== kind || message?.isError || !Array.isArray(message?.content)) return null
+  if (!message.content.some(isImage) && !originalFile(marker, message.content)) return null
   return { id: String(event.seq), role: 'start', ...(tool ? {} : { exclusive: true }) }
 }
 
-function ImagePreview({ node, loadImage, renderFactorySlot }) {
+function ImagePreview({ node, loadImage, renderFactorySlot, readOriginal, t }) {
+  const { images, original } = node.data
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState(null)
+  useEffect(() => {
+    if (!original) return
+    const controller = new AbortController()
+    let url
+    loadOriginal(readOriginal, original, controller.signal).then(blob => {
+      if (controller.signal.aborted) return
+      url = URL.createObjectURL(blob)
+      setLoaded({ original, url, attempt })
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoaded({ original, attempt })
+    })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [original, attempt, readOriginal])
+  if (original) {
+    if (loaded?.original !== original || loaded.attempt !== attempt) return createElement('span', { role: 'status' }, t('loadingOriginal'))
+    if (!loaded.url) return createElement(Button, { variant: 'outline', onClick: () => setAttempt(n => n + 1) }, t('retryOriginal'))
+    const image = images[0]?.attachment
+    const dimensions = image?.originalDimensions ?? image
+    const preview = { url: loaded.url, name: original.name, width: dimensions?.width, height: dimensions?.height }
+    return renderFactorySlot('conversation.images.content', { images: [{ preview }], loadImage, align: 'start' })
+  }
   return renderFactorySlot('conversation.images.content', {
-    images: node.data.images, loadImage, align: 'start',
+    images, loadImage, align: 'start',
   })
 }
 
@@ -56,18 +89,25 @@ export function apply(ctx) {
     kind, target: 'chat',
     match: { 'tool/result': matchImage, 'user/message': matchImage },
     start(_context, { event }) {
-      const message = event.type === 'tool/result' ? event.data.message : event.data
-      return message.content.filter(isImage).map(({ attachment }) => ({ attachment }))
+      const tool = event.type === 'tool/result'
+      const message = tool ? event.data.message : event.data
+      const original = originalFile(tool ? event.data.meta : message.source, message.content)
+      const images = message.content.filter(isImage).map(({ attachment }) => ({ attachment }))
+      return original ? { images, original } : { images }
     },
     update: context => context.state,
     buildViewNode({ key, id, start, state }) {
-      if (!start || !state?.length) return null
+      if (!start || !state) return null
       return {
         key, id, kind, target: 'chat', anchorSeq: start.event.seq, location: start.location,
-        visibility: 'visible', groupTree: 'turn', data: { images: state },
+        visibility: 'visible', groupTree: 'turn', data: state,
       }
     },
   })
-  ctx.slots.inject('conversation.chat.node', () =>
-    ctx.slots.register({ name: 'conversation.chat.node', key: kind }, ImagePreview))
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: kind, locale,
+    inject: sessionId => ({
+      readOriginal: (path, offset, signal) => ctx.remote.workspaceFiles.readBytes(sessionId, { path }, { range: { offset } }, signal),
+    }),
+  }, ImagePreview))
 }

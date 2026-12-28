@@ -10,7 +10,7 @@ import { GATEWAY, HISTORY, linkedSignal, requestImage } from './image-request.js
 /** Loader 行标识。 */
 export const name = 'dsh-image'
 
-export const inject = ['tools', 'agents', 'fs', 'attachments', 'workingDirectory', 'sandboxPolicy', 'connection', 'credentials', 'userQuestions']
+export const inject = ['tools', 'agents', 'fs', 'attachments', 'workingDirectory', 'connection', 'credentials', 'userQuestions']
 
 const DEFAULTS = {
   size: '1024x1024',
@@ -22,7 +22,9 @@ const IMAGE_KIND = 'zhengshuyun-image'
  * 写进工具说明的交付约定：一次出图、原样交付，禁止自作主张的二次加工。
  * 主图那类需求里模型出图后又叠字排版、反复重抽，属于用户不要的“加戏”。
  */
-const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接写进 prompt 让模型一次出图；'
+const DELIVERY_RULE = '原图自动保存为会话附件并在聊天中展示。不要在工作区另存，除非用户指定保存或项目确实需要素材。'
+  + '需要时按原格式复制只读原图，不要覆盖附件。继续改图用 attachment:文件名。'
+  + '画面里要出现的文字、卖点直接写进 prompt 让模型一次出图；'
   + '出图后把结果原样交给用户，不要二次合成、叠字或排版、拼图拼版、放大改图、反复重抽，'
   + '也不要再用脚本（PIL、ImageMagick 之类）对图片做后期处理，除非用户明确要求再改。'
 
@@ -30,7 +32,7 @@ const MODEL_QUESTION_ID = 'zhengshuyun-image-model'
 const MODEL_CHOICE_SECONDS = 10
 const MODEL_CHOICE = `Each call creates one image. Request only as many as the user asked for. Compatible calls in this turn share the user's model choice, defaulting to the first model after ${MODEL_CHOICE_SECONDS} seconds of inactivity. `
   + 'If you receive a jobId, the image is being created in the background. Track that job with job_output. Never submit another request to retrieve its result. '
-  + 'If cancelled, stop all image generation and editing until the next user message. Answer any "reply" in text. '
+  + 'If cancelled, stop this batch. Treat any "reply" from this batch as the latest user request, even if later calls were skipped. Only start a new batch in a later step if that request calls for images. If the batch has no reply, wait for a new user message. '
 
 const CATALOG_TTL_MS = 600000
 const REFRESH = '刷新模型列表'
@@ -51,14 +53,30 @@ const EXTENSIONS = {
 }
 
 function cancelledContent(reply) {
-  const text = '用户已取消本批图片请求。请用文字回复，等用户发来下一条消息后再生图或改图，不要重试或改用其他方式出图。'
-  return [{ type: 'text', text: reply === undefined ? text : `${text}\n\n用户原话：\n${reply}` }]
+  if (reply !== undefined) {
+    return [{ type: 'text', text: `原批次已停止。请按用户最新要求处理，只有仍需生图或改图时才发起新请求。\n\n用户原话：\n${reply}` }]
+  }
+  return [{ type: 'text', text: '本批图片请求已取消，不要重试原请求。若本批已有用户补充，请按最新要求处理。否则请等用户发来下一条消息后再生图或改图。' }]
 }
 
 function deliveryText(value) {
-  return value.path === undefined
-    ? '图片已生成，但未能保存到会话目录。请从聊天附件另存图片，无需重新生成。'
-    : `图片已保存到 ${value.path}（模型：${value.model}）。原样交付即可，不要二次加工。`
+  const original = value.original ?? value.image
+  const preview = value.image ? '' : '预览不可用，原图已保留。'
+  const location = value.path ? `只读原图路径：${value.path}。` : ''
+  return `原图已存入会话附件（模型：${value.model}）。${preview}改图引用：attachment:${original.name}。${location}无需重复生成或另存到工作区。`
+}
+
+// 标准模式与后台通知使用同一组持久引用。只有预览改变了原图时才附加独立文件。
+function attachmentBlocks(value) {
+  const blocks = []
+  if (value.image) blocks.push({ type: 'image', attachment: value.image })
+  if (value.original) blocks.push({ type: 'file', attachment: value.original })
+  return blocks
+}
+
+function imageMarker(value) {
+  if (value.original && value.path) return { kind: IMAGE_KIND, originalPath: value.path, mediaType: value.mediaType }
+  return { kind: IMAGE_KIND }
 }
 
 /** 两个工具共用的输出声明。 */
@@ -67,25 +85,23 @@ const OUTPUT = {
     type: 'object',
     properties: {
       jobId: { type: 'string', description: 'Background job id. Use job_output to check this job without generating again.' },
-      path: { type: 'string' },
+      path: { type: 'string', description: 'Read-only original in attachment storage, never a workspace output.' },
       mediaType: { type: 'string' },
       bytes: { type: 'integer' },
       model: { type: 'string' },
-      image: { type: 'object' },
+      image: { type: 'object', description: 'Preview. Use attachment:<name> to edit the original.' },
+      original: { type: 'object', description: 'Verbatim file attachment when the preview differs or is unavailable.' },
       cancelled: { type: 'boolean' },
       reply: { type: 'string' },
     },
   },
   presentationMeta(_args, value) {
-    return value.image ? { kind: IMAGE_KIND } : null
+    return value.image || value.original ? imageMarker(value) : null
   },
   render(_args, value) {
     if (value.cancelled) return cancelledContent(value.reply)
     if (value.jobId) return [{ type: 'text', text: `图片已转入后台任务 ${value.jobId}，完成后会通知当前会话。请勿重复提交。` }]
-    const blocks = []
-    if (value.image !== undefined) blocks.push({ type: 'image', attachment: value.image })
-    blocks.push({ type: 'text', text: deliveryText(value) })
-    return blocks
+    return [...attachmentBlocks(value), { type: 'text', text: deliveryText(value) }]
   },
 }
 
@@ -102,18 +118,15 @@ async function runImageJob(ctx, agent, generate, signal) {
     const result = value.path ? `图片已保存到 ${value.path}。` : `请从[整数云创作记录](${HISTORY})下载已生成的图片。`
     return { status: 'killed', result }
   }
-  if (value.image) {
-    try {
-      agent.inject(createUserMessage({
-        source: { kind: IMAGE_KIND, form: 'notice', summary: value.image.name ?? '整数云 AI 图片' },
-        content: [{ type: 'image', attachment: value.image }],
-      }))
-    } catch (error) {
-      ctx.logger.warn('图片已生成，但未能将预览发送到会话', error)
-      if (!value.path) {
-        return { status: 'failed', result: `图片已生成但未能交付，请从[整数云创作记录](${HISTORY})下载，不要重复生成。` }
-      }
-    }
+  try {
+    agent.inject(createUserMessage({
+      source: { ...imageMarker(value), form: 'notice', summary: (value.original ?? value.image).name },
+      content: attachmentBlocks(value),
+    }))
+  } catch (error) {
+    ctx.logger.warn('图片已保存，但未能将附件发送到会话', error)
+    const recovery = value.path ?? `[整数云创作记录](${HISTORY})`
+    return { status: 'failed', result: `原图已保存，但未能发送到会话。请查看 ${recovery}，不要重复生成。` }
   }
   return { status: 'completed', result: deliveryText(value) }
 }
@@ -338,11 +351,16 @@ export function apply(ctx, config) {
   const options = { ...DEFAULTS, ...(config ?? {}) }
   const catalogCache = new Map()
   const decisions = new WeakMap()
+  const stoppedSteps = new WeakSet()
 
-  // 后台任务通知也会唤醒助手，只有用户的新消息可以重新开放图片工具。
+  // 点击取消后，只有用户的新消息可以重新开放图片工具。
   ctx.on('agent/inbox/claimed', ({ agent, message }) => {
     if (message.source.kind === 'user') decisions.delete(agent)
   }, { global: true })
+
+  function shouldSkip(exec) {
+    return stoppedSteps.has(exec.toolStep) || decisions.get(exec.agent)?.cancelled
+  }
 
   // 图片工具串行执行，只有同一轮的调用可以复用选择。
   async function chooseImageModel(exec, endpoint, masked = false) {
@@ -352,7 +370,10 @@ export function apply(ctx, config) {
     const selection = turn !== null && previous?.turn === turn ? previous : undefined
     const choice = await resolveImageModel(ctx, exec, catalogCache, selection, endpoint, masked)
     if (choice.cancelled) {
-      decisions.set(agent, { cancelled: true, step: lastStepBoundary?.seq })
+      // 同一步的直接调用和脚本调用共用 toolStep。补充需求只停止旧批次，下一步重新选模。
+      if (exec.toolStep) stoppedSteps.add(exec.toolStep)
+      if (choice.reply !== undefined) decisions.delete(agent)
+      else decisions.set(agent, { cancelled: true, step: lastStepBoundary?.seq })
       // 智能模式的脚本可能忽略返回值，取消或改口只向助手转交一次。
       if (exec.parent !== undefined) {
         exec.deferContext(createUserMessage({ source: { kind: 'ptc-mode' }, content: cancelledContent(choice.reply) }))
@@ -364,58 +385,45 @@ export function apply(ctx, config) {
     return { model: model.id, endpoint: model.endpoint, apiKey, invalidate: () => catalogCache.delete(fingerprint) }
   }
 
-  /**
-   * 把结果落盘并做成附件，供两个工具共用。
-   * @param exec - 工具执行上下文。
-   * @param cwd - 会话目录。
-   * @param bytes - 图片字节。
-   * @param prefix - 文件名的前缀。
-   * @param model - 实际使用的模型名。
-   * @param signal - 当前工具或后台任务的取消信号。
-   * @returns 工具返回值。
-   */
-  async function finish(exec, cwd, bytes, prefix, model, signal) {
+  // saveImage 可能缩放、转码或去除元数据，只有字节完全一致才可直接作为原件。
+  async function finish(bytes, prefix, model) {
     const mediaType = detectMediaType(bytes)
     if (mediaType === undefined) {
-      throw new Error(`接口返回的不是 PNG、JPEG、WEBP 或 GIF 图片（${bytes.length} 字节），未落盘。`)
+      throw new Error(`接口返回的不是 PNG、JPEG、WEBP 或 GIF 图片（${bytes.length} 字节），未保存。`)
     }
-    const filename = `${fileStem(prefix)}.${EXTENSIONS[mediaType]}`
-    const policy = ctx.sandboxPolicy.resolve({ session: exec.agent.session })
-    // 共享目录可能不支持硬链接，写入失败时仍可通过聊天附件交付。
-    let path
-    try {
-      const target = await ctx.fs.resolve(filename, { cwd, signal })
-      const written = await ctx.fs.writeBytes(target, bytes, { kind: 'createIfAbsent' }, signal, policy)
-      path = ctx.fs.processPath(target)
-      ctx.emit('fs/observed', target, { kind: 'present', version: written.version }, exec)
-    } catch (error) {
-      signal.throwIfAborted()
-      ctx.logger.warn(path === undefined ? '图片写入会话目录失败' : '图片已保存，但文件变更通知失败', error)
-    }
-
-    // 附件存储失败不该让已经落盘的图变成错误结果，退化成纯文本回显。
+    const name = `${fileStem(prefix)}.${EXTENSIONS[mediaType]}`
+    const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex')
     let image
     try {
-      image = await ctx.attachments.saveImage({ data: bytes, mediaType, name: filename })
+      image = await ctx.attachments.saveImage({ data: bytes, mediaType, name })
     } catch (error) {
-      if (path === undefined) {
-        throw new Error('图片已生成，但会话目录和聊天附件均保存失败。', { cause: error })
-      }
-      ctx.logger.warn('图片已写入会话目录，但聊天附件保存失败', error)
+      ctx.logger.warn('生成图片预览失败，改为仅保存原始文件', error)
     }
+    let original
+    if (image?.attachmentId !== digest || image.bytes !== bytes.length) {
+      try {
+        original = await ctx.attachments.saveFile({ data: bytes, name })
+        if (original.attachmentId !== digest || original.bytes !== bytes.length) {
+          throw new Error('附件摘要或长度不一致。')
+        }
+      } catch (error) {
+        throw new Error('图片已生成，但原图保存失败，请从创作记录下载原图。', { cause: error })
+      }
+    }
+    const hostPath = original ? ctx.attachments.fileHostPath(original) : ctx.attachments.imageHostPath(image)
+    const path = hostPath && ctx.fs.processPathFromHostPath(hostPath)
     return {
       ...(path === undefined ? {} : { path }),
-      mediaType,
-      bytes: bytes.length,
-      model,
+      mediaType, bytes: bytes.length, model,
       ...(image === undefined ? {} : { image }),
+      ...(original === undefined ? {} : { original }),
     }
   }
 
   // 智能模式选定模型后由会话任务接管，run_code 结束不会中断查单和保存。
-  function submit(exec, cwd, selected, body, prefix) {
+  function submit(exec, selected, body, prefix) {
     const generate = signal => requestImage(selected, body, signal, options.timeoutMs,
-      bytes => finish(exec, cwd, bytes, prefix, selected.model, signal))
+      bytes => finish(bytes, prefix, selected.model))
     if (exec.parent === undefined) return generate(exec.signal)
     exec.signal.throwIfAborted()
     const jobs = ctx.get('jobs')
@@ -437,8 +445,70 @@ export function apply(ctx, config) {
     return { jobId }
   }
 
-  /** 读取会话目录里的一张输入图。 */
-  async function readInput(path, cwd, signal) {
+  // 只解析当前会话实际持有的引用，重启或上下文压缩后也能按原文件名找回图片。
+  async function findAttachment(session, key, signal, previewPath) {
+    let match
+    for (let end = session.seq; end > 0;) {
+      signal.throwIfAborted()
+      const start = Math.max(0, end - 128)
+      const events = await session.readEvents(start, end)
+      for (const event of events) {
+        if (event.surfaceOp !== 'append' || !['tool/result', 'user/message'].includes(event.type)) continue
+        const tool = event.type === 'tool/result'
+        const message = tool ? event.data.message : event.data
+        const marker = tool ? event.data.meta : message.source
+        const file = marker?.kind === IMAGE_KIND ? message.content.find(part => part.type === 'file') : undefined
+        for (const part of message.content) {
+          if (part.type !== 'image' && part !== file) continue
+          const ref = part.attachment
+          if (ref.name !== key && ref.attachmentId !== key) continue
+          if (previewPath) {
+            if (part.type !== 'image') continue
+            const hostPath = ctx.attachments.imageHostPath(ref)
+            if (!hostPath || ctx.fs.processPathFromHostPath(hostPath) !== previewPath) continue
+          }
+          const original = file && file.attachment.name === ref.name ? file : part
+          if (match && match.attachment.attachmentId !== original.attachment.attachmentId) {
+            throw new Error('匹配到不同原图，请使用唯一的附件文件名或原图 ID。')
+          }
+          match = original
+        }
+      }
+      end = start
+    }
+    return match
+  }
+
+  /** 通过会话引用读原件，普通文件路径仍按工作目录解析。 */
+  async function readInput(path, exec) {
+    const { agent, signal } = exec
+    let part
+    if (path.startsWith('attachment:') || path.startsWith('sha256:')) {
+      part = await findAttachment(agent.session, path.replace(/^attachment:/, ''), signal)
+      if (!part) throw new Error('当前会话中找不到该图片附件，请检查附件名称或重新上传。')
+    } else if (/^[a-f0-9]{64}$/.test(basename(path))) {
+      // 模型也可能直接传入上游提供的只读预览路径，按当前会话的对应关系还原。
+      part = await findAttachment(agent.session, 'sha256:' + basename(path), signal, path)
+    }
+    if (part) {
+      const ref = part.attachment
+      if (ref.bytes > MAX_INPUT_BYTES) throw new Error('单张图片不能超过 25 MiB。')
+      let bytes
+      if (part.type === 'file') {
+        bytes = new Uint8Array(ref.bytes)
+        let offset = 0
+        for await (const chunk of ctx.attachments.readFileStream(ref, signal)) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+      } else {
+        bytes = (await ctx.attachments.readImage(ref, signal)).data
+      }
+      const mediaType = detectMediaType(bytes)
+      if (!mediaType) throw new Error('附件不是可用的图片。')
+      return { bytes, mediaType, name: ref.name ?? `image.${EXTENSIONS[mediaType]}` }
+    }
+    const cwd = await ctx.workingDirectory.ensure(agent, signal)
     const target = await ctx.fs.resolve(path, { cwd, signal })
     const info = await ctx.fs.stat(target, signal)
     if (info === undefined || info.type !== 'file') {
@@ -448,12 +518,12 @@ export function apply(ctx, config) {
     const bytes = await ctx.fs.readBytes(target, signal, MAX_INPUT_BYTES)
     const mediaType = detectMediaType(bytes)
     if (mediaType === undefined) throw new Error(`无法读取 ${path}，仅支持 PNG、JPEG、WEBP 或 GIF 图片。`)
-    return { bytes, mediaType }
+    return { bytes, mediaType, name: basename(path) }
   }
 
   const generateImage = {
     name: 'generate_image',
-    description: 'Generate one image from a text prompt, save it into the Session working directory, and show it inline. '
+    description: 'Generate one image from a text prompt, keep the original in session attachments and show it inline. '
       + 'Use it when the user asks you to create a picture, illustration, poster, icon, or photo-like render. '
       + MODEL_CHOICE + DELIVERY_RULE,
     parameters: {
@@ -474,10 +544,9 @@ export function apply(ctx, config) {
     output: OUTPUT,
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
-      if (decisions.get(exec.agent)?.cancelled) return { cancelled: true }
+      if (shouldSkip(exec)) return { cancelled: true }
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
       if (prompt.length === 0) throw new Error('请提供图片提示词。')
-      const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
       const selected = await chooseImageModel(exec, GENERATIONS)
       if (selected.cancelled) return selected
       const body = JSON.stringify({
@@ -486,23 +555,23 @@ export function apply(ctx, config) {
         n: 1,
         size: typeof args.size === 'string' && args.size.length > 0 ? args.size : options.size,
       })
-      return submit(exec, cwd, selected, body, 'image')
+      return submit(exec, selected, body, 'image')
     },
   }
 
   const editImage = {
     name: 'edit_image',
-    description: 'Edit or transform an existing image in the Session working directory: '
+    description: 'Edit or transform a session image attachment or local file: '
       + 'change style, add or remove objects, restyle a photo, or apply a mask-driven edit. '
       + 'Use it when the user points at an image and asks for a change rather than a new picture. '
-      + 'The edited copy is saved into the working directory and shown inline; the source file is left untouched. '
+      + 'For earlier results use attachment:<filename> to edit the unmodified original, never its normalized preview. The result is a new session attachment. '
       + MODEL_CHOICE + DELIVERY_RULE,
     parameters: {
       type: 'object',
       properties: {
         image: {
           type: 'string',
-          description: 'Path of the source image in the Session working directory, PNG, JPEG, WEBP, or GIF, at most 25 MiB.',
+          description: 'Current session attachment:<filename>, full sha256: ID, or an image file path. PNG, JPEG, WEBP, or GIF, at most 25 MiB.',
         },
         prompt: {
           type: 'string',
@@ -510,7 +579,7 @@ export function apply(ctx, config) {
         },
         mask: {
           type: 'string',
-          description: 'Optional path of a transparent PNG whose transparent area marks the region to edit. '
+          description: 'Optional attachment:<filename> or path of a transparent PNG whose transparent area marks the region to edit. '
             + 'Omit to let the service edit the whole image.',
         },
         size: {
@@ -523,33 +592,32 @@ export function apply(ctx, config) {
     output: OUTPUT,
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
-      if (decisions.get(exec.agent)?.cancelled) return { cancelled: true }
+      if (shouldSkip(exec)) return { cancelled: true }
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
       if (prompt.length === 0) throw new Error('请提供图片提示词。')
       if (typeof args.image !== 'string' || args.image.trim().length === 0) {
-        throw new Error('请提供要编辑的原图路径。')
+        throw new Error('请提供要编辑的图片附件引用或文件路径。')
       }
-      const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-      const source = await readInput(args.image.trim(), cwd, exec.signal)
+      const source = await readInput(args.image.trim(), exec)
 
       const form = new FormData()
       form.append('prompt', prompt)
       form.append('n', '1')
-      form.append('image', new Blob([source.bytes], { type: source.mediaType }), basename(args.image.trim()))
+      form.append('image', new Blob([source.bytes], { type: source.mediaType }), source.name)
       if (typeof args.size === 'string' && args.size.length > 0) form.append('size', args.size)
       if (typeof args.mask === 'string' && args.mask.trim().length > 0) {
-        const mask = await readInput(args.mask.trim(), cwd, exec.signal)
+        const mask = await readInput(args.mask.trim(), exec)
         if (mask.mediaType !== 'image/png') throw new Error('遮罩需要使用带透明区域的 PNG 图片。')
-        form.append('mask', new Blob([mask.bytes], { type: mask.mediaType }), basename(args.mask.trim()))
+        form.append('mask', new Blob([mask.bytes], { type: mask.mediaType }), mask.name)
       }
       const selected = await chooseImageModel(exec, EDITS, form.has('mask'))
       if (selected.cancelled) return selected
       form.append('model', selected.model)
-      return submit(exec, cwd, selected, form, 'edit')
+      return submit(exec, selected, form, 'edit')
     },
   }
 
-  // 当前步骤已排队的调用仍可正常返回取消结果，从下一步起不再向模型提供图片工具。
+  // 点击取消后，当前步骤已排队的调用仍可返回取消结果，从下一步起隐藏图片工具。
   const imageTools = [generateImage, editImage]
   function toolsFor(agent) {
     const decision = decisions.get(agent)

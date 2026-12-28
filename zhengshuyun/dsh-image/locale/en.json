@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "整数云 AI 图片",
-    "description": "Generate or edit images in chat with your selected API key. Images are saved to the session folder."
+    "description": "Generate or edit images in chat with your selected API key. Originals are saved as local session attachments."
   }
 }

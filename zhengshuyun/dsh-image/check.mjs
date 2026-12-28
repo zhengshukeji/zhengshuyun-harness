@@ -6,7 +6,10 @@
  */
 import { strict as assert } from 'node:assert'
 import { createServer } from 'node:http'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { Context } from '../../vendor/cordis/lib/index.js'
+import LocalAttachmentStore from '../../packages/attachment/attachment-local/lib/index.js'
+import { loadOriginal, originalFile } from './original-file.js'
 import { readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -128,6 +131,8 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve) })
 const base = `http://127.0.0.1:${server.address().port}`
 const cwd = await mkdtemp(join(tmpdir(), 'image-'))
+const dshHome = await mkdtemp(join(tmpdir(), 'image-home-'))
+const attachments = new LocalAttachmentStore(new Context(), { dshHome })
 await writeFile(join(cwd, 'source.png'), PNG)
 await writeFile(join(cwd, 'source.jpg'), JPEG)
 
@@ -184,16 +189,7 @@ const files = {
     }
   },
   async readBytes(target) { return new Uint8Array(readFileSync(target.displayPath)) },
-  async writeBytes(target, bytes, expected) {
-    if (expected?.kind === 'createIfAbsent') {
-      let exists = true
-      try { statSync(target.displayPath) } catch { exists = false }
-      if (exists) throw new Error('FS_NOT_OBSERVED')
-    }
-    await writeFile(target.displayPath, bytes)
-    return { operation: 'create', version: 'v1' }
-  },
-  processPath(target) { return target.displayPath },
+  processPathFromHostPath(path) { return path },
 }
 
 function makeContext({ key = 'good-key', account = {} } = {}) {
@@ -213,13 +209,9 @@ function makeContext({ key = 'good-key', account = {} } = {}) {
     },
     agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     fs: files,
-    attachments: {
-      async saveImage({ data, mediaType, name }) {
-        return { attachmentId: 'att_test', mediaType, bytes: data.length, width: 1, height: 1, ...(name ? { name } : {}) }
-      },
-    },
+    attachments,
+    logger: { warn() {} },
     workingDirectory: { async ensure() { return cwd } },
-    sandboxPolicy: { resolve: () => ({ mode: 'workspace-write', workspaceRoot: cwd }) },
     connection: accountChannel(account),
     credentials: { async resolve() { return key == null ? undefined : { value: key } } },
     userQuestions: { async ask(request) { asked.push(request); return answer } },
@@ -229,13 +221,14 @@ function makeContext({ key = 'good-key', account = {} } = {}) {
 const exec = { agent: { id: 'session-test', session: {} }, signal: new AbortController().signal }
 const { apply } = await import('./index.js')
 
-// 1. 生图：b64_json 落盘并渲染图片块
+// 1. 生图：b64_json 原样存入附件库并渲染图片块
 apply(makeContext(), undefined)
 const first = await tools.generate_image.execute({ prompt: '一只在窗台上的猫' }, exec)
 assert.equal(first.mediaType, 'image/png')
 assert.equal(first.model, 'gpt-image-2.6')
-assert.equal(first.image.attachmentId, 'att_test')
-assert.ok(readFileSync(first.path).equals(PNG), 'b64 图片落盘字节不一致')
+assert.equal(first.original, undefined)
+assert.equal(first.path, attachments.imageHostPath(first.image))
+assert.ok(readFileSync(first.path).equals(PNG), 'b64 图片原件字节不一致')
 assert.deepEqual(tools.generate_image.output.render(null, first).map((b) => b.type), ['image', 'text'])
 assert.match(tools.generate_image.output.render(null, { cancelled: true })[0].text, /已取消.*不要重试/)
 
@@ -249,7 +242,7 @@ assert.deepEqual(options.map((o) => o.label).sort(), ['async-only', 'both', 'gpt
 
 // 3. 生图：url 返回 + 自动文件名
 const second = await tools.generate_image.execute({ prompt: '海边的日落', size: 'url-mode' }, exec)
-assert.match(second.path, /image-\d{8}-\d{6}-[0-9a-f]{8}\.png$/, '自动文件名不符合时间戳加随机短后缀的约定')
+assert.match(second.image.name, /image-\d{8}-\d{6}-[0-9a-f]{8}\.png$/, '附件文件名缺少时间或随机后缀')
 assert.ok(readFileSync(second.path).equals(PNG), 'url 图片落盘字节不一致')
 
 // 4. 改图：multipart 上传，源图不被覆盖；同名 display_name 的选项用 id 兜底
@@ -331,10 +324,11 @@ apply(makeContext(), undefined)
 const jpeg = await tools.generate_image.execute({ prompt: '猫', size: 'jpeg-mode' }, exec)
 assert.match(jpeg.path, /\.jpg$/, `JPEG 内容没有使用 .jpg 扩展名：${jpeg.path}`)
 assert.equal(jpeg.mediaType, 'image/jpeg')
-assert.ok(readFileSync(jpeg.path).equals(JPEG), 'JPEG 字节不一致')
+assert.equal(jpeg.image, undefined)
+assert.equal(jpeg.path, attachments.fileHostPath(jpeg.original))
+assert.ok(readFileSync(jpeg.path).equals(JPEG), '预览不可用时未保留原图')
 
 // 13. 未知格式直接报错，不落盘
-const { readdir } = await import('node:fs/promises')
 const beforeInvalid = (await readdir(cwd)).sort()
 await assert.rejects(
   () => tools.generate_image.execute({ prompt: '猫', size: 'text-mode' }, exec),
@@ -343,19 +337,81 @@ await assert.rejects(
 )
 assert.deepEqual((await readdir(cwd)).sort(), beforeInvalid, '未知格式仍然落盘了')
 
-// 14. 写文件后 emit fs/observed，且附件 name 只有文件名
-const observed = events.filter(([name]) => name === 'fs/observed').at(-1)
-assert.ok(observed, '写文件后没有 emit fs/observed')
-assert.equal(observed[2].kind, 'present')
-assert.ok(typeof observed[2].version === 'string' && observed[2].version.length > 0, 'fs/observed 缺少版本')
-assert.equal(join(cwd, jpeg.image.name), jpeg.path, `附件 name 不应带路径：${jpeg.image.name}`)
+// 14. 生图和改图都不在工作区创建文件，也不发送写入通知。
+assert.deepEqual((await readdir(cwd)).sort(), ['source.jpg', 'source.png'])
+assert.ok(!events.some(([name]) => name === 'fs/observed'))
 
-// 15. 同一秒内两次生图不会互相覆盖
+// 15. 同一秒内两次生图独立命名，字节相同的附件共用存储。
 const twiceA = await tools.generate_image.execute({ prompt: '猫' }, exec)
 const twiceB = await tools.generate_image.execute({ prompt: '狗' }, exec)
-assert.notEqual(twiceA.path, twiceB.path, `同一秒两次生图撞名了：${twiceA.path}`)
+assert.notEqual(twiceA.image.name, twiceB.image.name)
+assert.equal(twiceA.path, twiceB.path)
 assert.ok(readFileSync(twiceA.path).equals(PNG))
 assert.ok(readFileSync(twiceB.path).equals(PNG))
+
+// 将预览字节预算压到原图以下，检查标准模式和后台任务都能从历史记录取回原件。
+const converted = makeContext()
+converted.attachments = new LocalAttachmentStore(new Context(), { dshHome, normalizedImageMaxBytes: 1 })
+apply(converted)
+const original = await tools.generate_image.execute({ prompt: '海报' }, exec)
+assert.notEqual(original.image.attachmentId, original.original.attachmentId)
+assert.equal(original.path, converted.attachments.fileHostPath(original.original))
+assert.ok(readFileSync(original.path).equals(PNG))
+const output = tools.generate_image.output
+const content = output.render(null, original)
+assert.deepEqual(content.map(part => part.type), ['image', 'file', 'text'])
+const meta = output.presentationMeta(null, original)
+assert.equal(meta.originalPath, original.path)
+// 模拟图库分段读取和另存，文件内容必须与上游返回的 PNG 逐字节一致。
+const read = async (path, offset) => {
+  const bytes = readFileSync(path)
+  const data = bytes.subarray(offset, offset + 16)
+  return { ok: true, value: { data, offset, bytes: bytes.length, eof: offset + data.length === bytes.length } }
+}
+const file = originalFile(meta, content)
+const download = await loadOriginal(read, file, exec.signal)
+assert.equal(download.type, 'image/png')
+assert.ok(Buffer.from(await download.arrayBuffer()).equals(PNG))
+await assert.rejects(() => loadOriginal(read, { ...file, attachmentId: original.image.attachmentId }, exec.signal), /原图内容不符/)
+const history = [{ type: 'tool/result', surfaceOp: 'append', data: { message: { content }, meta } }]
+const session = {
+  get seq() { return history.length },
+  readEvents: async (start, end) => Object.freeze(history.slice(start, end)),
+}
+let pending
+converted.get = name => {
+  assert.equal(name, 'jobs')
+  return { start(job) { pending = job.run().done; return 'image-check' } }
+}
+const agent = { ...exec.agent, session, inject(message) { history.push({ type: 'user/message', surfaceOp: 'append', data: message }) } }
+const job = await tools.generate_image.execute({ prompt: '海报' }, { ...exec, agent, parent: {} })
+assert.equal(job.jobId, 'image-check')
+assert.equal((await pending).status, 'completed')
+const notice = history[1].data
+assert.ok(readFileSync(notice.source.originalPath).equals(PNG))
+assert.deepEqual(notice.content.map(part => part.type), ['image', 'file'])
+assert.equal(originalFile(notice.source, notice.content).attachmentId, original.original.attachmentId)
+history.push({ type: 'tool/result', surfaceOp: 'append', data: {
+  message: { content: output.render(null, first) }, meta: output.presentationMeta(null, first),
+} })
+
+// 换一套插件实例，避免依赖内存缓存。按文件名或预览 ID 改图也必须使用原始 PNG。
+apply(makeContext())
+answer = choose('qwen-image-3.0')
+for (const image of [
+  `attachment:${first.image.name}`, `attachment:${original.original.name}`, `attachment:${notice.source.summary}`,
+  original.image.attachmentId, attachments.imageHostPath(original.image),
+]) {
+  await tools.edit_image.execute({ image, prompt: '换背景' }, { ...exec, agent })
+  assert.ok(requests.at(-1).body.includes(PNG.toString('latin1')))
+}
+await assert.rejects(() => tools.edit_image.execute({ image: original.original.attachmentId, prompt: '换背景' },
+  { ...exec, agent: { session: { seq: 0 } } }), /当前会话中找不到/)
+assert.deepEqual((await readdir(cwd)).sort(), ['source.jpg', 'source.png'])
+answer = choose('gpt-image-2.6')
+converted.attachments.saveFile = async () => { throw new Error('写入失败') }
+apply(converted)
+await assert.rejects(() => tools.generate_image.execute({ prompt: '海报' }, exec), /原图保存失败.*创作记录/)
 
 const catalogs = () => requests.filter(r => r.url === '/v1/models').length
 const submissions = () => requests.filter(r => r.method === 'POST')
@@ -408,32 +464,56 @@ let lastStepBoundary = { kind: 'start', seq: 11 }
 context.agents.turnBoundaryOf = () => ({ openTurnStartSeq: turn, lastStepBoundary })
 const custom = '先别画了。\n帮我把「今天慢一点」换成两句更短的文案。'
 answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [], custom }] }
-const redirected = await generate('画一张海报')
+const direct = { ...exec, toolStep: {} }
+const redirected = await tools.generate_image.execute({ prompt: '画一张海报' }, direct)
 assert.deepEqual(redirected, { cancelled: true, reply: custom })
-assert.ok(tools.generate_image.output.render(null, redirected)[0].text.includes(custom))
-assert.deepEqual(await generate('重试'), { cancelled: true })
+const replyText = tools.generate_image.output.render(null, redirected)[0].text
+assert.ok(replyText.includes(custom))
+assert.doesNotMatch(replyText, /请用文字回复|等用户发来下一条消息/)
+assert.deepEqual(await tools.generate_image.execute({ prompt: '重试' }, direct), { cancelled: true })
 
-context.claim(exec.agent, 'user')
+// 补充需求后，无需再发聊天消息，下一步可以重新选模。
+const registry = context.tools.registry
+lastStepBoundary = { kind: 'start', seq: 13 }
+assert.equal(registry.getAll(exec.agent).length, 2)
 const contexts = []
 const script = { ...exec, toolStep: {}, parent: { token: Symbol() }, deferContext: message => contexts.push(message) }
+const update = '请改成三张不同风格的海报'
+answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [], custom: update }] }
 const editReply = await tools.edit_image.execute({ image: 'source.png', prompt: '换背景' }, script)
-assert.deepEqual(editReply, { cancelled: true, reply: custom })
+assert.deepEqual(editReply, { cancelled: true, reply: update })
 // 同一脚本余下的四次调用不能再弹卡片、重复转交原话或提交订单。
 for (let i = 0; i < 4; i++) {
   assert.deepEqual(await tools.generate_image.execute({ prompt: '海报' }, script), { cancelled: true })
 }
 assert.equal(contexts.length, 1)
-assert.ok(contexts[0].content[0].text.includes(custom))
-
-// 助手从下一步开始看不到图片工具。即便复用旧调用、收到后台通知或自动开启新一轮，也不能出图。
-const registry = context.tools.registry
+assert.ok(contexts[0].content[0].text.includes(update))
+assert.equal(asked.length, beforeReply.questions + 2)
+assert.equal(submissions().length, beforeReply.orders)
+lastStepBoundary = { kind: 'end', seq: 14 }
 assert.equal(registry.getAll(exec.agent).length, 2)
-lastStepBoundary = { kind: 'end', seq: 12 }
+context.claim(exec.agent, 'ptc-mode')
+lastStepBoundary = { kind: 'start', seq: 15 }
+answer = choose('gpt-image-2.6')
+const resumed = registry.get('generate_image', exec.agent)
+assert.equal((await resumed.execute({ prompt: '新风格' }, { ...exec, toolStep: {} })).model, 'gpt-image-2.6')
+assert.equal(asked.length, beforeReply.questions + 3)
+assert.equal(submissions().length, beforeReply.orders + 1)
+
+// 明确取消后，即便复用旧调用、收到后台通知或自动开启新一轮，也不能出图。
+context.claim(exec.agent, 'user')
+lastStepBoundary = { kind: 'start', seq: 17 }
+answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [] }] }
+assert.deepEqual(await tools.generate_image.execute({ prompt: '海报' }, { ...script, toolStep: {} }), { cancelled: true })
+assert.equal(contexts.length, 2)
+assert.match(contexts[1].content[0].text, /已取消.*不要重试/)
+assert.equal(registry.getAll(exec.agent).length, 2)
+lastStepBoundary = { kind: 'end', seq: 18 }
 assert.deepEqual(registry.getAll(exec.agent), [])
 assert.equal(registry.getAll({}).length, 2)
 answer = choose('gpt-image-2.6')
 context.claim(exec.agent, 'ptc-mode')
-for (let seq = 13; seq < 43; seq++) {
+for (let seq = 19; seq < 49; seq++) {
   lastStepBoundary = { kind: 'start', seq }
   assert.equal(registry.get('generate_image', exec.agent), undefined)
   assert.deepEqual(await tools.generate_image.execute({ prompt: '换一个' }, { ...script, toolStep: {} }), { cancelled: true })
@@ -443,9 +523,9 @@ context.claim(exec.agent, 'tool-jobs')
 context.claim(exec.agent, 'zhengshuyun-image')
 assert.deepEqual(registry.getAll(exec.agent), [])
 assert.deepEqual(await tools.edit_image.execute({ image: 'missing.png', prompt: '换背景' }, exec), { cancelled: true })
-assert.equal(contexts.length, 1)
-assert.equal(asked.length, beforeReply.questions + 2)
-assert.equal(submissions().length, beforeReply.orders)
+assert.equal(contexts.length, 2)
+assert.equal(asked.length, beforeReply.questions + 4)
+assert.equal(submissions().length, beforeReply.orders + 1)
 
 // 只有选模超时才采用当前操作的首个可用模型，关闭或中断都不下单。
 context.claim(exec.agent, 'user')
@@ -465,7 +545,7 @@ assert.deepEqual(await tools.edit_image.execute({ image: 'source.png', prompt: '
 assert.deepEqual(await tools.generate_image.execute({ prompt: '猫' }, { ...exec, toolStep: {} }), { cancelled: true })
 context.claim(exec.agent, 'user')
 await assert.rejects(() => tools.generate_image.execute({ prompt: '猫' }, { ...exec, toolStep: {} }), { code: 'ASK_ABORTED' })
-assert.equal(submissions().length, beforeReply.orders + 2)
+assert.equal(submissions().length, beforeReply.orders + 3)
 
 // 刷新不提交；选择后密钥轮换必须重新询问，同一引用下也不能共用旧目录。
 const previousOrders = submissions().length
@@ -550,4 +630,5 @@ assert.equal(taskReads, 3)
 
 server.close()
 await rm(cwd, { recursive: true, force: true })
+await rm(dshHome, { recursive: true, force: true })
 console.log('image-check: 离线检查通过')
