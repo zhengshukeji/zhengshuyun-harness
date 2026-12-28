@@ -32,13 +32,18 @@ def bundle_digest(application):
     return digest.hexdigest()
 
 
-def application_info(plist, variant):
+def application_info(plist, variant, brand=None):
     """Render Info.plist; development builds get their own bundle identifier and permission entry."""
-    if variant == "release":
+    if variant == "release" and not brand:
         return plist.read_bytes()
     info = plistlib.loads(plist.read_bytes())
-    info["CFBundleIdentifier"] += DEV_BUNDLE_SUFFIX
-    info["CFBundleName"] = info["CFBundleDisplayName"] = DEV_DISPLAY_NAME
+    if brand:
+        name, info["CFBundleIdentifier"], _ = brand
+    else:
+        name = DEV_DISPLAY_NAME
+    if variant == "dev":
+        info["CFBundleIdentifier"] += DEV_BUNDLE_SUFFIX
+    info["CFBundleName"] = info["CFBundleDisplayName"] = name
     return plistlib.dumps(info)
 
 
@@ -59,7 +64,7 @@ def select(output, temporary, key, name):
     return output / key / name / "Contents/MacOS/dsh-cua-native"
 
 
-def publish(binary, output, identity, plist, companion, variant="release", keychain=None):
+def publish(binary, output, identity, plist, companion, variant="release", keychain=None, *, brand=None):
     """Publish a complete signed bundle before atomically selecting its generation.
 
     Certificate signatures embed a signing time, so development builds record which generation
@@ -75,12 +80,14 @@ def publish(binary, output, identity, plist, companion, variant="release", keych
         bundled_companion = staged / "Contents/Helpers/dsh-app-cast-helper"
         bundled_companion.parent.mkdir()
         shutil.copy2(companion, bundled_companion)
-        (staged / "Contents/Info.plist").write_bytes(application_info(plist, variant))
+        (staged / "Contents/Info.plist").write_bytes(application_info(plist, variant, brand))
         shutil.copystat(plist, staged / "Contents/Info.plist")
         resources = staged / "Contents/Resources"
         resources.mkdir()
         shutil.copy2(companion.with_suffix(".LICENSE"), resources / "LICENSE.frame-forwarding")
-        for filename in ["DSHComputerUse.icns", "LICENSE.computer-use-icon", "LICENSE.cua-driver"]:
+        icon = Path(brand[2]) if brand else plist.with_name("DSHComputerUse.icns")
+        shutil.copy2(icon, resources / "DSHComputerUse.icns")
+        for filename in ["LICENSE.computer-use-icon", "LICENSE.cua-driver"]:
             shutil.copy2(plist.with_name(filename), resources / filename)
         index = None
         # Names can resolve to a renewed certificate; only fingerprints identify a stable signing key.
@@ -125,9 +132,16 @@ def main():
     parser.add_argument("--output-directory", type=Path)
     parser.add_argument("--variant", choices=["release", "dev"], default="release",
                         help="dev uses a separate bundle identifier")
+    parser.add_argument("--brand", nargs=3, metavar=("NAME", "BUNDLE_ID", "ICON"))
     parser.add_argument("--identity", default="-", help="existing codesign certificate name or SHA-1 fingerprint; defaults to ad-hoc (-)")
     parser.add_argument("--keychain", type=Path, help="absolute keychain path for --identity; the user owns unlocking it")
     args = parser.parse_args()
+    if args.brand:
+        name, identifier, icon = args.brand
+        if not name.strip() or "/" in name or ":" in name or not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", identifier):
+            parser.error("--brand requires an application name and bundle identifier")
+        if not Path(icon).is_file():
+            parser.error("--brand requires an existing icon file")
     if not args.identity.strip():
         parser.error("--identity must name an existing certificate")
     if args.keychain is not None and (args.identity == "-" or not args.keychain.is_absolute()):
@@ -142,7 +156,7 @@ def main():
     subprocess.run(["node", str(root.parents[1] / "app-cast/native/build.mjs"), "--arch", architecture,
                     "--output-directory", str(companion_output.resolve())], check=True)
     executable = publish(scratch / "release/dsh-cua-native", output, args.identity, root / "Info.plist",
-                         companion_output / "dsh-app-cast-helper", args.variant, args.keychain)
+                         companion_output / "dsh-app-cast-helper", args.variant, args.keychain, brand=args.brand)
     print(executable)
 
 

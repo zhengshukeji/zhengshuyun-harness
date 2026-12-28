@@ -13,6 +13,7 @@ const sourceDirectories = [
 ]
 const sourceFiles = new Set([
   '.github/workflows/cua-helper-package-macos.yml', '.github/workflows/release-publish.yml',
+  'zhengshuyun/dsh-brand/desktop-build.mjs', 'zhengshuyun/dsh-brand/identity.mjs', 'zhengshuyun/dsh-brand/macos/dock.icns',
   'packages/computer-use/app-cast/native/build.mjs', 'packages/computer-use/app-cast/package.json',
   'package.json', 'scripts/package.json', 'apps/package.json', 'apps/desktop/package.json', 'scripts/release/process.ts',
   'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs', '.pnpmfile.mjs',
@@ -61,6 +62,7 @@ function gitBlobHash(bytes: Buffer): string {
  */
 export function cuaHelperSourceDigest(root: string): string {
   const hash = createHash('sha256')
+  if (process.env.DSH_DESKTOP_BRAND) hash.update(`brand:${process.env.DSH_DESKTOP_BRAND}\0`)
   for (const file of trackedSources(root)) {
     const { bytes, executable } = sourceFile(root, file)
     const input = file === 'package.json' || file.endsWith('/package.json') ? manifestConfiguration(bytes, file === 'package.json') : bytes

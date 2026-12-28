@@ -7,6 +7,7 @@ import { isEntry } from '../release/process.ts'
 import { parseArgs } from 'node:util'
 import { execa } from 'execa'
 import { create, extract } from 'tar'
+import { macosComputerUseArgs } from '../../zhengshuyun/dsh-brand/desktop-build.mjs'
 import { loadDesktopPackageEnvironment } from '../../apps/desktop/scripts/desktop-package-environment.mjs'
 import { resolveMacOSNotarizationEnvironment, resolveMacOSSigningEnvironment } from '../../apps/desktop/scripts/desktop-release-environment.mjs'
 import { withMacOSSigningKeychain } from '../../apps/desktop/scripts/macos-signing-keychain.mjs'
@@ -71,7 +72,8 @@ async function main(): Promise<void> {
         const directory = join(payload, 'native/bin', `darwin-${architecture}`)
         await run('/usr/bin/xcrun', ['python3', join(root, 'packages/computer-use/cua-macos/native/build_app.py'),
           '--arch', architecture === 'x64' ? 'x86_64' : 'arm64', '--scratch-path', join(scratch, `swift-${architecture}`),
-          '--output-directory', directory, '--identity', `Developer ID Application: ${signing.signingIdentity}`], signingEnvironment)
+          '--output-directory', directory, ...macosComputerUseArgs(environment, 'release'),
+          '--identity', `Developer ID Application: ${signing.signingIdentity}`], signingEnvironment)
         const { application } = readCuaApplication(directory)
         await withMacOSNotarizationProxy(settings.notarizationProxy, () => notarizeMacOS({ appPath: application, ...notary }))
         await verify(application, architecture)

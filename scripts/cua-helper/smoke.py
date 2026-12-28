@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import signal
 import socket
 import subprocess
@@ -87,6 +88,9 @@ def check_session(connection, key, pid, application_name):
 
 def main():
     executable = Path(sys.argv[1]).resolve(strict=True)
+    # 独立副本按签名中的名称启动，包内目录名可以不同。
+    info = plistlib.loads((executable.parents[1] / "Info.plist").read_bytes())
+    application_name = info["CFBundleName"] + ".app"
     key = hashlib.sha256(executable.read_bytes()).hexdigest()
     pid = None
     with tempfile.TemporaryDirectory(prefix="cua-smoke-", dir="/tmp") as directory:
@@ -100,7 +104,7 @@ def main():
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                 connection.settimeout(20)
                 connection.connect(f"{directory}/{key}.sock")
-                check_session(connection, key, pid, executable.parents[2].name)
+                check_session(connection, key, pid, application_name)
             assert wait_for_exit(pid, 10), "helper remained alive after its final connection closed"
             pid = None
             print("CUA distribution smoke: capabilities, helper identity and cleanup passed")
@@ -115,8 +119,10 @@ def main():
                         break
                 else:
                     raise RuntimeError("failed helper did not exit during cleanup")
-            run_checked(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-                         "-u", str(executable.parents[2])], 10)
+            # 改名后 LaunchServices 登记的是共享缓存副本，验收脚本只注销直接启动的临时应用。
+            if application_name == executable.parents[2].name:
+                run_checked(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                             "-u", str(executable.parents[2])], 10)
 
 
 if __name__ == "__main__":

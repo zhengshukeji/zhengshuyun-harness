@@ -5,6 +5,7 @@ export const desktopBrand: Readonly<{
   id: string
   releaseAppId: string
   name: string
+  computerUse: Readonly<Record<'release' | 'dev', string>>
   protocol: string
   homeDirectoryName: string
   windowsPackageName: string
@@ -24,6 +25,9 @@ export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | '
 
 /** @param env - 构建环境。 @returns 已选择的品牌，未设置时返回 undefined。 */
 export function resolveDesktopBrand(env: NodeJS.ProcessEnv): typeof desktopBrand | undefined
+
+/** @param env - 构建环境。 @param variant - 安装版或源码开发版。 @returns 签名前应用的品牌参数。 */
+export function macosComputerUseArgs(env: NodeJS.ProcessEnv, variant: 'release' | 'dev'): string[]
 
 /**
  * @param locales - 已通过校验的安装器语言包。

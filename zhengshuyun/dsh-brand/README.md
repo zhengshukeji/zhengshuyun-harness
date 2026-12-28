@@ -4,6 +4,8 @@ English | [中文](README.zh.md)
 
 The Web and desktop workspaces show the Integer Cloud logo and HARNESS badge in the sidebar. The sidebar toggle stays available when the sidebar is collapsed. The empty home screen asks “What would you like to accomplish today?” The input prompts you to describe a task, use `/` for commands, or use `@` to reference files or sessions. The desktop shell controls the welcome screen, system app name, and installer. The standalone Web build controls its tab title. When you connect to the desktop app over the LAN, browser tabs and home screen shortcuts use the 整数云 name and icon. Opening a named session changes the tab title to “Session title — 整数云”.
 
+On macOS, the installed app requests Accessibility and Screen Recording for `整数云电脑控制`. The development app uses `整数云电脑控制（开发版）`. Both use the Integer Cloud Dock icon. [Grant permissions again after upgrading](../../docs/upgrade-guide/v0.4.0-rc.1/zhengshuyun-macos-computer-use/guide.md).
+
 On Windows, the About dialog, the background notice shown when you first close the window, the system tray menu, and the extraction failure and uninstall reports all use the packaged app name. When Office preview is unavailable, the message uses the product title set during the client build.
 
 New conversations default to PTC mode with agent teamwork enabled. Your saved default mode takes precedence. If the built-in PTC mode is your default, turning off **Show coding view** switches the default to Standard mode. Existing conversations keep their current settings.

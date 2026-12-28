@@ -16,20 +16,26 @@ enum StandaloneApplication {
 
     static func prepare(_ application: URL, runtimeKey: String, deadline: UInt64) throws -> URL {
         let source = application.resolvingSymlinksInPath()
-        guard hasApplicationAncestor(source) else { return source }
+        // 安装包内路径固定，独立运行的副本按签名中的应用名称显示在授权引导和系统设置里。
+        let name = Bundle(url: source)?.infoDictionary?["CFBundleName"] as? String
+        let filename = name.map { $0 + ".app" } ?? source.lastPathComponent
+        guard !filename.contains("/"), !filename.contains(":"), !filename.contains("\0") else {
+            throw NativeFailure(code: "NATIVE_APPLICATION_INVALID", message: "Invalid Computer Use application name")
+        }
+        guard hasApplicationAncestor(source) || filename != source.lastPathComponent else { return source }
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
         return try install(source, runtimeKey: runtimeKey,
-                           root: support.appendingPathComponent("DeepSeek Harness/Computer Use"), deadline: deadline)
+                           root: support.appendingPathComponent("DeepSeek Harness/Computer Use"), deadline: deadline, filename: filename)
     }
 
     // Published generations remain immutable while any installed DSH version may still run them.
-    static func install(_ source: URL, runtimeKey: String, root: URL, deadline: UInt64) throws -> URL {
+    static func install(_ source: URL, runtimeKey: String, root: URL, deadline: UInt64, filename: String? = nil) throws -> URL {
         let files = FileManager.default
         try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let root = root.resolvingSymlinksInPath()
         let generation = root.appendingPathComponent(runtimeKey, isDirectory: true)
-        let application = generation.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+        let application = generation.appendingPathComponent(filename ?? source.lastPathComponent, isDirectory: true)
         guard !hasApplicationAncestor(application) else {
             throw NativeFailure(code: "NATIVE_APPLICATION_REQUIRED", message: "Computer Use application storage must be outside another .app: \(root.path)")
         }
@@ -53,7 +59,7 @@ enum StandaloneApplication {
         let staging = root.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
         try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
-            let stagedApplication = staging.appendingPathComponent(source.lastPathComponent, isDirectory: true)
+            let stagedApplication = staging.appendingPathComponent(application.lastPathComponent, isDirectory: true)
             try files.copyItem(at: source, to: stagedApplication)
             try validate(stagedApplication, runtimeKey: runtimeKey)
             try files.moveItem(at: staging, to: generation)

@@ -96,7 +96,8 @@ async function main(): Promise<void> {
   const { values } = parseArgs({ options: { 'skip-build': { type: 'boolean', default: false } } })
   if (!values['skip-build']) {
     const environment = process.platform === 'darwin'
-      ? { ...process.env, DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? desktopBrand.name }
+      ? { ...process.env, DSH_DESKTOP_BRAND: desktopBrand.id, DSH_CLIENT_CUA_NAME: desktopBrand.computerUse.dev,
+        DSH_CLIENT_TITLE: process.env.DSH_CLIENT_TITLE ?? desktopBrand.name }
       : process.env
     await runPackageScript('build:artifacts', REPOSITORY_ROOT, environment)
     await runPackageScript('build', APP_ROOT)

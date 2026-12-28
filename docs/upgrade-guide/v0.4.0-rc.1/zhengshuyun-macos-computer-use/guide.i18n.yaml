@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.4.0-rc.1/zhengshuyun-macos-computer-use/guide.md
+/:
+  en: 04c1c0d07a92855e
+  zh: 988cf3d722ab6d19
+/computer-use-permissions-in-integer-cloud-for-macos:
+  en: e724adf8abbe4f03
+  zh: 340be866639861e5
+/computer-use-permissions-in-integer-cloud-for-macos/change:
+  en: 606c945e7158db79
+  zh: 722acc4525b3febd
+/computer-use-permissions-in-integer-cloud-for-macos/migration:
+  en: 1a72ed3f2e01bdf1
+  zh: 42aa25eb335a169f

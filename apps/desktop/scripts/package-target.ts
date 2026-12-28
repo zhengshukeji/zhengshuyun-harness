@@ -467,6 +467,7 @@ export async function packageTarget(
     desktopElectronBuilderEnvironment(environment, invocation.unsigned)))
   if (brand !== undefined) {
     buildEnv.DSH_CLIENT_TITLE = brand.name
+    if (target.platform === 'darwin') buildEnv.DSH_CLIENT_CUA_NAME = brand.computerUse.release
     delete buildEnv[CLIENT_BUILD_PROFILE_SELECTOR]
   }
   const targetEnv: NodeJS.ProcessEnv = {

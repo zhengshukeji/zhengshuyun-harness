@@ -8,6 +8,7 @@ export const desktopBrand = Object.freeze({
   id: 'zhengshuyun',
   releaseAppId: 'com.zhengshuyun.harness',
   name: appName,
+  computerUse: { release: `${appName}电脑控制`, dev: `${appName}电脑控制（开发版）` },
   protocol: appProtocol,
   homeDirectoryName: '.zhengshuyun-harness',
   windowsPackageName: appProtocol,
@@ -52,6 +53,16 @@ export function withInstallerBrand(locales, brand) {
     strings: Object.fromEntries(Object.entries(locale.strings).map(([key, text]) =>
       [key, text.replaceAll('DeepSeek Harness', brand.name)])),
   }))
+}
+
+/**
+ * @param {NodeJS.ProcessEnv} env 构建环境。
+ * @param {'release' | 'dev'} variant 安装版或源码开发版。
+ * @returns {string[]} 在签名前写入辅助应用的名称、正式版标识和图标。开发版标识由原生构建追加 .dev。
+ */
+export function macosComputerUseArgs(env, variant) {
+  const brand = resolveDesktopBrand(env)
+  return brand ? ['--brand', brand.computerUse[variant], `${brand.releaseAppId}.computer-use`, brand.icon] : []
 }
 
 function buildClient(directory) {
@@ -121,7 +132,7 @@ export function stageDesktopBrand(modules, target) {
     const build = join(import.meta.dirname, '../../packages/computer-use/cua-macos/native/build_app.py')
     const output = join(modules, '@deepseek-ai/dsh-cua-macos/native/bin', `darwin-${target.arch}`)
     execFileSync('/usr/bin/xcrun', ['python3', build, '--arch', target.arch === 'x64' ? 'x86_64' : 'arm64',
-      '--output-directory', output], { stdio: 'inherit' })
+      '--output-directory', output, ...macosComputerUseArgs(process.env, 'release')], { stdio: 'inherit' })
   }
   const cliManifest = join(modules, '@deepseek-ai', 'dsh', 'package.json')
   const configured = withDesktopBrandDependency(JSON.parse(readFileSync(cliManifest, 'utf8')))

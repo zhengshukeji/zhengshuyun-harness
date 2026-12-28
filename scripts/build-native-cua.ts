@@ -4,6 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/prom
 import { join, posix, resolve } from 'node:path'
 import { execa } from 'execa'
 import { z } from 'zod'
+import { macosComputerUseArgs } from '../zhengshuyun/dsh-brand/desktop-build.mjs'
 import { verifyMacOSRuntimeCode } from '../apps/desktop/scripts/verify-macos-signature.mjs'
 import { withFileLock, writeFileAtomic } from '../packages/util/atomic-write/src/index.ts'
 import { CLIENT_BUILD_PROFILE_SELECTOR, parseClientBuildProfile } from './client-build-environment.ts'
@@ -49,7 +50,7 @@ async function buildMac({ native, prepared, arch, variant }: Target, env: NodeJS
   const signing = macSigning(variant, env)
   await runner.run('/usr/bin/xcrun', ['python3', join(native, 'build_app.py'),
     '--scratch-path', join(native, '.build', `runtime-${arch}`), '--output-directory', prepared,
-    '--arch', arch === 'x64' ? 'x86_64' : arch, '--variant', variant, ...signing.args])
+    '--arch', arch === 'x64' ? 'x86_64' : arch, '--variant', variant, ...macosComputerUseArgs(env, variant), ...signing.args])
   const { bundle } = z.object({ bundle: z.string().regex(/^[a-f0-9]{64}$/u) }).strict().parse(
     JSON.parse(await readFile(join(prepared, 'current.json'), 'utf8')),
   )
