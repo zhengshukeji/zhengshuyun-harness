@@ -353,6 +353,9 @@ Source: [`packages/host/device-hub/src/index.ts`](../../packages/host/device-hub
 Owner-authorized browser login through QR codes, private links, or pairing requests.
 
 ```ts cordis-catalog
+/** 监听地址失效时撤销所有未兑换的邀请和配对请求，已签发的登录凭据由设备管理负责。 */
+clearInvitations(): void
+
 /**
  * Read prerequisites and the state of one invitation without disclosing its credential.
  * @param id - invitation to inspect, or null to inspect only deployment prerequisites.
@@ -482,6 +485,14 @@ async readResource(request: Request, peer: PeerScope): Promise<Response>
  * @returns the disposer removing the transform.
  */
 tapIndex(transform: (html: string) => string): () => void
+
+/**
+ * 在同一端口额外绑定一个地址，共享路由、认证和 TLS，保留主监听。
+ * @param host - 本机网卡的具体 IP 地址。
+ * @param accept - 在请求和协议升级进入中间件前检查来源。
+ * @returns 仅关闭附加监听及其现有连接的清理函数，调用方卸载时自动执行。
+ */
+async listenAdditional(host: string, accept: (request: IncomingMessage) => boolean): Promise<() => Promise<void>>
 
 /**
  * Run an index.html body through the registered taps in registration order

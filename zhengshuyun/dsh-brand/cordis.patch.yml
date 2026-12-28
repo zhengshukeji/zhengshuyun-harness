@@ -12,6 +12,10 @@
 - id: ui-settings-session-log
   disabled: true
 
+# 桌面端使用私有凭据，局域网仅允许扫码或确认配对。
+- id: authentication-token
+  disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
+
 - id: ui-settings-account
   disabled: !!js "process.env.ELECTRON_RUN_AS_NODE === '1' && process.connected === true"
 

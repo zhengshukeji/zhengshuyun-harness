@@ -2,13 +2,15 @@
 
 English | [中文](README.zh.md)
 
-The Web and desktop workspaces show the Integer Cloud logo and HARNESS badge in the sidebar. The sidebar toggle stays available when the sidebar is collapsed. The empty home screen asks “What would you like to accomplish today?” The input prompts you to describe a task, use `/` for commands, or use `@` to reference files or sessions. The desktop shell controls the welcome screen, system app name, and installer. The Web build controls the browser tab title.
+The Web and desktop workspaces show the Integer Cloud logo and HARNESS badge in the sidebar. The sidebar toggle stays available when the sidebar is collapsed. The empty home screen asks “What would you like to accomplish today?” The input prompts you to describe a task, use `/` for commands, or use `@` to reference files or sessions. The desktop shell controls the welcome screen, system app name, and installer. The standalone Web build controls its tab title. When you connect to the desktop app over the LAN, browser tabs and home screen shortcuts use the 整数云 name and icon. Opening a named session changes the tab title to “Session title — 整数云”.
 
 On Windows, the About dialog, the background notice shown when you first close the window, the system tray menu, and the extraction failure and uninstall reports all use the packaged app name. When Office preview is unavailable, the message uses the product title set during the client build.
 
 New conversations default to PTC mode with agent teamwork enabled. Your saved default mode takes precedence. If the built-in PTC mode is your default, turning off **Show coding view** switches the default to Standard mode. Existing conversations keep their current settings.
 
 [Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. Desktop opens the toolbox in the default browser. Web opens it in a new tab.
+
+In **Settings → Remote connection**, select a local address if several are available and turn on **LAN access**. Only devices on the same private IPv4 subnet can connect. Use a trusted network only. HTTP is unencrypted and signed-in browsers have full owner access. Open the plain address and approve the matching code on the desktop, or scan a single-use QR code valid for two minutes. After sign-in, the browser opens the workspace without the preview notice. Turning access off disconnects browsers and cancels pending invitations. If the status is unknown, the desktop app checks again automatically. You can also select **Turn off access**. To revoke a login, sign the device out in device management. Access starts off each time the desktop Host starts.
 
 ## Install
 
@@ -53,7 +55,7 @@ The bundle disables feedback-triggered log uploads and desktop product analytics
 
 ## Run the macOS development app in IDEA
 
-Run `dev:desktop` from the root `package.json` in IDEA with Node `24.22.3` or another version allowed by `engines.node`. This opens the Electron development app.
+Run `dev:desktop` from the root `package.json` in IDEA with Node `24.22.3` or another version allowed by `engines.node`. This rebuilds the client with 整数云 as the default browser title and opens the Electron development app. The `start:desktop` command reuses the title from the last build.
 
 The native welcome screen uses the [Integer Cloud logo for light and dark themes](../../apps/desktop/renderer/assets/zhengshuyun.svg). The Dock icon and browser sign-in logo are in `macos/`. The macOS development app loads the bundle from this directory, so a fresh development profile can open the welcome screen directly.
 

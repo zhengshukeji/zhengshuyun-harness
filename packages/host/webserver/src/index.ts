@@ -448,18 +448,10 @@ export class WebServer extends Service {
   private readonly exact = new Map<string, WebRoute | WebResourceRoute>()
   private readonly prefixes = new Map<string, WebRoute | WebResourceRoute>()
   private readonly upgrades = new Map<string, WebUpgradeRoute>()
-  private readonly upgradedSockets = new Set<Duplex>()
-  /**
-   * Raw connections of a TLS listener, held until they close. A TLS connection
-   * joins closeAllConnections()'s table only once its handshake completes, so a
-   * socket still handshaking — or one whose peer never sends a ClientHello —
-   * would otherwise keep `close()` waiting on the TLS handshake timeout. Empty
-   * for the plain listener, whose connections closeAllConnections() reaches.
-   */
-  private readonly tlsConnections = new Set<Duplex>()
   private readonly indexTaps: ((html: string) => string)[] = []
   private fallback: WebFallback | undefined
   private server!: Server
+  private additional: { origin?: string } | undefined
   private listenedPort: number | undefined
   private readonly gzip: NodeMiddleware | undefined
   private readonly tlsConfig: TlsConfig | undefined
@@ -601,6 +593,48 @@ export class WebServer extends Service {
 
   /** Listen; resolves once the socket is bound (rejection = FAILED fiber). */
   async [Service.init](): Promise<void> {
+    await this.listen(this.config.host, this.config.port)
+  }
+
+  /** 附加监听成功绑定后的访问地址，关闭时立即撤销。 */
+  get additionalOrigin(): string | undefined {
+    return this.additional?.origin
+  }
+
+  /**
+   * 在同一端口额外绑定一个地址，共享路由、认证和 TLS，保留主监听。
+   * @param host - 本机网卡的具体 IP 地址。
+   * @param accept - 在请求和协议升级进入中间件前检查来源。
+   * @returns 仅关闭附加监听及其现有连接的清理函数，调用方卸载时自动执行。
+   */
+  async listenAdditional(host: string, accept: (request: IncomingMessage) => boolean): Promise<() => Promise<void>> {
+    const port = this.port
+    if (port === undefined || this.additional) {
+      throw /* plain-error: 主监听就绪后只允许一个附加监听 */ new Error('webserver: additional listener unavailable')
+    }
+    WebServer.Config({ host, port })
+    const literal = bindUrlHost(host)
+    if (!literal) throw notLiteralError(host)
+    const origin = new URL(`${this.protocol}//${literal}:${String(port)}`)
+    const pending: { origin?: string } = {}
+    this.additional = pending
+    try {
+      const close = await this.listen(host, port, (req) => {
+        if (req.headers.host !== origin.host || (req.headers.origin !== undefined && req.headers.origin !== origin.origin)) return false
+        try { return accept(req) } catch (error) {
+          this.ctx.logger.warn('webserver: additional listener rejected a request', error)
+          return false
+        }
+      })
+      pending.origin = origin.origin
+      return close
+    } catch (error) {
+      this.additional = undefined
+      throw error
+    }
+  }
+
+  private async listen(host: string, port: number, accept?: (request: IncomingMessage) => boolean): Promise<() => Promise<void>> {
     const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       /* v8 ignore next -- `?? '/'` arm: node:http always sets url on server
       requests; the field is only optional on the client-side IncomingMessage type */
@@ -645,6 +679,11 @@ export class WebServer extends Service {
     // client dropping mid-body). Per-request failures log and answer 400 —
     // never a process exit.
     const listener = (req: IncomingMessage, res: ServerResponse): void => {
+      if (accept && !accept(req)) {
+        res.writeHead(403, { 'Cache-Control': 'no-store' })
+        res.end()
+        return
+      }
       const next = (): void => {
         const dispatch = async (): Promise<void> => { await this.ctx.waterfall(this, 'webserver/request', req, res, () => handle(req, res)) }
         void dispatch().catch((err: unknown) => {
@@ -662,9 +701,12 @@ export class WebServer extends Service {
     }
     const tls = this.tlsConfig
     // Disposal waits for in-flight acquisition and closes any listener it produces.
-    await this.ctx.effect(async () => {
+    return this.ctx.effect(async () => {
+      const upgradedSockets = new Set<Duplex>()
+      const tlsConnections = new Set<Duplex>()
+      let server: Server
       if (tls === undefined) {
-        this.server = createServer(listener)
+        server = createServer(listener)
       } else {
         const certFile = resolve(tls.certFile)
         const keyFile = resolve(tls.keyFile)
@@ -673,16 +715,20 @@ export class WebServer extends Service {
           readTlsFile('keyFile', keyFile),
         ])
         try {
-          this.server = createSecureServer({ cert, key }, listener)
+          server = createSecureServer({ cert, key }, listener)
         } catch (error) {
           throw new Error(`webserver: tls.certFile ${certFile} and tls.keyFile ${keyFile} are not a usable certificate and key pair: ${error instanceof Error ? error.message : String(error)}`)
         }
-        this.server.on('connection', (socket) => {
-          this.tlsConnections.add(socket)
-          socket.once('close', () => { this.tlsConnections.delete(socket) })
+        server.on('connection', (socket) => {
+          tlsConnections.add(socket)
+          socket.once('close', () => { tlsConnections.delete(socket) })
         })
       }
-      this.server.on('upgrade', (req, socket, head) => {
+      server.on('upgrade', (req, socket, head) => {
+        if (accept && !accept(req)) {
+          socket.destroy()
+          return
+        }
         const onError = (error: Error): void => {
           this.ctx.logger.warn(error)
           socket.destroy()
@@ -690,7 +736,7 @@ export class WebServer extends Service {
         socket.on('error', onError)
         socket.once('close', () => {
           socket.off('error', onError)
-          this.upgradedSockets.delete(socket)
+          upgradedSockets.delete(socket)
         })
         let route: WebUpgradeRoute | undefined
         let target: URL
@@ -707,7 +753,7 @@ export class WebServer extends Service {
           socket.destroy()
           return
         }
-        this.upgradedSockets.add(socket)
+        upgradedSockets.add(socket)
         const abort = new AbortController()
         socket.once('close', () => { abort.abort() })
         try {
@@ -738,11 +784,14 @@ export class WebServer extends Service {
       })
 
       await new Promise<void>((resolve, reject) => {
-        this.server.once('error', reject)
-        this.server.listen(this.config.port, this.config.host, () => {
-          this.server.off('error', reject)
-          this.server.on('error', (err) => { this.ctx.logger.error(err) })
-          this.listenedPort = (this.server.address() as AddressInfo).port
+        server.once('error', reject)
+        server.listen(port, host, () => {
+          server.off('error', reject)
+          server.on('error', (err) => { this.ctx.logger.error(err) })
+          if (!accept) {
+            this.server = server
+            this.listenedPort = (this.server.address() as AddressInfo).port
+          }
           resolve()
         })
       })
@@ -751,11 +800,12 @@ export class WebServer extends Service {
       // connection joins that table only after its handshake. The service owns both
       // kinds with the other connections, so it tracks and destroys them explicitly.
       return async () => {
+        if (accept) this.additional = undefined
         const serverClosed = new Promise<void>((resolve) => {
-          this.server.close(() => { resolve() })
+          server.close(() => { resolve() })
         })
-        this.server.closeAllConnections()
-        const socketsClosed = [...this.upgradedSockets, ...this.tlsConnections].map(socket => new Promise<void>((resolve) => {
+        server.closeAllConnections()
+        const socketsClosed = [...upgradedSockets, ...tlsConnections].map(socket => new Promise<void>((resolve) => {
           socket.once('close', () => { resolve() })
           socket.destroy()
         }))

@@ -1,5 +1,6 @@
 /** Host registry and HTTP adapter for generic Connection RPC channels. */
 
+import { Socket } from 'node:net'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import type { PeerScope, Principal } from '@deepseek-ai/dsh-typert-protocol'
@@ -132,7 +133,16 @@ export class HostConnectionService extends Service implements HostConnectionHand
   /** Check the deployment's request-source policy without credential verification. */
   private isTrustedRequest(request: ConnectionTrustRequest): boolean {
     const carrier = this.owner.get('webServer')
-    return isTrustedApiRequest(request, this.trustedHosts, carrier?.host, carrier?.protocol ?? 'http:')
+    let trustedHosts = this.trustedHosts
+    if (carrier?.additionalOrigin !== undefined) {
+      const { host, hostname } = new URL(carrier.additionalOrigin)
+      // 附加地址只适用于对应的套接字和无套接字的部署检查。
+      const local = request.socket instanceof Socket ? request.socket.localAddress : undefined
+      if (request.socket === undefined || local === hostname || `[${local}]` === hostname) {
+        trustedHosts = [...trustedHosts, host]
+      }
+    }
+    return isTrustedApiRequest(request, trustedHosts, carrier?.host, carrier?.protocol ?? 'http:')
   }
 
   /**

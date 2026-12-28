@@ -148,10 +148,10 @@ export default class RemoteConnection extends TypertRemoteService {
             return
           }
           this.requests.add(request)
-          const root = ctx.webApp.getAdvertisedUrl()
+          const deployment = this.deployment()
           const task = handleLogin({
-            root,
-            available: this.deployment().availability === 'available',
+            root: deployment.url,
+            available: deployment.availability === 'available',
             consume: token => !this.isStopped() && this.tickets.consume(token),
             issueCookie: issue,
             onIssueFailed: (error) => { ctx.logger.warn('QR login could not complete; request a new invitation', error) },
@@ -187,6 +187,12 @@ export default class RemoteConnection extends TypertRemoteService {
     }.bind(this))
   }
 
+  /** 监听地址失效时撤销所有未兑换的邀请和配对请求，已签发的登录凭据由设备管理负责。 */
+  clearInvitations(): void {
+    this.tickets.dispose()
+    this.pairing.clear()
+  }
+
   private isStopped(): boolean {
     return this.disposed || this.owner.fiber.uid === null || this.owner.fiber.state === FiberState.UNLOADING
   }
@@ -219,6 +225,7 @@ export default class RemoteConnection extends TypertRemoteService {
   }
 
   private tokenLoginUrl(baseUrl: string): string | undefined {
+    if (this.owner.webServer.additionalOrigin !== undefined) return undefined
     const entries: WebEntryUrl[] = []
     this.owner.emit(this.owner.webServer, 'webserver/entry-url', baseUrl, entries)
     const root = new URL(baseUrl)
@@ -319,7 +326,8 @@ export default class RemoteConnection extends TypertRemoteService {
   }
 
   private deployment(): Pick<RemoteConnectionStatus, 'url' | 'availability' | 'loginUrlAllowed'> {
-    const url = this.ctx.webApp.getAdvertisedUrl()
+    const origin = this.ctx.webServer.additionalOrigin
+    const url = origin === undefined ? this.ctx.webApp.getAdvertisedUrl() : origin + '/'
     const root = new URL(url)
     const hostname = root.hostname
     if (hostname.endsWith('.localhost') || hostname === '[::]' || hostname === '0.0.0.0') {
@@ -332,6 +340,6 @@ export default class RemoteConnection extends TypertRemoteService {
     if (hostname === 'localhost' || hostname === '[::1]' || (hostname.startsWith('127.') && isIPv4(hostname))) {
       return { url, availability: 'unreachable-host', loginUrlAllowed }
     }
-    return { url, availability: loginUrlAllowed ? 'available' : 'untrusted-host', loginUrlAllowed }
+    return { url, availability: loginUrlAllowed ? 'available' : 'untrusted-host', loginUrlAllowed: loginUrlAllowed && origin === undefined }
   }
 }

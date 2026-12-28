@@ -23,6 +23,7 @@ export interface Config {
 export function apply(ctx: Context, config: Config): void {
   const expected = Buffer.from(config.readSecret(), 'ascii')
   const peer = ctx.connection.createPeer({ principal: { kind: 'owner' } })
+  ctx.provide('desktopPeer', { peer })
   ctx.connection.authentication.register({
     authenticate(request) {
       const cookie = request.headers instanceof Headers ? request.headers.get('cookie') : request.headers.cookie

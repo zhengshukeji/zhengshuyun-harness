@@ -2,6 +2,7 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { locale, messages, accountLocale, accountMessages } from './client/locales.js'
 import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
+import { LanAccess, SkipPreviewNotice } from './client/lan.js'
 import { registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection, AccountQuotaNotice } from './client/account.js'
@@ -32,9 +33,17 @@ export function apply(ctx) {
     inject: () => ({ hooks: { locale: ctx.locale }, registerHomeHint }),
   }, HomeBrand))
   registerToolbox(ctx)
-  if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') return
-  ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
   const desktop = window.__ZHENGSHUYUN_DESKTOP__
+  if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') {
+    if (desktop) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+      name: 'settings.onboarding', id: 'welcome-notice', priority: -1, order: -100,
+    }, SkipPreviewNotice))
+    return
+  }
+  ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+  ctx.slots.inject('settings.remoteConnection.extensions', () => ctx.slots.register({
+    name: 'settings.remoteConnection.extensions', id: 'zhengshuyun-lan', order: -1, locale,
+  }, LanAccess))
   if (typeof desktop?.version === 'string') {
     const name = 'settings.general.group.updates.item'
     ctx.slots.inject(name, function* () {

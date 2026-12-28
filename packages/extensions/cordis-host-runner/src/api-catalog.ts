@@ -4214,6 +4214,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Owner-authorized browser login through QR codes, private links, or pairing requests.',
     methods: [
       {
+        signature: 'clearInvitations(): void',
+        description: '监听地址失效时撤销所有未兑换的邀请和配对请求，已签发的登录凭据由设备管理负责。',
+        parameters: [],
+      },
+      {
         signature: '@Remote status(id: RemoteLoginId | null): RemoteConnectionStatus',
         description: 'Read prerequisites and the state of one invitation without disclosing its credential.',
         parameters: [{ name: 'id', description: 'invitation to inspect, or null to inspect only deployment prerequisites.' }],
@@ -6406,6 +6411,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a raw-HTML index transform, the escape hatch for markup no IndexInjection row expresses: renderIndex applies taps in registration order after rendering the structured rows.',
         parameters: [{ name: 'transform', description: 'pure html-to-html function.' }],
         returns: 'the disposer removing the transform.',
+      },
+      {
+        signature: 'async listenAdditional(host: string, accept: (request: IncomingMessage) => boolean): Promise<() => Promise<void>>',
+        description: '在同一端口额外绑定一个地址，共享路由、认证和 TLS，保留主监听。',
+        parameters: [{ name: 'host', description: '本机网卡的具体 IP 地址。' }, { name: 'accept', description: '在请求和协议升级进入中间件前检查来源。' }],
+        returns: '仅关闭附加监听及其现有连接的清理函数，调用方卸载时自动执行。',
       },
       {
         signature: 'applyIndexTaps(html: string): string',

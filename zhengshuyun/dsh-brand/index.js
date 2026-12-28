@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { logtoClientId, marketIndex } from './identity.mjs'
+import { registerLan } from './lan.mjs'
 import { registerPluginUpdates } from './plugin-updates.mjs'
 import { isDevelopmentHost, platformOrigin, readLogtoAccount, readLogtoProfile, refreshLogtoSession, signInWithLogto } from './logto.mjs'
 import {
@@ -92,6 +93,7 @@ export function apply(ctx) {
     }
   })
   if (!isDesktopHost) return
+  ctx.inject(['desktopPeer', 'webServer', 'remoteConnection', 'deviceHub'], registerLan)
   ctx.inject(['pluginManager', 'profileContext'], registerPluginUpdates)
   ctx.on('llm-pi-ai/reject-redirects', rejectGatewayRedirects)
   const clientId = isDevelopmentHost()

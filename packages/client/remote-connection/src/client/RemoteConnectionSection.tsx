@@ -19,14 +19,17 @@ export function RemoteConnectionSection(props: RemoteConnectionSectionProps) {
   const pairingAvailable = useApproval(state => state.available)
   const available = useRemoteConnection(state => state.deployment?.availability === 'available')
   const loading = useRemoteConnection(state => state.phase === 'loading' && state.deployment === null)
+  const desktop = 'dshDesktop' in globalThis
+  const error = useRemoteConnection(state => state.error)
+  if (desktop && !available && !error) return null
   if (loading) return <section className={css.section} aria-label={t('title')}>
     <AccessAddressCard {...props} />
     {pairingAvailable && <PairingRequests {...props} />}
     <div className={css.loading} role="status" aria-label={t('loading')}><StateDot state="ongoing" size={20} /></div>
   </section>
   return <section className={css.section} aria-label={t('title')}>
-    <h2 className={css.title}>{t('title')}</h2>
-    <ConnectionNotice {...props} />
+    {!desktop && <h2 className={css.title}>{t('title')}</h2>}
+    {!desktop && <ConnectionNotice {...props} />}
     <AccessAddressCard {...props} />
     {available && <QrLoginCard {...props} />}
     {pairingAvailable && <PairingRequests {...props} />}
