@@ -16,6 +16,9 @@ export const desktopBrand: Readonly<{
   windowsIcon: string
 }>
 
+/** @param text 内置产品文案。 @returns 替换产品名后的文案。 */
+export function desktopProductText(text: string): string
+
 /** @param target - 桌面发布目标。 @returns 整数云的稳定更新源及独立缓存目录。 */
 export function resolveZhengshuyunUpdateFeed(target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64'): {
   readonly publicUrl: string

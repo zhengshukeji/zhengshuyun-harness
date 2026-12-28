@@ -2,6 +2,7 @@ import { globSync } from 'node:fs'
 import { defineConfig } from 'tsdown'
 import { decoratorPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
 import { workspacePackageGlobs } from './scripts/workspace-package-globs.ts'
+import { desktopCopyHooks } from './zhengshuyun/dsh-brand/desktop-copy.ts'
 
 function isBuildFaceClient(value: unknown): boolean {
   if (value === undefined || value === 'host') return false
@@ -32,5 +33,6 @@ export default defineConfig(({ env }) => {
     dts: false,
     clean: false,
     plugins: client ? [] : [decoratorPlugin()],
+    hooks: desktopCopyHooks(process.env),
   }
 })

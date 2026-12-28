@@ -41,5 +41,6 @@ export function applicationLocale(locale: DesktopLocale, name: string | undefine
     quitTitle: messages.quitTitle.replace(aboutProduct, name),
     updateTitle: messages.updateTitle.replace(aboutProduct, name),
     startupFailed: messages.startupFailed.replace(aboutProduct, name),
+    startupAddressInUse: messages.startupAddressInUse.replaceAll(locale.id === 'zh-CN' ? / ?DSH ?/gu : 'DSH', name),
   } }
 }

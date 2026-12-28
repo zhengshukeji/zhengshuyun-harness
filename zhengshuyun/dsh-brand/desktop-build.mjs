@@ -1,6 +1,6 @@
 /** 整数云桌面构建使用的品牌配置。 */
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { appName, appProtocol, desktopReleaseRoot } from './identity.mjs'
 
@@ -23,6 +23,14 @@ export const desktopBrand = Object.freeze({
   icon: join(import.meta.dirname, 'macos/dock.icns'),
   windowsIcon: join(import.meta.dirname, 'windows/icon.png'),
 })
+
+/**
+ * @param {string} text 内置产品文案。
+ * @returns 替换产品名后的文案，去掉汉字与原英文名称间的空格。
+ */
+export function desktopProductText(text) {
+  return text.replace(/(?:(?<=\p{Script=Han}) )?(?:DeepSeek Harness|\bDSH\b)(?: (?=\p{Script=Han}))?/gu, () => desktopBrand.name)
+}
 
 /** @param {'mac-arm64' | 'mac-x64' | 'win-x64' | 'win-arm64'} target 桌面发布目标。 @returns {{ publicUrl: string, channel: 'stable', updaterCacheDirName: string }} 整数云的稳定更新源及独立缓存目录。 */
 export function resolveZhengshuyunUpdateFeed(target) {
@@ -127,6 +135,15 @@ function stageLauncher(bin) {
  */
 export function stageDesktopBrand(modules, target) {
   stageLauncher(join(modules, '..', '..', 'runtime', 'cli', 'bin'))
+  // 插件详情从安装包中的语言文件读取，不经过界面打包。
+  for (const file of globSync('@deepseek-ai/dsh-{experimental-inspector-profile,llm-pi-ai}/locale/*.json', { cwd: modules })) {
+    const path = join(modules, file)
+    const locale = JSON.parse(readFileSync(path, 'utf8'))
+    const description = locale.meta?.description
+    if (!description) continue
+    locale.meta.description = desktopProductText(description)
+    writeFileSync(path, `${JSON.stringify(locale, undefined, 2)}\n`)
+  }
   // 无签名安装包不走官方公证流水线。直接编译到当前安装包，避免覆盖源码目录里的签名版本。
   if (target.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED === '1') {
     const build = join(import.meta.dirname, '../../packages/computer-use/cua-macos/native/build_app.py')

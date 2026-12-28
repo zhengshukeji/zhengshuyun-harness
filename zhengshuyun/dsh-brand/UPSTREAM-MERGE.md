@@ -4,6 +4,7 @@
 
 | 项目 | 保留原因与下次合并规则 | 撤除条件 | 核对位置 |
 | --- | --- | --- | --- |
+| 桌面端产品名 | 只在整数云构建中处理指定模块的固定文案及安装包内的插件简介。合并后核对模块路径、新增产品名和 OAuth 回调页，保留命令、包名与内核版本。 | 上游支持通过品牌配置传入各处产品名后，移除对应模块的替换。 | [构建入口](../../tsdown.config.ts)、[文案模块](desktop-copy.ts)、[插件简介](desktop-build.mjs)、[原生提示](../../apps/desktop/src/zhengshuyun/brand.ts) |
 | 局域网浏览器品牌 | 桌面构建通过 `DSH_CLIENT_TITLE` 设置标题，品牌插件提供浏览器图标和主屏幕快捷方式。合并后核对会话标题、图标和快捷方式名称。 | 上游支持配置网页图标和主屏幕清单后改用其配置。 | [浏览器资源](lan.mjs)、[开发版](../../apps/desktop/scripts/dev.ts)、[打包](../../apps/desktop/scripts/package-target.ts) |
 | 局域网访问 | 桌面认证提供 `desktopPeer`，WebServer 额外绑定指定地址，Connection 限定精确地址，Remote Connection 使用该地址并按 `__DSH_DESKTOP_REMOTE__` 开放设置。网卡、开关、设备绑定及停用桌面 Token 均留在品牌插件。合并后检查默认关闭、扫码、批准配对、退出设备、关闭断连及主监听不受影响。 | 上游支持桌面动态切换监听后，删除相应接入并改用上游入口。 | [开关](lan.mjs)、[设置](client/lan.js)、[桌面认证](../../packages/host/authentication-desktop/src/index.ts)、[监听](../../packages/host/webserver/src/index.ts)、[来源校验](../../packages/client/connection/src/rpc-host.ts)、[远程连接](../../packages/client/remote-connection/src/) |
 | 图片工具 | 开发版和安装包都从 `zhengshuyun/dsh-image/` 构建，选模卡片直接引入[原生提问样式](../../packages/client/ui-user-questions/src/client/QuestionComposer.module.css)。合并后核对样式路径、类名和选项布局，确认首次默认启用、升级时自动迁移旧版内置和手动安装的插件，保留用户开关。 | 上游支持在品牌配置中声明插件首次启用策略后，可移除桌面启动时的专用判断。 | [图片工具](../dsh-image/README.md)、[品牌构建](desktop-build.mjs)、[开发环境](../../apps/desktop/scripts/development-project.ts)、[桌面配置迁移](../../apps/desktop/src/zhengshuyun/profile.ts) |
