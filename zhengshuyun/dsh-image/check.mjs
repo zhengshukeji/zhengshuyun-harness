@@ -197,9 +197,21 @@ const files = {
 }
 
 function makeContext({ key = 'good-key', account = {} } = {}) {
+  let onClaim
   return {
     emit(...args) { events.push(args) },
-    tools: { register(definition) { tools[definition.name] = definition; return () => {} } },
+    on(name, handler) {
+      assert.equal(name, 'agent/inbox/claimed')
+      onClaim = handler
+    },
+    claim(agent, kind) { onClaim({ agent, message: { source: { kind } } }) },
+    tools: {
+      include(registry) {
+        this.registry = registry
+        for (const definition of registry.getAll()) tools[definition.name] = definition
+      },
+    },
+    agents: { turnBoundaryOf: () => ({ openTurnStartSeq: null }) },
     fs: files,
     attachments: {
       async saveImage({ data, mediaType, name }) {
@@ -225,7 +237,7 @@ assert.equal(first.model, 'gpt-image-2.6')
 assert.equal(first.image.attachmentId, 'att_test')
 assert.ok(readFileSync(first.path).equals(PNG), 'b64 图片落盘字节不一致')
 assert.deepEqual(tools.generate_image.output.render(null, first).map((b) => b.type), ['image', 'text'])
-assert.deepEqual(tools.generate_image.output.render(null, { cancelled: true }), [{ type: 'text', text: '已取消，未发起图片请求。' }])
+assert.match(tools.generate_image.output.render(null, { cancelled: true })[0].text, /已取消.*不要重试/)
 
 // 2. 选项里不能出现 undefined 值（remote event 要求无损 JSON）
 const options = asked.at(-1).questions[0].options
@@ -345,13 +357,42 @@ assert.notEqual(twiceA.path, twiceB.path, `同一秒两次生图撞名了：${tw
 assert.ok(readFileSync(twiceA.path).equals(PNG))
 assert.ok(readFileSync(twiceB.path).equals(PNG))
 
-// 同一密钥下，生图与改图共享目录，并发首次查询也只发一次。
 const catalogs = () => requests.filter(r => r.url === '/v1/models').length
 const submissions = () => requests.filter(r => r.method === 'POST')
 const generate = prompt => tools.generate_image.execute({ prompt }, exec)
 const context = makeContext()
 let activeKey = 'good-key'
 context.credentials.resolve = async () => ({ value: activeKey })
+apply(context)
+
+// 一轮五张图即使拆成五步也只选一次，每张图独立提交。新一轮、换密钥和不兼容的操作重新选。
+let turn = 1
+context.agents.turnBoundaryOf = () => ({ openTurnStartSeq: turn })
+const beforeBatch = { questions: asked.length, orders: submissions().length }
+answer = choose('qwen-image-3.0')
+for (let i = 0; i < 5; i++) {
+  const result = await tools.generate_image.execute({ prompt: '猫' }, { ...exec, toolStep: {} })
+  assert.equal(result.model, 'qwen-image-3.0')
+}
+assert.equal(asked.length, beforeBatch.questions + 1)
+const batchOrders = submissions().slice(beforeBatch.orders)
+assert.equal(batchOrders.length, 5)
+assert.equal(new Set(batchOrders.map(order => order.idempotency)).size, 5)
+answer = choose('gpt-image-2.6')
+turn++
+assert.equal((await generate('狗')).model, 'gpt-image-2.6')
+answer = choose('qwen-image-3.0')
+await tools.edit_image.execute({ image: 'source.png', prompt: '换背景' }, exec)
+assert.equal(asked.length, beforeBatch.questions + 3)
+activeKey = 'route-key'
+answer = choose('gpt-image-2.6')
+assert.equal((await generate('海报')).model, 'gpt-image-2.6')
+assert.equal(asked.length, beforeBatch.questions + 4)
+assert.equal(submissions().at(-1).auth, 'Bearer route-key')
+activeKey = 'good-key'
+turn = null
+
+// 同一密钥下，生图与改图共享目录，并发首次查询也只发一次。
 apply(context)
 const start = catalogs()
 await Promise.all([generate('花'), generate('鸟')])
@@ -362,33 +403,68 @@ assert.notEqual(submissions().at(-2).idempotency, submissions().at(-3).idempoten
 
 // 直接调用和脚本里的改图都要把用户原话交给助手，不重复提问或提交订单。
 const beforeReply = { questions: asked.length, orders: submissions().length }
+turn = 10
+let lastStepBoundary = { kind: 'start', seq: 11 }
+context.agents.turnBoundaryOf = () => ({ openTurnStartSeq: turn, lastStepBoundary })
 const custom = '先别画了。\n帮我把「今天慢一点」换成两句更短的文案。'
 answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [], custom }] }
 const redirected = await generate('画一张海报')
 assert.deepEqual(redirected, { cancelled: true, reply: custom })
 assert.ok(tools.generate_image.output.render(null, redirected)[0].text.includes(custom))
+assert.deepEqual(await generate('重试'), { cancelled: true })
 
+context.claim(exec.agent, 'user')
 const contexts = []
-const editReply = await tools.edit_image.execute({ image: 'source.png', prompt: '换背景' }, {
-  ...exec, parent: {}, deferContext: message => contexts.push(message),
-})
+const script = { ...exec, toolStep: {}, parent: { token: Symbol() }, deferContext: message => contexts.push(message) }
+const editReply = await tools.edit_image.execute({ image: 'source.png', prompt: '换背景' }, script)
 assert.deepEqual(editReply, { cancelled: true, reply: custom })
+// 同一脚本余下的四次调用不能再弹卡片、重复转交原话或提交订单。
+for (let i = 0; i < 4; i++) {
+  assert.deepEqual(await tools.generate_image.execute({ prompt: '海报' }, script), { cancelled: true })
+}
 assert.equal(contexts.length, 1)
 assert.ok(contexts[0].content[0].text.includes(custom))
+
+// 助手从下一步开始看不到图片工具。即便复用旧调用、收到后台通知或自动开启新一轮，也不能出图。
+const registry = context.tools.registry
+assert.equal(registry.getAll(exec.agent).length, 2)
+lastStepBoundary = { kind: 'end', seq: 12 }
+assert.deepEqual(registry.getAll(exec.agent), [])
+assert.equal(registry.getAll({}).length, 2)
+answer = choose('gpt-image-2.6')
+context.claim(exec.agent, 'ptc-mode')
+for (let seq = 13; seq < 43; seq++) {
+  lastStepBoundary = { kind: 'start', seq }
+  assert.equal(registry.get('generate_image', exec.agent), undefined)
+  assert.deepEqual(await tools.generate_image.execute({ prompt: '换一个' }, { ...script, toolStep: {} }), { cancelled: true })
+}
+turn++
+context.claim(exec.agent, 'tool-jobs')
+context.claim(exec.agent, 'zhengshuyun-image')
+assert.deepEqual(registry.getAll(exec.agent), [])
+assert.deepEqual(await tools.edit_image.execute({ image: 'missing.png', prompt: '换背景' }, exec), { cancelled: true })
+assert.equal(contexts.length, 1)
 assert.equal(asked.length, beforeReply.questions + 2)
 assert.equal(submissions().length, beforeReply.orders)
 
 // 只有选模超时才采用当前操作的首个可用模型，关闭或中断都不下单。
+context.claim(exec.agent, 'user')
+assert.equal(registry.getAll(exec.agent).length, 2)
+turn = null
 context.userQuestions.ask = async ({ timeoutMs }) => {
   assert.equal(timeoutMs, 10_000)
   throw Object.assign(new Error(), { code: 'ASK_TIMED_OUT' })
 }
 assert.equal((await generate('猫')).model, 'gpt-image-2.6')
 assert.equal((await tools.edit_image.execute({ image: 'source.png', prompt: '描边' }, exec)).model, 'qwen-image-3.0')
+const batch = { ...exec, toolStep: {} }
 context.userQuestions.ask = async () => { throw Object.assign(new Error(), { code: 'ASK_CANCELLED' }) }
-assert.deepEqual(await generate('猫'), { cancelled: true })
+assert.deepEqual(await tools.generate_image.execute({ prompt: '猫' }, batch), { cancelled: true })
 context.userQuestions.ask = async () => { throw Object.assign(new Error(), { code: 'ASK_ABORTED' }) }
-await assert.rejects(() => generate('猫'), { code: 'ASK_ABORTED' })
+assert.deepEqual(await tools.edit_image.execute({ image: 'source.png', prompt: '描边' }, batch), { cancelled: true })
+assert.deepEqual(await tools.generate_image.execute({ prompt: '猫' }, { ...exec, toolStep: {} }), { cancelled: true })
+context.claim(exec.agent, 'user')
+await assert.rejects(() => tools.generate_image.execute({ prompt: '猫' }, { ...exec, toolStep: {} }), { code: 'ASK_ABORTED' })
 assert.equal(submissions().length, beforeReply.orders + 2)
 
 // 刷新不提交；选择后密钥轮换必须重新询问，同一引用下也不能共用旧目录。

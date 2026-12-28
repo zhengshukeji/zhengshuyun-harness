@@ -1,5 +1,5 @@
 /** 图片模型选择沿用原生问答样式，点选后直接答复当前问题。 */
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   Button, IconCloseOutlineRegular, IconEditOutlineRegular, IconRefreshOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -24,7 +24,13 @@ function ModelQuestion({ pending, t }) {
   // 刷新项固定追加在模型列表末尾，标签可能因模型重名而变化。
   const models = question.options.slice(0, -1)
   const refresh = question.options.at(-1)
-  const hold = { onPointerDown: autoReject?.hold, onFocus: autoReject?.hold }
+  // 卡片可能先于倒计时到达，保留用户已经开始操作的状态。
+  const [interacted, setInteracted] = useState(false)
+  const hold = () => setInteracted(true)
+  useEffect(() => {
+    if (interacted) autoReject?.hold()
+  }, [interacted, autoReject])
+  const holdEvents = { onPointerDown: hold, onFocus: hold }
   const answer = value => pending.answer({ answers: [{ id: question.id, ...value }] }).catch(() => setError(true))
   const cancel = () => pending.dismiss().catch(() => setError(true))
   const send = event => {
@@ -54,7 +60,7 @@ function ModelQuestion({ pending, t }) {
           <div className={css.options} role="group" aria-label={question.question}>
             {models.map(({ label, description }, index) => (
               <div key={label} className={locked ? css.optionRow : `${css.optionRow} ${css.optionRowInteractive}`} data-option-row>
-                <button {...hold} type="button" className={css.option} disabled={locked}
+                <button {...holdEvents} type="button" className={css.option} disabled={locked}
                   title={description} onClick={() => answer({ selected: [label] })}>
                   <span className={css.number} aria-hidden="true">{index + 1}</span>
                   <span className={css.optionLabel} style={{ overflowWrap: 'anywhere' }}>{label}</span>
@@ -67,11 +73,11 @@ function ModelQuestion({ pending, t }) {
                 </button>
               </div>
             ))}
-            <label className={css.customRow} {...hold}>
+            <label className={css.customRow} {...holdEvents}>
               <span className={css.number} aria-hidden="true"><IconEditOutlineRegular size={12} /></span>
               <span className={`${css.field} ${css.customInline}`}>
                 <input className={css.fieldInput} value={custom} disabled={disabled} placeholder={t('placeholder')}
-                  onChange={event => { autoReject?.hold(); setCustom(event.target.value) }} />
+                  onChange={event => { hold(); setCustom(event.target.value) }} />
               </span>
             </label>
           </div>

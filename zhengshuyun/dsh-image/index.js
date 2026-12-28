@@ -10,7 +10,7 @@ import { GATEWAY, HISTORY, linkedSignal, requestImage } from './image-request.js
 /** Loader 行标识。 */
 export const name = 'dsh-image'
 
-export const inject = ['tools', 'fs', 'attachments', 'workingDirectory', 'sandboxPolicy', 'connection', 'credentials', 'userQuestions']
+export const inject = ['tools', 'agents', 'fs', 'attachments', 'workingDirectory', 'sandboxPolicy', 'connection', 'credentials', 'userQuestions']
 
 const DEFAULTS = {
   size: '1024x1024',
@@ -28,9 +28,9 @@ const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接
 
 const MODEL_QUESTION_ID = 'zhengshuyun-image-model'
 const MODEL_CHOICE_SECONDS = 10
-const MODEL_CHOICE = `The first available model is used after ${MODEL_CHOICE_SECONDS} seconds without user interaction. The user can choose another model or cancel. Do not retry a cancelled request. `
+const MODEL_CHOICE = `Each call creates one image. Request only as many as the user asked for. Compatible calls in this turn share the user's model choice, defaulting to the first model after ${MODEL_CHOICE_SECONDS} seconds of inactivity. `
   + 'If you receive a jobId, the image is being created in the background. Track that job with job_output. Never submit another request to retrieve its result. '
-  + 'If the tool returns "reply", it submitted no image request. Treat the reply as the user’s latest message and reconsider the task before acting. '
+  + 'If cancelled, stop all image generation and editing until the next user message. Answer any "reply" in text. '
 
 const CATALOG_TTL_MS = 600000
 const REFRESH = '刷新模型列表'
@@ -50,11 +50,9 @@ const EXTENSIONS = {
   'image/gif': 'gif',
 }
 
-function replyContent(reply) {
-  return [{
-    type: 'text',
-    text: `本次未提交图片请求。请根据下面的用户原话重新判断需求，不要自动重试或重复要求选择模型。\n\n${reply}`,
-  }]
+function cancelledContent(reply) {
+  const text = '用户已取消本批图片请求。请用文字回复，等用户发来下一条消息后再生图或改图，不要重试或改用其他方式出图。'
+  return [{ type: 'text', text: reply === undefined ? text : `${text}\n\n用户原话：\n${reply}` }]
 }
 
 function deliveryText(value) {
@@ -82,8 +80,7 @@ const OUTPUT = {
     return value.image ? { kind: IMAGE_KIND } : null
   },
   render(_args, value) {
-    if (value.reply !== undefined) return replyContent(value.reply)
-    if (value.cancelled) return [{ type: 'text', text: '已取消，未发起图片请求。' }]
+    if (value.cancelled) return cancelledContent(value.reply)
     if (value.jobId) return [{ type: 'text', text: `图片已转入后台任务 ${value.jobId}，完成后会通知当前会话。请勿重复提交。` }]
     const blocks = []
     if (value.image !== undefined) blocks.push({ type: 'image', attachment: value.image })
@@ -277,7 +274,7 @@ function modelOptions(data, endpoint, masked) {
   })
 }
 
-async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
+async function resolveImageModel(ctx, exec, cache, previous, endpoint, masked) {
   const operation = endpoint === GENERATIONS ? '生图' : '改图'
   let credential = await selectedCredential(ctx, cache, exec.signal)
   let changed = false
@@ -290,6 +287,12 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
       if (masked) throw new Error('遮罩编辑需要同步接口，请切换 API Key 或移除遮罩。')
       throw new Error(`当前 API Key 没有可用的${operation}模型，请在 Harness 里切换 API Key 后重试。`)
     }
+    // 只记住模型 ID 和密钥标识，每张图仍按当前凭据和操作匹配可用接口。
+    if (previous?.ref === credential.ref && previous.fingerprint === credential.fingerprint) {
+      const model = models.find(item => item.id === previous.id)
+      if (model) return { model, credential }
+    }
+    previous = undefined
     const choices = models.map(model => model.option)
     let refreshLabel = REFRESH
     while (choices.some(option => option.label === refreshLabel)) refreshLabel += ' ↻'
@@ -301,7 +304,7 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
       questions: [{
         id: MODEL_QUESTION_ID,
         question: changed ? 'API Key 已切换，请重新选择图片模型' : '选择图片模型，开始创作',
-        detail: `未操作时，${MODEL_CHOICE_SECONDS} 秒后自动使用第一个模型出图。`,
+        detail: `本轮图片共用所选模型。未操作时，${MODEL_CHOICE_SECONDS} 秒后自动使用第一个模型出图。`,
         options: choices,
       }],
     }).then(reply => reply.answers.find(({ id }) => id === MODEL_QUESTION_ID), error => {
@@ -309,13 +312,7 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
       if (error.code === 'ASK_CANCELLED') return undefined
       throw error
     })
-    if (answer?.custom?.trim()) {
-      // 脚本调用的纯文本结果只在 inspect 时展示，另交给助手以免脚本忽略用户的新要求。
-      if (exec.parent !== undefined) {
-        exec.deferContext(createUserMessage({ source: { kind: 'ptc-mode' }, content: replyContent(answer.custom) }))
-      }
-      return { cancelled: true, reply: answer.custom }
-    }
+    if (answer?.custom?.trim()) return { cancelled: true, reply: answer.custom }
     if (answer === undefined || answer.selected.length === 0) return { cancelled: true }
     if (answer.selected.length !== 1) throw new Error('请从列表中选择一个模型，未发起图片请求。')
     const [label] = answer.selected
@@ -328,10 +325,7 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
     }
     const model = models.find(item => item.option.label === label)
     if (!model) throw new Error('请从列表中选择一个模型，未发起图片请求。')
-    return {
-      model: model.id, endpoint: model.endpoint, apiKey: current.apiKey,
-      invalidate: () => cache.delete(current.fingerprint),
-    }
+    return { model, credential: current }
   }
 }
 
@@ -343,6 +337,32 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
 export function apply(ctx, config) {
   const options = { ...DEFAULTS, ...(config ?? {}) }
   const catalogCache = new Map()
+  const decisions = new WeakMap()
+
+  // 后台任务通知也会唤醒助手，只有用户的新消息可以重新开放图片工具。
+  ctx.on('agent/inbox/claimed', ({ agent, message }) => {
+    if (message.source.kind === 'user') decisions.delete(agent)
+  }, { global: true })
+
+  // 图片工具串行执行，只有同一轮的调用可以复用选择。
+  async function chooseImageModel(exec, endpoint, masked = false) {
+    const { agent } = exec
+    const { openTurnStartSeq: turn, lastStepBoundary } = ctx.agents.turnBoundaryOf(agent.session)
+    const previous = decisions.get(agent)
+    const selection = turn !== null && previous?.turn === turn ? previous : undefined
+    const choice = await resolveImageModel(ctx, exec, catalogCache, selection, endpoint, masked)
+    if (choice.cancelled) {
+      decisions.set(agent, { cancelled: true, step: lastStepBoundary?.seq })
+      // 智能模式的脚本可能忽略返回值，取消或改口只向助手转交一次。
+      if (exec.parent !== undefined) {
+        exec.deferContext(createUserMessage({ source: { kind: 'ptc-mode' }, content: cancelledContent(choice.reply) }))
+      }
+      return choice
+    }
+    const { model, credential: { ref, fingerprint, apiKey } } = choice
+    decisions.set(agent, { turn, id: model.id, ref, fingerprint })
+    return { model: model.id, endpoint: model.endpoint, apiKey, invalidate: () => catalogCache.delete(fingerprint) }
+  }
 
   /**
    * 把结果落盘并做成附件，供两个工具共用。
@@ -431,7 +451,7 @@ export function apply(ctx, config) {
     return { bytes, mediaType }
   }
 
-  ctx.tools.register({
+  const generateImage = {
     name: 'generate_image',
     description: 'Generate one image from a text prompt, save it into the Session working directory, and show it inline. '
       + 'Use it when the user asks you to create a picture, illustration, poster, icon, or photo-like render. '
@@ -454,10 +474,11 @@ export function apply(ctx, config) {
     output: OUTPUT,
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
+      if (decisions.get(exec.agent)?.cancelled) return { cancelled: true }
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
       if (prompt.length === 0) throw new Error('请提供图片提示词。')
       const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-      const selected = await chooseImageModel(ctx, exec, catalogCache, GENERATIONS)
+      const selected = await chooseImageModel(exec, GENERATIONS)
       if (selected.cancelled) return selected
       const body = JSON.stringify({
         model: selected.model,
@@ -467,9 +488,9 @@ export function apply(ctx, config) {
       })
       return submit(exec, cwd, selected, body, 'image')
     },
-  })
+  }
 
-  ctx.tools.register({
+  const editImage = {
     name: 'edit_image',
     description: 'Edit or transform an existing image in the Session working directory: '
       + 'change style, add or remove objects, restyle a photo, or apply a mask-driven edit. '
@@ -502,6 +523,7 @@ export function apply(ctx, config) {
     output: OUTPUT,
     async execute(args, exec) {
       if (exec.agent === undefined) throw new Error('请在对话中使用图片工具。')
+      if (decisions.get(exec.agent)?.cancelled) return { cancelled: true }
       const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : ''
       if (prompt.length === 0) throw new Error('请提供图片提示词。')
       if (typeof args.image !== 'string' || args.image.trim().length === 0) {
@@ -520,10 +542,23 @@ export function apply(ctx, config) {
         if (mask.mediaType !== 'image/png') throw new Error('遮罩需要使用带透明区域的 PNG 图片。')
         form.append('mask', new Blob([mask.bytes], { type: mask.mediaType }), basename(args.mask.trim()))
       }
-      const selected = await chooseImageModel(ctx, exec, catalogCache, EDITS, form.has('mask'))
+      const selected = await chooseImageModel(exec, EDITS, form.has('mask'))
       if (selected.cancelled) return selected
       form.append('model', selected.model)
       return submit(exec, cwd, selected, form, 'edit')
     },
+  }
+
+  // 当前步骤已排队的调用仍可正常返回取消结果，从下一步起不再向模型提供图片工具。
+  const imageTools = [generateImage, editImage]
+  function toolsFor(agent) {
+    const decision = decisions.get(agent)
+    if (!decision?.cancelled) return imageTools
+    const step = ctx.agents.turnBoundaryOf(agent.session).lastStepBoundary
+    return step?.kind === 'start' && step.seq === decision.step ? imageTools : []
+  }
+  ctx.tools.include({
+    getAll: toolsFor,
+    get: (name, agent) => toolsFor(agent).find(tool => tool.name === name),
   })
 }

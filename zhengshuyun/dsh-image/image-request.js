@@ -126,7 +126,7 @@ async function download(job, result, signal) {
   }
 }
 
-/** 用户每次确认只生成一个幂等键，原密钥、请求体和入口在整个调用期间固定。 */
+/** 每张图使用独立的幂等键，重试沿用原密钥、请求体和入口。 */
 export async function requestImage(selected, body, signal, timeoutMs, finish) {
   signal?.throwIfAborted()
   const job = { ...selected, idempotencyKey: randomUUID() }
