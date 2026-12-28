@@ -9,9 +9,13 @@
   "main": "index.js",
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js",
+    "./client": "./lib/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
+  },
+  "scripts": {
+    "build": "node ../dsh-brand/build-client.mjs .",
+    "prepack": "node ../dsh-brand/build-client.mjs ."
   },
   "license": "MIT",
   "peerDependencies": {
@@ -19,7 +23,7 @@
   },
   "files": [
     "index.js",
-    "client.js",
+    "lib/client.js",
     "image-request.js",
     "cordis.patch.yml",
     "locale/en.json",

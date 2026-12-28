@@ -54,10 +54,14 @@ export function withInstallerBrand(locales, brand) {
   }))
 }
 
+function buildClient(directory) {
+  execFileSync(process.execPath, [join(import.meta.dirname, 'build-client.mjs'), directory], { stdio: 'inherit' })
+  return join(directory, 'lib/client.js')
+}
+
 /** @returns {string} 从当前源码构建的整数云客户端入口路径。 */
 export function buildDesktopBrandClient() {
-  execFileSync(process.execPath, [join(import.meta.dirname, 'build-client.mjs')], { stdio: 'inherit' })
-  return join(import.meta.dirname, 'lib/client.js')
+  return buildClient(import.meta.dirname)
 }
 
 /**
@@ -66,11 +70,11 @@ export function buildDesktopBrandClient() {
  * @returns 含品牌插件依赖的清单。
  */
 export function withDesktopBrandDependency(manifest) {
-  buildDesktopBrandClient()
   const dependencies = { ...manifest.dependencies }
   for (const { directory, packageName } of desktopBrand.bundles) {
-    const { name, version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
+    const { name, version, dsh } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
     if (name !== packageName) throw new Error(`桌面内置插件名称不匹配：期望 ${packageName}，实际 ${name}`)
+    if (dsh.client) buildClient(directory)
     dependencies[name] = version
   }
   return { ...manifest, dependencies }

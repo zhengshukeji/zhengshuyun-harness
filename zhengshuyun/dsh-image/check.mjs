@@ -167,7 +167,8 @@ function accountChannel({ status = 'credential-stored', keyId = 7, source = 'def
   }
 }
 
-let answer = { answers: [{ id: 'image-model', selected: ['gpt-image-2.6'] }] }
+const choose = label => ({ answers: [{ id: 'zhengshuyun-image-model', selected: [label] }] })
+let answer = choose('gpt-image-2.6')
 let asked = []
 const events = []
 const files = {
@@ -240,7 +241,7 @@ assert.match(second.path, /image-\d{8}-\d{6}-[0-9a-f]{8}\.png$/, '自动文件�
 assert.ok(readFileSync(second.path).equals(PNG), 'url 图片落盘字节不一致')
 
 // 4. 改图：multipart 上传，源图不被覆盖；同名 display_name 的选项用 id 兜底
-answer = { answers: [{ id: 'image-model', selected: ['qwen-image-3.0'] }] }
+answer = choose('qwen-image-3.0')
 const edited = await tools.edit_image.execute({ image: 'source.png', prompt: '改成水彩风格' }, exec)
 assert.equal(edited.model, 'qwen-image-3.0')
 assert.ok(readFileSync(edited.path).equals(PNG), '编辑结果落盘字节不一致')
@@ -270,7 +271,7 @@ await assert.rejects(
 
 // 7. 用户跳过选择 -> 取消，不发请求
 const before = requests.filter((entry) => entry.url === '/v1/images/generations').length
-answer = { answers: [{ id: 'image-model', selected: [] }] }
+answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [] }] }
 const skipped = await tools.generate_image.execute({ prompt: '猫' }, exec)
 assert.deepEqual(skipped, { cancelled: true })
 assert.equal(
@@ -288,7 +289,7 @@ await assert.rejects(
 )
 
 // 9. 上游 401
-answer = { answers: [{ id: 'image-model', selected: ['gpt-image-2.6'] }] }
+answer = choose('gpt-image-2.6')
 apply(makeContext({ key: 'wrong-key' }), undefined)
 await assert.rejects(
   () => tools.generate_image.execute({ prompt: '猫' }, exec),
@@ -313,7 +314,7 @@ await assert.rejects(
 )
 
 // 12. 自动文件名使用实际图片格式的扩展名
-answer = { answers: [{ id: 'image-model', selected: ['gpt-image-2.6'] }] }
+answer = choose('gpt-image-2.6')
 apply(makeContext(), undefined)
 const jpeg = await tools.generate_image.execute({ prompt: '猫', size: 'jpeg-mode' }, exec)
 assert.match(jpeg.path, /\.jpg$/, `JPEG 内容没有使用 .jpg 扩展名：${jpeg.path}`)
@@ -347,7 +348,6 @@ assert.ok(readFileSync(twiceB.path).equals(PNG))
 // 同一密钥下，生图与改图共享目录，并发首次查询也只发一次。
 const catalogs = () => requests.filter(r => r.url === '/v1/models').length
 const submissions = () => requests.filter(r => r.method === 'POST')
-const choose = label => ({ answers: [{ id: 'image-model', selected: [label] }] })
 const generate = prompt => tools.generate_image.execute({ prompt }, exec)
 const context = makeContext()
 let activeKey = 'good-key'
@@ -363,7 +363,7 @@ assert.notEqual(submissions().at(-2).idempotency, submissions().at(-3).idempoten
 // 直接调用和脚本里的改图都要把用户原话交给助手，不重复提问或提交订单。
 const beforeReply = { questions: asked.length, orders: submissions().length }
 const custom = '先别画了。\n帮我把「今天慢一点」换成两句更短的文案。'
-answer = { answers: [{ id: 'image-model', selected: [], custom }] }
+answer = { answers: [{ id: 'zhengshuyun-image-model', selected: [], custom }] }
 const redirected = await generate('画一张海报')
 assert.deepEqual(redirected, { cancelled: true, reply: custom })
 assert.ok(tools.generate_image.output.render(null, redirected)[0].text.includes(custom))
@@ -377,6 +377,19 @@ assert.equal(contexts.length, 1)
 assert.ok(contexts[0].content[0].text.includes(custom))
 assert.equal(asked.length, beforeReply.questions + 2)
 assert.equal(submissions().length, beforeReply.orders)
+
+// 只有选模超时才采用当前操作的首个可用模型，关闭或中断都不下单。
+context.userQuestions.ask = async ({ timeoutMs }) => {
+  assert.equal(timeoutMs, 10_000)
+  throw Object.assign(new Error(), { code: 'ASK_TIMED_OUT' })
+}
+assert.equal((await generate('猫')).model, 'gpt-image-2.6')
+assert.equal((await tools.edit_image.execute({ image: 'source.png', prompt: '描边' }, exec)).model, 'qwen-image-3.0')
+context.userQuestions.ask = async () => { throw Object.assign(new Error(), { code: 'ASK_CANCELLED' }) }
+assert.deepEqual(await generate('猫'), { cancelled: true })
+context.userQuestions.ask = async () => { throw Object.assign(new Error(), { code: 'ASK_ABORTED' }) }
+await assert.rejects(() => generate('猫'), { code: 'ASK_ABORTED' })
+assert.equal(submissions().length, beforeReply.orders + 2)
 
 // 刷新不提交；选择后密钥轮换必须重新询问，同一引用下也不能共用旧目录。
 const previousOrders = submissions().length

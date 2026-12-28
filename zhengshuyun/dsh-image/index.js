@@ -1,5 +1,5 @@
 /**
- * 整数云生图与改图：使用桌面端当前选中的 API Key 查询模型，由用户选择后出图。
+ * 整数云生图与改图：使用当前 API Key 查询模型，倒计时结束后默认使用首个可用模型。
  * @module @zhengshuyun/dsh-image
  */
 
@@ -26,7 +26,9 @@ const DELIVERY_RULE = '交付约定：画面里要出现的文字、卖点直接
   + '出图后把结果原样交给用户，不要二次合成、叠字或排版、拼图拼版、放大改图、反复重抽，'
   + '也不要再用脚本（PIL、ImageMagick 之类）对图片做后期处理，除非用户明确要求再改。'
 
-const MODEL_CHOICE = 'The user chooses a model available to the current Harness API key before submission. '
+const MODEL_QUESTION_ID = 'zhengshuyun-image-model'
+const MODEL_CHOICE_SECONDS = 10
+const MODEL_CHOICE = `The first available model is used after ${MODEL_CHOICE_SECONDS} seconds without user interaction. The user can choose another model or cancel. Do not retry a cancelled request. `
   + 'If you receive a jobId, the image is being created in the background. Track that job with job_output. Never submit another request to retrieve its result. '
   + 'If the tool returns "reply", it submitted no image request. Treat the reply as the user’s latest message and reconsider the task before acting. '
 
@@ -257,7 +259,7 @@ function modelOptions(data, endpoint, masked) {
     let route = endpoint
     if (!masked && row.supported_endpoints.includes(asyncEndpoint)) route = asyncEndpoint
     else if (!row.supported_endpoints.includes(endpoint)) continue
-    // 原生问答会预选带推荐后缀的首项，这里必须让用户主动选择。
+    // 原生问答会去掉推荐后缀，选项标签要与返回值一致。
     const name = typeof row.display_name === 'string'
       ? row.display_name.replace(/\s*(?:\((?:recommended|推荐)\)|（(?:recommended|推荐)）)\s*$/i, '').trim() : ''
     models.set(row.id, { id: row.id, name: name || row.id, endpoint: route })
@@ -292,20 +294,21 @@ async function chooseImageModel(ctx, exec, cache, endpoint, masked = false) {
     let refreshLabel = REFRESH
     while (choices.some(option => option.label === refreshLabel)) refreshLabel += ' ↻'
     choices.push({ label: refreshLabel, description: '重新获取当前密钥可用的模型，不生成图片。' })
-    const reply = await ctx.userQuestions.ask({
+    const answer = await ctx.userQuestions.ask({
       agent: exec.agent,
       signal: exec.signal,
+      timeoutMs: MODEL_CHOICE_SECONDS * 1000,
       questions: [{
-        id: 'image-model',
-        question: changed ? `API Key 已切换，请重新选择${operation}模型` : `这次用哪个模型${operation}？`,
-        detail: `选择模型后将用当前 API Key ${operation}一张并计费。输入文字会转给助手，和跳过一样不出图。提交后停止等待不会取消平台任务。`,
+        id: MODEL_QUESTION_ID,
+        question: changed ? 'API Key 已切换，请重新选择图片模型' : '选择图片模型，开始创作',
+        detail: `未操作时，${MODEL_CHOICE_SECONDS} 秒后自动使用第一个模型出图。`,
         options: choices,
       }],
-    }).catch(error => {
+    }).then(reply => reply.answers.find(({ id }) => id === MODEL_QUESTION_ID), error => {
+      if (error.code === 'ASK_TIMED_OUT') return { selected: [models[0].option.label] }
       if (error.code === 'ASK_CANCELLED') return undefined
       throw error
     })
-    const answer = reply?.answers.find(({ id }) => id === 'image-model')
     if (answer?.custom?.trim()) {
       // 脚本调用的纯文本结果只在 inspect 时展示，另交给助手以免脚本忽略用户的新要求。
       if (exec.parent !== undefined) {
@@ -389,7 +392,7 @@ export function apply(ctx, config) {
     }
   }
 
-  // 选模前仍受当前调用控制。智能模式确认后由会话任务接管，run_code 结束不会中断查单和保存。
+  // 智能模式选定模型后由会话任务接管，run_code 结束不会中断查单和保存。
   function submit(exec, cwd, selected, body, prefix) {
     const generate = signal => requestImage(selected, body, signal, options.timeoutMs,
       bytes => finish(exec, cwd, bytes, prefix, selected.model, signal))
