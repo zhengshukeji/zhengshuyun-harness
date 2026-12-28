@@ -8,9 +8,11 @@ On Windows, the About dialog, the background notice shown when you first close t
 
 New conversations default to PTC mode with agent teamwork enabled. Your saved default mode takes precedence. If the built-in PTC mode is your default, turning off **Show coding view** switches the default to Standard mode. Existing conversations keep their current settings.
 
-[Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. Desktop opens the toolbox in the default browser. Web opens it in a new tab.
+In Chinese, the sidebar and **More** menu use **自动化** for the **自动化任务** page. [Toolbox](https://zhengshuyun.com/tools) follows **Automation tasks** in the default sidebar. If you unpin it, use **More** to open or pin it again. Desktop opens the toolbox in the default browser. Web opens it in a new tab.
 
-In **Settings → Remote connection**, select a local address if several are available and turn on **LAN access**. Only devices on the same private IPv4 subnet can connect. Use a trusted network only. HTTP is unencrypted and signed-in browsers have full owner access. Open the plain address and approve the matching code on the desktop, or scan a single-use QR code valid for two minutes. After sign-in, the browser opens the workspace without the preview notice. Turning access off disconnects browsers and cancels pending invitations. If the status is unknown, the desktop app checks again automatically. You can also select **Turn off access**. To revoke a login, sign the device out in device management. Access starts off each time the desktop Host starts.
+On desktop, **Remote connection** appears below **Toolbox** by default. Select it to open **Settings → Remote connection**. A green dot appears beside the shortcut while **LAN access** is on. If you unpin the shortcut, use **More** to open or pin it again.
+
+To connect another device, select a local address if several are available and turn on **LAN access**. Only devices on the same private IPv4 subnet can connect. Use a trusted network only. HTTP is unencrypted and signed-in browsers have full owner access. Open the plain address and approve the matching code on the desktop, or scan a single-use QR code valid for two minutes. After sign-in, the browser opens the workspace without the preview notice. Turning access off disconnects browsers and cancels pending invitations. If the status is unknown, the desktop app checks again automatically. You can also select **Turn off access**. To revoke a login, sign the device out in device management. Access starts off each time the desktop Host starts.
 
 ## Install
 

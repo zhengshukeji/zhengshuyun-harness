@@ -2,8 +2,8 @@
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { locale, messages, accountLocale, accountMessages } from './client/locales.js'
 import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
-import { LanAccess, SkipPreviewNotice } from './client/lan.js'
-import { registerToolbox } from './client/sidebar-links.js'
+import { LanAccess, SkipPreviewNotice, watchLan } from './client/lan.js'
+import { registerAutomationLabel, registerRemoteConnection, registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
 import { AccountLauncher, AccountSection, AccountQuotaNotice } from './client/account.js'
 import { KEY_PANE, KeyMenuOption, KeyMenuPane } from './client/api-key.js'
@@ -32,6 +32,7 @@ export function apply(ctx) {
     name: 'conversation.hero.brand.mark', locale,
     inject: () => ({ hooks: { locale: ctx.locale }, registerHomeHint }),
   }, HomeBrand))
+  registerAutomationLabel(ctx)
   registerToolbox(ctx)
   const desktop = window.__ZHENGSHUYUN_DESKTOP__
   if (location.protocol !== 'dsh-app:' || location.hostname !== 'app') {
@@ -41,9 +42,16 @@ export function apply(ctx) {
     return
   }
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
-  ctx.slots.inject('settings.remoteConnection.extensions', () => ctx.slots.register({
-    name: 'settings.remoteConnection.extensions', id: 'zhengshuyun-lan', order: -1, locale,
-  }, LanAccess))
+  const lan = createSnapshotStore({})
+  ctx.slots.inject('settings.remoteConnection.extensions', function* () {
+    const { updateLan, dispose } = watchLan(lan)
+    yield dispose
+    yield ctx.slots.register({
+      name: 'settings.remoteConnection.extensions', id: 'zhengshuyun-lan', order: -1, locale,
+      inject: () => ({ hooks: { lan }, updateLan }),
+    }, LanAccess)
+  })
+  registerRemoteConnection(ctx, lan)
   if (typeof desktop?.version === 'string') {
     const name = 'settings.general.group.updates.item'
     ctx.slots.inject(name, function* () {

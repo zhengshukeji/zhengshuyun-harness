@@ -2,9 +2,9 @@
 export const locale = 'zhengshuyunBrand'
 export const messages = {
   zh: {
-    name: '整数云', badge: 'HARNESS', toolbox: '工具箱',
+    name: '整数云', badge: 'HARNESS', automation: '自动化', toolbox: '工具箱',
     updatePlugin: '更新到 v{version}', pluginIndexError: '未能检查所有插件索引，请点击「刷新」重试',
-    lan: '局域网访问', lanRefresh: '刷新', lanClose: '关闭访问',
+    lan: '局域网访问', lanEnabled: '局域网访问已开启', lanRefresh: '刷新', lanClose: '关闭访问',
     lanWarning: '仅在可信网络中开启。HTTP 传输未加密，登录设备拥有完整操作权限。关闭会断开连接，如需撤销授权，请在设备管理中退出登录。',
     lanOffline: '未找到可用的局域网地址，请先连接网络。', lanFailed: '局域网访问状态未知，正在重新确认。',
     lanChangeFailed: '未能切换局域网访问，请重试。',
@@ -12,9 +12,9 @@ export const messages = {
     homePlaceholder: '描述你想完成的任务，/ 调用指令，@ 文件或对话',
   },
   en: {
-    name: '整数云', badge: 'HARNESS', toolbox: 'Toolbox',
+    name: '整数云', badge: 'HARNESS', automation: 'Automation', toolbox: 'Toolbox',
     updatePlugin: 'Update to v{version}', pluginIndexError: 'Could not check all plugin indexes. Select Refresh to retry.',
-    lan: 'LAN access', lanRefresh: 'Refresh', lanClose: 'Turn off access',
+    lan: 'LAN access', lanEnabled: 'LAN access is on', lanRefresh: 'Refresh', lanClose: 'Turn off access',
     lanWarning: 'Use only on a trusted network. HTTP is unencrypted and signed-in devices have full control. Turning this off disconnects them. Sign a device out to revoke access.',
     lanOffline: 'No LAN address available. Connect to a network first.', lanFailed: 'LAN access status is unknown. Checking again.',
     lanChangeFailed: 'Could not change LAN access. Try again.',
