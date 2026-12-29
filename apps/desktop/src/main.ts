@@ -36,6 +36,7 @@ import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError 
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
+import { installationDirectoryEnvironment } from './installation-directory.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
@@ -607,6 +608,7 @@ async function main(): Promise<void> {
         DSH_CLIENT_VERSION: packagedBrand ? app.getVersion() : desktopClientVersion(),
         DSH_ZHENGSHUYUN_PACKAGED: packagedBrand ? '1' : undefined,
         DSH_ZHENGSHUYUN_UPDATES: packagedBrand && updatesEnabled ? '1' : undefined,
+        ...installationDirectoryEnvironment(process.platform, app.isPackaged, process.execPath),
       },
       primaryRuntime,
       packageManager: resources,

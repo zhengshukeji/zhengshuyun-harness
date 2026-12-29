@@ -5,7 +5,7 @@ import { SidebarBrandName, HomeBrand, SidebarMark } from './client/brand.js'
 import { LanAccess, SkipPreviewNotice, watchLan } from './client/lan.js'
 import { registerAutomationLabel, registerRemoteConnection, registerToolbox } from './client/sidebar-links.js'
 import { createAccountOperations } from './client/account-operations.js'
-import { AccountLauncher, AccountSection, AccountQuotaNotice } from './client/account.js'
+import { AccountLauncher, AccountSection, AccountQuotaNotice, registerAccountErrors } from './client/account.js'
 import { KEY_PANE, KeyMenuOption, KeyMenuPane } from './client/api-key.js'
 import { registerManagedProviders } from './client/providers.js'
 import { registerPluginUpdates } from './client/plugin-updates.js'
@@ -42,6 +42,7 @@ export function apply(ctx) {
     return
   }
   ctx.effect(() => ctx.locale.register(accountLocale, accountMessages))
+  registerAccountErrors(ctx)
   const lan = createSnapshotStore({})
   ctx.slots.inject('settings.remoteConnection.extensions', function* () {
     const { updateLan, dispose } = watchLan(lan)

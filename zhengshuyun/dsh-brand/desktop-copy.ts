@@ -25,6 +25,7 @@ const copyModules = new Set([
   'client/ui-schedule/client/recommendation-locales',
   'client/ui-settings-models/client/locales',
   'client/ui-sidebar-browser/client/locales',
+  'client/ui-workspace/client/locales',
   'computer-use/cua/client/locales',
   'computer-use/cua/system-input-locales',
   'computer-use/cua-animations/locales',

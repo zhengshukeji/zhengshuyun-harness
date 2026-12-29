@@ -349,7 +349,7 @@ assert.equal(twiceA.path, twiceB.path)
 assert.ok(readFileSync(twiceA.path).equals(PNG))
 assert.ok(readFileSync(twiceB.path).equals(PNG))
 
-// 将预览字节预算压到原图以下，检查标准模式和后台任务都能从历史记录取回原件。
+// 将预览字节预算压到原图以下，检查传统模式和后台任务都能从历史记录取回原件。
 const converted = makeContext()
 converted.attachments = new LocalAttachmentStore(new Context(), { dshHome, normalizedImageMaxBytes: 1 })
 apply(converted)
@@ -365,8 +365,8 @@ assert.equal(meta.originalPath, original.path)
 // 模拟图库分段读取和另存，文件内容必须与上游返回的 PNG 逐字节一致。
 const read = async (path, offset) => {
   const bytes = readFileSync(path)
-  const data = bytes.subarray(offset, offset + 16)
-  return { ok: true, value: { data, offset, bytes: bytes.length, eof: offset + data.length === bytes.length } }
+  const data = new Blob([bytes.subarray(offset, offset + 16)])
+  return { ok: true, value: { data, offset, bytes: bytes.length, eof: offset + data.size === bytes.length } }
 }
 const file = originalFile(meta, content)
 const download = await loadOriginal(read, file, exec.signal)

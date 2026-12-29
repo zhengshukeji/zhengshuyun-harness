@@ -8,12 +8,42 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { requestAccount } from './account-operations.js'
 import { KeyCard } from './api-key.js'
+import { accountLocale } from './locales.js'
 import { openExternal, AccountAlert } from './ui.js'
 
 const referralUrl = 'https://zhengshuyun.com/console/referral'
 const docsUrl = 'https://zhengshuyun.com/docs'
 const contactUrl = 'https://zhengshuyun.com/contact'
 const aboutUrl = 'https://zhengshuyun.com/about'
+
+/** @param ctx - 桌面账号插件上下文。只替换整数云的失败提示，保留原始错误码、详情和会话记录。 */
+export function registerAccountErrors(ctx) {
+  const name = 'conversation.chat.node'
+  const accountText = ctx.locale.bind(accountLocale)
+  ctx.slots.inject(name, function* () {
+    let original
+    let dispose
+    function sync() {
+      const entry = ctx.slots.entries(name).find(item =>
+        item.options.key === 'turn-error' && item.locale === 'chat' && (item.options.priority ?? 0) === 0)
+      if (original === entry) return
+      original = entry
+      dispose?.()
+      dispose = entry && ctx.slots.register({
+        name, key: 'turn-error', locale: 'chat', priority: -1,
+      }, function AccountError(props) {
+        const { code } = props.node.data
+        if (code !== 'zhengshuyun/invalid_api_key' && code !== 'ACCOUNT_QUOTA') return createElement(entry.component, props)
+        const message = accountText(code === 'ACCOUNT_QUOTA' ? 'quotaFailure' : 'selectedKeyUnavailable')
+        const t = (key, params) => key === 'message.failureWithAction' ? message : props.t(key, params)
+        return createElement(entry.component, { ...props, t })
+      })
+    }
+    yield ctx.slots.subscribe(name, sync)
+    yield () => dispose?.()
+    sync()
+  })
+}
 
 function AccountAvatar({ account, size }) {
   const [failedUrl, setFailedUrl] = useState()
@@ -61,7 +91,7 @@ function AccountDialogs({ action, operations, t }) {
  * @returns 仅为当前仍有额度问题的账号提供对应的恢复操作。
  */
 export function AccountQuotaNotice({ matched, useAccount, openAccount, t }) {
-  const { dismiss, message } = matched
+  const { dismiss } = matched
   const signedOut = useAccount(view => view.status === 'signed-out')
   const [issue, setIssue] = useState()
   useEffect(() => {
@@ -79,7 +109,7 @@ export function AccountQuotaNotice({ matched, useAccount, openAccount, t }) {
     return () => controller.abort()
   }, [signedOut, dismiss])
   if (!issue || signedOut) return null
-  if (issue.failed) return createElement(Toast, { text: message, onDone: dismiss })
+  if (issue.failed) return createElement(Toast, { text: t('quotaFailure'), onDone: dismiss })
   return createElement(Modal, {
     open: true, title: t('quotaTitle'), closeLabel: t('close'), onClose: dismiss,
     description: t(issue.key ? 'modelQuota' : 'modelBalance'),

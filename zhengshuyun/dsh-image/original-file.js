@@ -13,7 +13,7 @@ export function originalFile(marker, content) {
 }
 
 /**
- * @param read - 当前会话的分段读取操作。
+ * @param read - 按字节偏移读取当前会话的原图，浏览器收到的分段为 Blob。
  * @param file - 原始文件引用、路径和媒体类型。
  * @param signal - 图库卸载时取消读取。
  * @returns 供查看、拖动与另存共用的原始图片。
@@ -26,9 +26,9 @@ export async function loadOriginal(read, file, signal) {
     const result = await read(file.path, offset, signal)
     if (!result.ok) throw new Error('无法读取原图')
     const { data, bytes, eof, offset: position } = result.value
-    if (position !== offset || (bytes !== undefined && bytes !== file.bytes) || !data.byteLength) throw new Error('原图大小不符')
+    if (position !== offset || (bytes !== undefined && bytes !== file.bytes) || !data.size) throw new Error('原图大小不符')
     chunks.push(data)
-    offset += data.byteLength
+    offset += data.size
     if (eof) break
   }
   if (offset !== file.bytes) throw new Error('原图大小不符')

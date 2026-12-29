@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write zhengshuyun/dsh-brand/README.md
 /integer-cloud-branding:
-  en: f94e7fc1ddc12d26
-  zh: 6ab0628cf50d5b4d
+  en: 5ffd095e21f08615
+  zh: 2c93dadc932b5921
 /integer-cloud-branding/install:
   en: 9ca6d08714de787c
   zh: 2f5dbd9d17e4352d
 /integer-cloud-branding/plugin-protection:
-  en: a1e3aa9d41bc1380
-  zh: 046918c30211e1f3
+  en: 228e16ef064d2cba
+  zh: 8272b76ed50f4108
 /integer-cloud-branding/run-the-macos-development-app-in-idea:
   en: 436625f1cd6eaeb9
   zh: c4a5fb9ce9218d22
@@ -24,5 +24,5 @@
   en: 1c313e6810c2afb3
   zh: bcb8652a8220c7a4
 /integer-cloud-branding/desktop-sign-in:
-  en: 9bbe0f09e89179b2
-  zh: 87cfab6a6870fe5a
+  en: b9c11f3c45ce9bc6
+  zh: cf3cc724f8ba5115

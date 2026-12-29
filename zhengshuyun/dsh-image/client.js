@@ -28,7 +28,7 @@ function isImage(part) {
     && [ref.width, ref.height, ref.bytes].every(n => Number.isSafeInteger(n) && n > 0)
 }
 
-// 标准模式保留工具行，智能模式用图库替换本插件的附件通知。跳过上下文压缩等替换事件。
+// 传统模式保留工具行，智能体模式用图库替换本插件的附件通知。跳过上下文压缩等替换事件。
 function matchImage(event) {
   if (event.surfaceOp !== 'append') return null
   const tool = event.type === 'tool/result'

@@ -66,7 +66,7 @@ function deliveryText(value) {
   return `原图已存入会话附件（模型：${value.model}）。${preview}改图引用：attachment:${original.name}。${location}无需重复生成或另存到工作区。`
 }
 
-// 标准模式与后台通知使用同一组持久引用。只有预览改变了原图时才附加独立文件。
+// 传统模式与后台通知使用同一组持久引用。只有预览改变了原图时才附加独立文件。
 function attachmentBlocks(value) {
   const blocks = []
   if (value.image) blocks.push({ type: 'image', attachment: value.image })
@@ -374,7 +374,7 @@ export function apply(ctx, config) {
       if (exec.toolStep) stoppedSteps.add(exec.toolStep)
       if (choice.reply !== undefined) decisions.delete(agent)
       else decisions.set(agent, { cancelled: true, step: lastStepBoundary?.seq })
-      // 智能模式的脚本可能忽略返回值，取消或改口只向助手转交一次。
+      // 智能体模式的脚本可能忽略返回值，取消或改口只向助手转交一次。
       if (exec.parent !== undefined) {
         exec.deferContext(createUserMessage({ source: { kind: 'ptc-mode' }, content: cancelledContent(choice.reply) }))
       }
@@ -420,14 +420,14 @@ export function apply(ctx, config) {
     }
   }
 
-  // 智能模式选定模型后由会话任务接管，run_code 结束不会中断查单和保存。
+  // 智能体模式选定模型后由会话任务接管，run_code 结束不会中断查单和保存。
   function submit(exec, selected, body, prefix) {
     const generate = signal => requestImage(selected, body, signal, options.timeoutMs,
       bytes => finish(bytes, prefix, selected.model))
     if (exec.parent === undefined) return generate(exec.signal)
     exec.signal.throwIfAborted()
     const jobs = ctx.get('jobs')
-    if (!jobs) throw new HarnessError('当前会话不支持后台任务，未提交图片请求。请切换到标准模式。', 'TOOL_CONTEXT_UNAVAILABLE')
+    if (!jobs) throw new HarnessError('当前会话不支持后台任务，未提交图片请求。请在「设置 → 会话模式 → 高级设置」启用传统模式，再用该模式新建会话。', 'TOOL_CONTEXT_UNAVAILABLE')
     const jobId = jobs.start({
       kind: 'image',
       label: prefix === 'edit' ? '整数云改图' : '整数云生图',
