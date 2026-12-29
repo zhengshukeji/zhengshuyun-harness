@@ -7,9 +7,9 @@ set -euo pipefail
 version=${GITHUB_REF_NAME#v}
 app_id=$(node -p "require('./zhengshuyun/dsh-brand/desktop-build.mjs').desktopBrand.releaseAppId")
 case "$1" in
-  helper) ;;
   mac-arm64|mac-x64)
-    [[ "$(node -p 'process.arch')" == "${1#mac-}" ]] ||
+    arch=${1#mac-}
+    [[ "$(node -p 'process.arch')" == "$arch" ]] ||
       { echo '::error::macOS 构建机与打包架构不匹配'; exit 1; }
     ;;
   *) echo '::error::未知的 macOS 构建目标'; exit 1 ;;
@@ -39,9 +39,14 @@ APPLE_API_ISSUER=$APPLE_API_ISSUER
 SETTINGS
 )
 unset MACOS_P12_BASE64 MACOS_P8_BASE64 MACOS_P12_PASSWORD
-if [[ "$1" == helper ]]; then
-  pnpm exec tsx scripts/cua-helper/package.ts --out "$RUNNER_TEMP/mac-helper"
-else
-  pnpm --dir apps/desktop run package "$1" --check --build-version "$version"
-  pnpm --dir apps/desktop run package "$1" --build-version "$version"
-fi
+
+pnpm --dir apps/desktop run package "$1" --check --build-version "$version"
+(
+  export CUA_DESKTOP_ARCH="$arch"
+  helper="$DSH_PACKAGING_CONFIG_DIR/mac-helper"
+  pnpm exec tsx scripts/cua-helper/package.ts --out "$helper"
+  mkdir "$helper/extracted"
+  tar -xzf "$helper/cua-helper.tgz" -C "$helper/extracted"
+  pnpm exec tsx scripts/cua-helper/stage.ts --from "$helper/extracted"
+)
+pnpm --dir apps/desktop run package "$1" --build-version "$version"

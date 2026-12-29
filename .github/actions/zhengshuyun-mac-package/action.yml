@@ -1,0 +1,48 @@
+name: 打包整数云 Mac 桌面端
+description: 在当前架构的构建机上签名、公证并归档安装包与更新清单。
+inputs:
+  certificate:
+    description: Base64 编码的 Developer ID 证书归档
+    required: true
+  certificate-password:
+    description: 证书归档密码
+    required: true
+  notary-key:
+    description: Base64 编码的 Apple 公证私钥
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      with:
+        node-version: '^24.22.3'
+        cache: pnpm
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: 签名、公证并校验本架构的辅助程序、应用和 DMG
+      env:
+        MACOS_P12_BASE64: ${{ inputs.certificate }}
+        MACOS_P12_PASSWORD: ${{ inputs.certificate-password }}
+        MACOS_P8_BASE64: ${{ inputs.notary-key }}
+      shell: bash
+      run: bash zhengshuyun/dsh-brand/package-macos.sh "$TARGET"
+    - name: 检查安装包内的品牌命令和账号服务
+      shell: bash
+      run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
+    - name: 准备签名版安装包和更新清单
+      shell: bash
+      run: |
+        node zhengshuyun/dsh-brand/check-desktop-update.mjs "$ARTIFACTS" "$GITHUB_REF_NAME" "$TARGET" --prepare
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: zhengshuyun-harness-${{ env.TARGET }}-signed
+        overwrite: true
+        path: |
+          ${{ env.ARTIFACTS }}/*.dmg
+          ${{ env.ARTIFACTS }}/*.zip
+          ${{ env.ARTIFACTS }}/*.zip.blockmap
+          ${{ env.ARTIFACTS }}/stable-mac.yml
+        include-hidden-files: true
+        if-no-files-found: error
+        compression-level: 0

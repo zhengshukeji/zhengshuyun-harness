@@ -76,7 +76,7 @@ DSH_DESKTOP_BRAND=zhengshuyun pnpm run package:desktop:mac:x64:unsigned -- --dir
 
 在 `apps/desktop/.desktop-build/targets/` 下，Apple 芯片版位于 `mac-arm64-zhengshuyun/unsigned-artifacts/mac-arm64/整数云.app`，Intel 版位于 `mac-x64-zhengshuyun/unsigned-artifacts/mac/整数云.app`。两者都内置账号、钱包和模型插件。正式发布需配置整数云应用 ID、签名和公证凭据，在相同环境变量下运行 `package:desktop:mac:arm64` 或 `package:desktop:mac:x64`，通过 `--build-version` 指定整数云发版版本。各版本使用同一个应用 ID 和 Developer ID 团队。安装版默认将 Harness 配置和聊天记录保存在 `~/.zhengshuyun-harness` 下，启动时可通过 `DSH_HOME` 指定其他数据目录。
 
-[标签工作流](../../.github/workflows/zhengshuyun-desktop-package.yml)统一签名并公证两种架构的电脑操作辅助程序。归档前和解压后均核对电脑操作主程序与投屏程序的架构。Apple 芯片版和 Intel 版复用同一份辅助程序产物，分别在 `macos-26` 和 `macos-26-intel` 上构建。各任务核对原生架构，为 `com.zhengshuyun.harness` 签名，检查应用和 DMG 的 Apple 公证结果、装订票据及 Gatekeeper 放行状态。任一检查失败都会阻止对应平台发布。
+[Apple 芯片版](../../.github/workflows/zhengshuyun-desktop-mac-arm64.yml)和 [Intel 版](../../.github/workflows/zhengshuyun-desktop-mac-x64.yml)分别在 `macos-26` 和 `macos-26-intel` 上构建。两者共用[打包步骤](../../.github/actions/zhengshuyun-mac-package/action.yml)，各自在本机构建、签名并公证当前架构的电脑操作辅助程序。归档前和解压后均核对电脑操作主程序与投屏程序的架构。各任务为 `com.zhengshuyun.harness` 签名，检查应用和 DMG 的 Apple 公证结果、装订票据及 Gatekeeper 放行状态。
 
 GitHub 环境 `zhengshuyun-macos-signing` 只允许发布标签使用。将 Base64 编码的证书包、证书密码和 Base64 编码的团队 API 私钥分别存入环境机密 `MACOS_P12_BASE64`、`MACOS_P12_PASSWORD` 和 `MACOS_P8_BASE64`。配置环境变量 `DSH_DESKTOP_MACOS_SIGNING_IDENTITY`（省略 `Developer ID Application: ` 前缀）、`DSH_DESKTOP_MACOS_TEAM_ID`、`APPLE_API_KEY_ID` 和 `APPLE_API_ISSUER`。[签名步骤](package-macos.sh)退出时清理临时凭据目录。
 
@@ -99,7 +99,9 @@ pnpm run package:desktop:win:x64 -- --build-version 1.2.0
 
 Windows 发布签名 EXE、对应的 blockmap 和 `stable.yml`。两种 Mac 架构分别发布已公证的 DMG、ZIP、ZIP 的 blockmap 和 `stable-mac.yml`。官网使用各自的 `latest.exe` 或 `latest.dmg`。正式版不再发布 `version.json` 或文件名含 `-unsigned` 的副本。保留已发布的历史文件。
 
-推送正式标签 `vX.Y.Z` 前，先在[变更日志](../../CHANGELOG.md)中写入唯一的 `## vX.Y.Z` 章节。以 `- ` 开头的每一行对应一条面向用户的说明。[打包任务](../../.github/workflows/zhengshuyun-desktop-package.yml)调用[更新检查脚本](check-desktop-update.mjs)的 `--prepare` 模式，去除行内代码标记并保留链接文字，按行写入 YAML 的 `releaseNotes`。缺少章节、章节重复或没有有效条目时中止。签名任务直接读取各平台专用环境中的凭据。[上传工作流](../../.github/workflows/zhengshuyun-desktop-target.yml)只接收签名产物，发布前再次核对版本、文件名、大小、SHA-512、分块索引是否存在和更新说明。
+推送正式标签 `vX.Y.Z` 前，先在[变更日志](../../CHANGELOG.md)中写入唯一的 `## vX.Y.Z` 章节。以 `- ` 开头的每一行对应一条面向用户的说明。同一个标签分别触发 [Windows x64](../../.github/workflows/zhengshuyun-desktop-win-x64.yml) 和两种 Mac 架构的独立工作流。每条工作流调用[更新检查脚本](check-desktop-update.mjs)的 `--prepare` 模式，去除行内代码标记并保留链接文字，按行写入 YAML 的 `releaseNotes`。缺少章节、章节重复或没有有效条目时中止。签名任务直接读取各平台专用环境中的凭据。[上传工作流](../../.github/workflows/zhengshuyun-desktop-target.yml)只接收签名产物，发布前再次核对版本、文件名、大小、SHA-512、分块索引是否存在和更新说明。
+
+[自动补跑](../../.github/workflows/zhengshuyun-desktop-retry.yml)只处理 GitHub 明确报告未分配到托管构建机、且未执行任何步骤的任务，最多补跑两次。人工取消、签名、公证或校验失败均需人工处理。上传失败时，只重跑对应平台的上传任务，复用已签名的产物。
 
 [发布任务](publish-release.mjs)通过仓库变量 `ALIYUN_OIDC_PROVIDER_ARN` 和 `ALIYUN_OSS_ROLE_ARN` 获取临时身份。各平台独立发布，同一平台串行执行。任务拒绝回退线上稳定版本，重跑时仅复用文件名、大小和 OSS CRC64 都与本地一致的版本文件。
 

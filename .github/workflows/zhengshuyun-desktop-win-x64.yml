@@ -1,0 +1,78 @@
+name: 整数云桌面端 Windows x64
+run-name: 整数云 ${{ github.ref_name }} · Windows x64
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: 构建并签名 Windows 安装包
+    if: ${{ !github.event.deleted && github.repository == 'zhengshukeji/zhengshuyun-harness' }}
+    runs-on: windows-2025
+    environment: zhengshuyun-windows-signing
+    concurrency:
+      group: zhengshuyun-windows-signing
+      cancel-in-progress: false
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TARGET: win-x64
+      DSH_DESKTOP_BRAND: zhengshuyun
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_TYPESCRIPT_COMPILER: typescript7
+      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/apps/desktop/.desktop-build/pnpm-store
+      ARTIFACTS: apps/desktop/.desktop-build/targets/win-x64-zhengshuyun/artifacts
+    steps:
+      - name: 限定正式版本号
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9][0-9]?)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$') {
+            throw 'Windows 签名仅限正式发布标签 vX.Y.Z'
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 用 SimplySign 签署运行时、应用和安装包并核对时间戳
+        env:
+          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
+          CERTUM_TOTP_SEED: ${{ secrets.CERTUM_TOTP_SEED }}
+          # 上游投屏组件仍用 C++17，VS 2026 需要显式允许 Windows SDK 引入旧协程头文件。
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+        run: ./zhengshuyun/dsh-brand/package-windows.ps1
+      - name: 检查安装包内的品牌命令和账号服务
+        run: pnpm exec tsx zhengshuyun/dsh-brand/smoke-packaged.mjs
+      - name: 准备签名版安装包和更新清单
+        run: |
+          node zhengshuyun/dsh-brand/check-desktop-update.mjs "$env:ARTIFACTS" "$env:GITHUB_REF_NAME" "$env:TARGET" --prepare
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: zhengshuyun-harness-${{ env.TARGET }}-signed
+          overwrite: true
+          path: |
+            ${{ env.ARTIFACTS }}/*.exe
+            ${{ env.ARTIFACTS }}/*.exe.blockmap
+            ${{ env.ARTIFACTS }}/stable.yml
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: package
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zhengshuyun-desktop-target.yml
+    with:
+      target: win-x64

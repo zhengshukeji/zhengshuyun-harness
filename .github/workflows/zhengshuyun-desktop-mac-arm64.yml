@@ -1,0 +1,48 @@
+name: 整数云桌面端 macOS arm64
+run-name: 整数云 ${{ github.ref_name }} · macOS arm64
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: 构建、签名并公证 Mac 安装包
+    if: ${{ !github.event.deleted && github.repository == 'zhengshukeji/zhengshuyun-harness' }}
+    runs-on: macos-26
+    environment: zhengshuyun-macos-signing
+    timeout-minutes: 120
+    env:
+      TARGET: mac-arm64
+      DSH_DESKTOP_BRAND: zhengshuyun
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_TYPESCRIPT_COMPILER: typescript7
+      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}/apps/desktop/.desktop-build/pnpm-store
+      ARTIFACTS: apps/desktop/.desktop-build/targets/mac-arm64-zhengshuyun/artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/zhengshuyun-mac-package
+        env:
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          DSH_DESKTOP_MACOS_TEAM_ID: ${{ vars.DSH_DESKTOP_MACOS_TEAM_ID }}
+          DSH_DESKTOP_MACOS_SIGNING_IDENTITY: ${{ vars.DSH_DESKTOP_MACOS_SIGNING_IDENTITY }}
+        with:
+          certificate: ${{ secrets.MACOS_P12_BASE64 }}
+          certificate-password: ${{ secrets.MACOS_P12_PASSWORD }}
+          notary-key: ${{ secrets.MACOS_P8_BASE64 }}
+
+  publish:
+    needs: package
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zhengshuyun-desktop-target.yml
+    with:
+      target: mac-arm64

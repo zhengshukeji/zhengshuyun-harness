@@ -1,0 +1,81 @@
+name: 整数云桌面端构建机补跑
+
+on:
+  workflow_run:
+    workflows:
+      - 整数云桌面端 Windows x64
+      - 整数云桌面端 macOS arm64
+      - 整数云桌面端 macOS x64
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: zhengshuyun-desktop-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: >-
+      github.repository == 'zhengshukeji/zhengshuyun-harness' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.run_attempt < 3 &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # 只读 GitHub 任务和注解，不检出触发工作流的代码，不接触签名凭据。
+      - name: 只补跑未分配到托管构建机的任务
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const { id, run_attempt, path, head_branch } = context.payload.workflow_run
+            if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(head_branch)) return
+            if (!/^\.github\/workflows\/zhengshuyun-desktop-(win-x64|mac-arm64|mac-x64)\.yml$/.test(path)) return
+            const run = { ...context.repo, run_id: id }
+            const { actions, checks } = github.rest
+            const unavailable = 'The job was not acquired by Runner of type hosted even after multiple attempts'
+
+            async function unassignedJob(attempt) {
+              const { data: { jobs } } = await actions.listJobsForWorkflowRunAttempt({
+                ...run, attempt_number: attempt,
+              })
+              const cancelled = jobs.filter(job => job.conclusion === 'cancelled')
+              if (cancelled.length !== 1) return
+              const [job] = cancelled
+              if (job.runner_id || job.runner_name || job.steps?.length !== 0) return
+
+              // 人工取消同样可能没有执行步骤，只认可 GitHub 明确报告的构建机分配失败。
+              const { data: annotations } = await checks.listAnnotations({
+                ...context.repo, check_run_id: job.id,
+              })
+              const errors = annotations.filter(entry => entry.annotation_level === 'failure')
+              if (errors.length === 1 && errors[0].message === unavailable) return job
+            }
+
+            for (let attempt = run_attempt; attempt <= 2; attempt++) {
+              const job = await unassignedJob(attempt)
+              if (!job) return
+              // 读取注解期间可能已有手动补跑，不能覆盖新一轮的结果。
+              const { data: latest } = await actions.getWorkflowRun(run)
+              if (latest.status !== 'completed' || latest.run_attempt !== attempt) return
+              await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun', {
+                ...context.repo, job_id: job.id,
+              })
+              core.info(`已为 ${head_branch} 的任务 ${job.id} 请求第 ${attempt} 次补跑`)
+              if (attempt === 2) return
+
+              // 不依赖 GITHUB_TOKEN 再次触发工作流。仅等待首次补跑排队，开始执行就退出。
+              const deadline = Date.now() + 17 * 60_000
+              while (true) {
+                if (Date.now() >= deadline) return core.warning('补跑仍在排队，请检查构建机容量')
+                await new Promise(resolve => setTimeout(resolve, 30_000))
+                const { data: next } = await actions.getWorkflowRun(run)
+                if (next.run_attempt === attempt) continue
+                if (next.run_attempt !== attempt + 1) return
+                if (next.status === 'completed') break
+                if (next.status !== 'queued') return
+              }
+            }
